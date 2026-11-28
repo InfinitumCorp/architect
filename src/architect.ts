@@ -91,13 +91,51 @@ interface ControlTool {
   terminal: boolean;
 }
 
+/**
+ * The later steps a finished step may mark done: pending, after it in the plan, and without a
+ * checkpoint (a person must still see those begin). Unknown or earlier ids are ignored.
+ */
+export function coverable(run: Run, stepId: string, covers: string[] | undefined): ScoreStep[] {
+  if (!covers?.length) return [];
+  const at = run.score.steps.findIndex((s) => s.id === stepId);
+  const wanted = new Set(covers);
+  return run.score.steps
+    .slice(at + 1)
+    .filter((s) => wanted.has(s.id) && !s.checkpoint && run.steps.find((x) => x.id === s.id)?.status === "pending");
+}
+
+const RUN_TOOL = "workspace_run";
+
+/** Commands the performer ran successfully in this run (latest 20), which the verifier may repeat. */
+export function repeatableCommands(run: Run): Set<string> {
+  const out = new Set<string>();
+  for (const a of run.actions) {
+    if (a.tool !== RUN_TOOL || a.stepId === "verify" || a.outcome !== "executed") continue;
+    const c = String((a.input as { command?: unknown }).command ?? "").trim();
+    if (c) out.add(c);
+  }
+  return new Set([...out].slice(-20));
+}
+
 const CONTROL_TOOLS: Record<string, ControlTool> = {
   step_complete: {
     terminal: true,
     def: {
       name: "step_complete",
       description: "The step's end state is reached. Summarize what was done, results, and any assumptions you made.",
-      input_schema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
+      input_schema: {
+        type: "object",
+        properties: {
+          summary: { type: "string" },
+          covers: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Ids of later steps (e.g. [\"s3\", \"s4\"]) whose whole end state this step already reached and checked with tools. They are marked done without another turn; the verifier still checks the result. Leave it out when in doubt.",
+          },
+        },
+        required: ["summary"],
+      },
     },
   },
   step_failed: {
@@ -432,6 +470,12 @@ ${knowledgePrompt(known)}`;
           state.status = "done";
           state.summary = outcome.text;
           await this.emitEvent(run.id, "step.completed", { stepId: step.id, summary: outcome.text });
+          for (const later of coverable(run, step.id, outcome.covers)) {
+            const ls = run.steps.find((s) => s.id === later.id)!;
+            ls.status = "done";
+            ls.summary = `Done in step ${step.id} (${step.title}).`;
+            await this.emitEvent(run.id, "step.completed", { stepId: later.id, summary: ls.summary, coveredBy: step.id });
+          }
         } else if (outcome.kind === "handoff") {
           state.status = "failed";
           state.summary = `Handed off: ${outcome.text}`;
@@ -476,7 +520,7 @@ ${knowledgePrompt(known)}`;
   private async performStep(
     run: Run,
     step: ScoreStep,
-  ): Promise<{ kind: "complete" | "failed" | "handoff"; text: string; instructions?: string }> {
+  ): Promise<{ kind: "complete" | "failed" | "handoff"; text: string; instructions?: string; covers?: string[] }> {
     const instruments = this.instruments.filter((i) => step.instruments.includes(i.name));
     const priorAttempt = run.actions.filter((a) => a.stepId === step.id);
     const intro: string[] = [
@@ -524,7 +568,10 @@ ${knowledgePrompt(known)}`;
       "request_handoff",
       "record_evidence",
     ]);
-    if (result.name === "step_complete") return { kind: "complete", text: String(result.input.summary) };
+    if (result.name === "step_complete") {
+      const covers = Array.isArray(result.input.covers) ? result.input.covers.map(String) : undefined;
+      return { kind: "complete", text: String(result.input.summary), ...(covers ? { covers } : {}) };
+    }
     if (result.name === "request_handoff") {
       return { kind: "handoff", text: String(result.input.reason), instructions: String(result.input.instructions_for_person) };
     }
@@ -544,12 +591,24 @@ ${knowledgePrompt(known)}`;
     controls: string[],
     readOnly = false,
   ): Promise<{ name: string; input: Record<string, unknown> }> {
+    // Read-only (the verifier): read tools, plus repeating a command the performer already ran.
+    const repeatable = readOnly ? repeatableCommands(run) : undefined;
     const specs = instruments
       .flatMap((i) => i.tools)
-      .filter((t) => (readOnly ? t.risk === "read" : true))
+      .filter((t) => (readOnly ? t.risk === "read" || (t.name === RUN_TOOL && repeatable!.size > 0) : true))
       .filter((t) => this.granted(run).includes(t.permission));
     const tools: ToolDef[] = [
-      ...specs.map((s) => ({ name: s.name, description: s.description, input_schema: s.input_schema }) as ToolDef),
+      ...specs.map(
+        (s) =>
+          ({
+            name: s.name,
+            description:
+              s.name === RUN_TOOL && repeatable
+                ? `Re-run, exactly as written, one of the commands the performer ran in this run, to see the current result. Others are refused:\n${[...repeatable].map((c) => `- ${c}`).join("\n")}`
+                : s.description,
+            input_schema: s.input_schema,
+          }) as ToolDef,
+      ),
       ...controls.map((c) => CONTROL_TOOLS[c]!.def),
     ];
     const allowed = new Set(tools.map((t) => t.name));
@@ -633,7 +692,7 @@ ${knowledgePrompt(known)}`;
           continue;
         }
         actions++;
-        results.push(await this.act(run, stepId, use.id, use.name, input, allowed));
+        results.push(await this.act(run, stepId, use.id, use.name, input, allowed, repeatable));
       }
       await this.persist(run);
       if (terminal) return terminal;
@@ -650,6 +709,7 @@ ${knowledgePrompt(known)}`;
     name: string,
     rawInput: Record<string, unknown>,
     allowed: Set<string>,
+    repeatable?: Set<string>,
   ): Promise<ToolResultBlockParam> {
     const entry = this.toolIndex.get(name);
     const geoNote = this.geo.noteFor(rawInput);
@@ -697,7 +757,20 @@ ${knowledgePrompt(known)}`;
       record("read", "blocked", refused);
       return errorResult(`Blocked: ${refused}. Do not try to reach it another way.`);
     }
-    const risk = typeof entry.spec.risk === "function" ? await entry.spec.risk(input) : entry.spec.risk;
+    if (repeatable && name === RUN_TOOL) {
+      const command = String(input.command ?? "").trim();
+      if (!repeatable.has(command)) {
+        record("read", "blocked", "not a command the performer ran");
+        return errorResult(`Only these commands can be re-run here: ${[...repeatable].join(" | ")}`);
+      }
+    }
+    // Repeating a command the run already performed is an observation, not a new change.
+    const risk =
+      repeatable && name === RUN_TOOL
+        ? "read"
+        : typeof entry.spec.risk === "function"
+          ? await entry.spec.risk(input)
+          : entry.spec.risk;
     const decision = annotateDecision(
       gate({ autonomy: run.autonomy, risk, required: entry.spec.permission, granted: this.granted(run) }),
       geoNote,
