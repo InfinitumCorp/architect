@@ -13,7 +13,7 @@ It is also the **action layer for the Infinitum ecosystem**: when Spectre spots 
 | **01 Compose** | Write the **plan** | An executable plan: steps, permissions, checkpoints and a definition of success |
 | **02 Connect** | Choose the **Instruments** | `browser` (Playwright/Chromium), `workspace` (files + shell), `http`, `ecosystem` (Infinitum products) |
 | **03 Perform** | Run the **Performance** | An Observe → Think → Act loop on Claude. Every action is recorded with its risk, outcome and evidence |
-| **04 Verify** | **Prove it worked** | An independent verifier with read-only tools checks every success criterion against live state and evidence |
+| **04 Verify** | **Prove it worked** | An independent verifier with read-only tools checks every success criterion against live state and evidence; it may re-run, exactly, the commands the performer ran (such as `npm test`), and nothing else |
 
 ### Three levels of autonomy
 

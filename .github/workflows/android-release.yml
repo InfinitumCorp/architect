@@ -1,0 +1,72 @@
+# Build a signed Architect for Android and publish it at https://rchtch.app/download.
+# Manual only: Actions > Android release > Run workflow.
+# Needs these repo secrets (the upload key is created once by a person and never committed):
+#   ANDROID_KEYSTORE_BASE64     base64 of the .jks keystore
+#   ANDROID_KEYSTORE_PASSWORD   keystore password
+#   ANDROID_KEY_ALIAS           key alias
+#   ANDROID_KEY_PASSWORD        key password
+#   CLOUDFLARE_API_TOKEN        R2 write (already used by Deploy and Desktop release)
+name: Android release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - name: Check the signing secrets are set
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KSP" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KA" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KP" ] || missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then echo "::error::Missing repo secrets:$missing"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build, test and sign
+        working-directory: android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ARCHITECT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ARCHITECT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ARCHITECT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export ARCHITECT_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KS" | base64 -d > "$ARCHITECT_KEYSTORE"
+          ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+          rm -f "$ARCHITECT_KEYSTORE"
+          apk=$(find build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -1)
+          [ -n "$apk" ] || { echo "::error::No signed APK was produced"; exit 1; }
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | head -3
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' build.gradle.kts)
+          cp "$apk" "$RUNNER_TEMP/Architect-Android-$version.apk"
+          echo "APK=$RUNNER_TEMP/Architect-Android-$version.apk" >> "$GITHUB_ENV"
+          echo "APK_NAME=Architect-Android-$version.apk" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Publish to rchtch.app/download
+        run: |
+          npx wrangler r2 object put "architect-downloads/$APK_NAME" --file "$APK" --content-type application/vnd.android.package-archive --remote
+          echo "Published https://rchtch.app/download/$APK_NAME" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1a9f2df27b4a1f9e3de82eab367434e4

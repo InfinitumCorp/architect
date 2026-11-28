@@ -2,7 +2,7 @@ import { ApiError, DEFAULT_BASE, createClient } from "./api.js";
 import { session, signIn, signOut, who } from "./cid.js";
 
 const $ = (id) => document.getElementById(id);
-const say = (text) => ($("result").textContent = text);
+const say = (text, id = "result") => ($(id).textContent = text);
 
 async function draw() {
   const s = await session();
@@ -35,10 +35,10 @@ const { geoRouting = false } = await chrome.storage.local.get("geoRouting");
 $("geo-routing").checked = geoRouting === true;
 
 async function pullGeo() {
-  const stored = await chrome.storage.local.get("token");
-  if (!stored.token) return;
+  const s = await session();
+  if (!s) return;
   try {
-    const data = await createClient({ base: DEFAULT_BASE, token: stored.token }).settings();
+    const data = await createClient({ base: DEFAULT_BASE, token: s.token }).settings();
     if (typeof data.geoRouting === "boolean") {
       $("geo-routing").checked = data.geoRouting;
       await chrome.storage.local.set({ geoRouting: data.geoRouting });
@@ -53,17 +53,17 @@ $("geo-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const on = $("geo-routing").checked === true;
   await chrome.storage.local.set({ geoRouting: on });
-  const stored = await chrome.storage.local.get("token");
-  if (!stored.token) {
-    say("geo-result", "Saved in this browser. Add an API token to update the server.");
+  const s = await session();
+  if (!s) {
+    say("Saved in this browser. Sign in with Cumulus ID to save it on the server too.", "geo-result");
     return;
   }
   try {
-    const data = await createClient({ base: DEFAULT_BASE, token: stored.token }).saveSettings({ geoRouting: on });
-    if (data.effective === on) say("geo-result", on ? "Saved. Geo routing is on." : "Saved. Geo routing is off.");
-    else say("geo-result", "Saved. INFINITUM_GEO_ENABLED on the server overrides this switch.");
+    const data = await createClient({ base: DEFAULT_BASE, token: s.token }).saveSettings({ geoRouting: on });
+    if (data.effective === on) say(on ? "Saved. Geo routing is on." : "Saved. Geo routing is off.", "geo-result");
+    else say("Saved. INFINITUM_GEO_ENABLED on the server overrides this switch.", "geo-result");
   } catch (err) {
-    say("geo-result", `Saved in this browser. The server was not updated: ${err.message}`);
+    say(`Saved in this browser. The server was not updated: ${err.message}`, "geo-result");
   }
 });
 

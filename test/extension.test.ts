@@ -11,6 +11,21 @@ describe("extension manifest", () => {
   it("is a valid MV3 package with every referenced file and no secrets", async () => {
     expect(await checkManifest(path.resolve("extension"))).toEqual([]);
   });
+
+  it("flags a permission the code never uses (the Web Store rejects those)", async () => {
+    const { cp, mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "ext-"));
+    try {
+      await cp(path.resolve("extension"), dir, { recursive: true });
+      const m = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+      m.permissions.push("scripting");
+      await writeFile(path.join(dir, "manifest.json"), JSON.stringify(m));
+      expect(await checkManifest(dir)).toEqual(['permission "scripting" is never used']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("extension API client", () => {

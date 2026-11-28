@@ -18,3 +18,7 @@ desktop/web/
 *.upload.json
 android/.gradle/
 android/local.properties
+
+# Android signing keys never go in the repo
+*.jks
+*.keystore
