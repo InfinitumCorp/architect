@@ -21,7 +21,8 @@ const run = {
 describe("step prompt", () => {
   it("marks the current step and keeps the model to it", () => {
     const text = performSystem(run, steps[1]!, []);
-    expect(text).toContain("2. [running] Add farewell   <- this step");
+    expect(text).toContain("2. (s2) [running] Add farewell   <- this step");
+    expect(text).toMatch(/covers/);
     expect(text).not.toContain("Read greet.js and already added farewell()   <- this step");
     expect(text).toMatch(/do only the step marked "<- this step" \(Add farewell\)/);
     expect(text).toMatch(/without redoing it/);
