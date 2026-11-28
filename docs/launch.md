@@ -26,7 +26,7 @@ These steps create identities or accounts, or accept store terms, so a person do
    base64 -w0 architect-upload.jks
    ```
 2. **Google Play listing.** Create the app in Play Console and upload the signed build.
-3. **Chrome Web Store.** Submit `extension/`. The privacy policy already covers it at `https://rchtch.app/privacy#extension`.
+3. **Chrome Web Store.** Run `npm run extension:zip` and upload `dist/architect-extension-0.6.0.zip`. The build checks the manifest, rejects unused permissions and scans for secrets. Privacy policy URL: `https://rchtch.app/privacy#extension`. Permissions to justify in the listing: `sidePanel` (the panel), `contextMenus` (Send selection / Send this page), `storage` (sign-in and settings), `activeTab` (the page's title for Send this page), `identity` (Cumulus ID sign-in).
 4. **Windows code signing.** Without a certificate, SmartScreen warns on first run.
 5. **macOS build.** Needs an Apple Developer ID for signing and notarization.
 6. **PR #3** ("Complete Conductor browser workflows and add Android client"). It is still open. Decide whether to merge it or close it.

@@ -55,5 +55,29 @@ export async function checkManifest(dir) {
     }
   };
   await walk(dir);
+  // The Web Store rejects permissions the code never uses. activeTab is used through a user
+  // gesture (the context menu or toolbar button), so it counts when either API is called.
+  const USES = {
+    sidePanel: /chrome\.sidePanel\b/,
+    contextMenus: /chrome\.contextMenus\b/,
+    storage: /chrome\.storage\b/,
+    identity: /chrome\.identity\b/,
+    scripting: /chrome\.scripting\b/,
+    tabs: /chrome\.tabs\b/,
+    activeTab: /chrome\.(contextMenus|action)\b/,
+  };
+  const code = [];
+  const collect = async (d) => {
+    for (const e of await readdir(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) await collect(full);
+      else if (e.name.endsWith(".js")) code.push(await readFile(full, "utf8"));
+    }
+  };
+  await collect(dir);
+  const source = code.join("\n");
+  for (const p of m.permissions ?? []) {
+    if (USES[p] && !USES[p].test(source)) problems.push(`permission "${p}" is never used`);
+  }
   return problems;
 }
