@@ -116,6 +116,16 @@ describe("byteRange", () => {
     expect(html).toMatch(/Version 0\.5\.0[\s\S]*Earlier versions[\s\S]*Architect-Desktop-0\.4\.0-win32-x64\.zip/);
   });
 
+  it("lists the Android app with its version", async () => {
+    const f = (name: string) => ({ name, size: 9e6, uploaded: "2026-11-28T00:00:00Z", url: `/download/${name}` });
+    const html = await downloadPage([f("Architect-Android-0.6.0.apk"), f("Architect-Desktop-0.6.0-win32-x64.zip")]).text();
+    expect(html).toContain("Download for Android");
+    expect(html).toContain("Download for Windows (64-bit)");
+    expect(html).toMatch(/Version 0\.6\.0 · 9 MB/);
+    expect(html).toContain("<title>Download Architect</title>");
+    expect(html).not.toContain("Earlier versions");
+  });
+
   it("escapes file names and copes with no builds", async () => {
     const html = await downloadPage([{ name: "a<b>.zip", size: 1, uploaded: "2026-01-01T00:00:00Z", url: "/download/a%3Cb%3E.zip" }]).text();
     expect(html).not.toContain("<b>");

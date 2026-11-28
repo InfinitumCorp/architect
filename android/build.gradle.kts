@@ -1,6 +1,8 @@
 // :\ARCHITECT\ for Android. One module; sources stay in src/, res/ and test/.
 //   ./gradlew assembleDebug        -> build/outputs/apk/debug/architect-debug.apk
 //   ./gradlew testDebugUnitTest    -> JVM tests for CidIdToken (no device needed)
+//   ./gradlew assembleRelease      -> signed when ARCHITECT_KEYSTORE, ARCHITECT_KEYSTORE_PASSWORD,
+//                                     ARCHITECT_KEY_ALIAS and ARCHITECT_KEY_PASSWORD are set (never in the repo)
 plugins {
     id("com.android.application") version "8.13.2"
 }
@@ -13,8 +15,8 @@ android {
         applicationId = "com.infinitum.architect"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
 
     sourceSets {
@@ -28,9 +30,23 @@ android {
         }
     }
 
+    // The upload key comes from the environment (CI secrets); without it the release build is unsigned.
+    val keystore = System.getenv("ARCHITECT_KEYSTORE")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ARCHITECT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ARCHITECT_KEY_ALIAS")
+                keyPassword = System.getenv("ARCHITECT_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
