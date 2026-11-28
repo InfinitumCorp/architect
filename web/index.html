@@ -506,13 +506,16 @@
     return short(i.path || i.file || i.url || i.pattern || i.query || i.command || i.selector || i.text || i.repo || i, 100);
   }
   const fileEvidence = (r) => r.evidence.filter((e) => e.kind === "file" && e.content && /^(edited|created|rewrote) /.test(e.label));
+  // Every edit to a file counts, in order (a file edited twice shows both diffs); a full rewrite
+  // replaces the edits before it.
   function changesOf(list) {
     const byFile = new Map();
-    for (const r of list) for (const e of fileEvidence(r)) byFile.set(e.label.replace(/^\w+ /, ""), e);
-    return [...byFile].map(([file, e]) => {
-      const lines = String(e.content).split("\n");
-      return { file, e, add: lines.filter((l) => /^\+(?!\+\+ )/.test(l)).length, del: lines.filter((l) => /^-(?!-- )/.test(l)).length };
-    });
+    for (const r of list) for (const e of fileEvidence(r)) {
+      const file = e.label.replace(/^\w+ /, "");
+      byFile.set(file, /^rewrote /.test(e.label) ? [e] : [...(byFile.get(file) || []), e]);
+    }
+    const count = (edits, re) => edits.reduce((n, e) => n + String(e.content).split("\n").filter((l) => re.test(l)).length, 0);
+    return [...byFile].map(([file, edits]) => ({ file, edits, add: count(edits, /^\+(?!\+\+ )/), del: count(edits, /^-(?!-- )/) }));
   }
   const evidenceUrl = (r, e) => withToken(`/v1/runs/${r.id}/evidence/${e.path.split(/[\\/]/).pop()}`);
   const OK = ["ok", "succeeded", "success", "done", "executed"];
@@ -537,10 +540,21 @@
     ].sort((x, y) => String(x.at).localeCompare(String(y.at)));
     let stepNow = null, shots = [];
     const flushShots = () => { if (shots.length) parts.push(`<div class="shots">${shots.slice(-3).map((e) => `<a href="${evidenceUrl(r, e)}" target="_blank" rel="noopener"><img loading="lazy" src="${evidenceUrl(r, e)}" alt="${esc(e.label)}" title="${esc(e.label)}"></a>`).join("")}</div>`); shots = []; };
+    // Steps an earlier step already finished ("covered") have no activity of their own: list them
+    // right after the step that did their work.
+    const busy = new Set(items.map((it) => (it.kind === "action" ? it.a.stepId : it.stepId)).filter(Boolean));
+    const covered = (after) => {
+      const steps = r.score.steps;
+      for (let i = steps.findIndex((x) => x.id === after) + 1; i > 0 && i < steps.length; i++) {
+        const s = steps[i];
+        if (busy.has(s.id) || st(s.id).status !== "done") break;
+        parts.push(`<div class="line step done"><span class="mark">&#9679;</span><span class="body">${esc(s.title)}</span></div><div class="note">${esc(st(s.id).summary || "Done.")}</div>`);
+      }
+    };
     const stepHead = (id) => {
       if (!id || id === stepNow) return;
       flushShots();
-      if (stepNow) { const prev = st(stepNow); if (prev.summary) parts.push(`<div class="note">${esc(prev.summary)}</div>`); }
+      if (stepNow) { const prev = st(stepNow); if (prev.summary) parts.push(`<div class="note">${esc(prev.summary)}</div>`); covered(stepNow); }
       stepNow = id;
       const s = r.score.steps.find((x) => x.id === id);
       if (s) parts.push(`<div class="line step ${esc(st(id).status)}"><span class="mark">&#9679;</span><span class="body">${esc(s.title)}</span></div>`);
@@ -568,7 +582,7 @@
       }
     }
     flushShots();
-    if (stepNow && st(stepNow).summary && st(stepNow).status !== "running") parts.push(`<div class="note">${esc(st(stepNow).summary)}</div>`);
+    if (stepNow && st(stepNow).summary && st(stepNow).status !== "running") { parts.push(`<div class="note">${esc(st(stepNow).summary)}</div>`); covered(stepNow); }
     for (const a of approvals.filter((x) => x.runId === r.id)) {
       parts.push(`<div class="ask"><h3>Architect wants to ${a.tool ? "use " + esc(a.tool) : "continue past a checkpoint"}</h3><div>${esc(a.reason)}</div>
         ${a.tool ? `<pre>${esc(JSON.stringify(a.input, null, 2))}</pre>` : ""}
@@ -691,7 +705,7 @@
       const prs = thread.flatMap((x) => x.evidence.filter((e) => e.kind === "url" && e.label === "pull request" && /^https:\/\/github\.com\//.test(e.content || "")));
       body.innerHTML = (prs.length ? `<p>${prs.map((e) => `<a href="${esc(e.content)}" target="_blank" rel="noopener">${esc(e.content)}</a>`).join("<br>")}</p>` : "") +
         (ch.length ? `<ul class="files">${ch.map((c, i) => `<li><a href="#diff-${i}">${esc(c.file)}<span class="n">+${c.add} −${c.del}</span></a></li>`).join("")}</ul>` +
-          ch.map((c, i) => `<div class="diff" id="diff-${i}"><div class="file">${esc(c.e.label)}</div>${diffLines(c.e.content)}</div>`).join("")
+          ch.map((c, i) => `<div class="diff" id="diff-${i}">${c.edits.map((e) => `<div class="file">${esc(e.label)}</div>${diffLines(e.content)}`).join("")}</div>`).join("")
           : `<p class="empty">No file changes in this session yet.</p>`);
     } else if (panelTab === "plan") {
       const st = (id) => r.steps.find((s) => s.id === id) || {};
