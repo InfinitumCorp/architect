@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byteRange, publicDownload, uploadDownload, type DownloadBucket } from "../src/downloads.js";
+import { byteRange, downloadPage, publicDownload, uploadDownload, type DownloadBucket } from "../src/downloads.js";
 
 function fakeBucket() {
   const objects = new Map<string, { data: Uint8Array; uploaded: Date }>();
@@ -93,5 +93,32 @@ describe("byteRange", () => {
     expect(byteRange("bytes=-5", 100)).toEqual({ offset: 95, length: 5 });
     expect(byteRange("bytes=0-1,5-6", 100)).toBeUndefined();
     expect(byteRange("bytes=100-", 100)).toBe("invalid");
+  });
+
+  it("shows browsers a download page and gives the app JSON", async () => {
+    const bucket = fakeBucket();
+    for (const name of ["Architect-Desktop-0.4.0-win32-x64.zip", "Architect-Desktop-0.5.0-win32-x64.zip"]) {
+      const start = await uploadDownload(at(`/v1/downloads/${name}/uploads`, { method: "POST" }), bucket);
+      const { uploadId } = (await start!.json()) as { uploadId: string };
+      const part = await (await uploadDownload(at(`/v1/downloads/${name}/uploads/${uploadId}/1`, { method: "PUT", body: "x" }), bucket))!.json();
+      await uploadDownload(at(`/v1/downloads/${name}/uploads/${uploadId}/complete`, { method: "POST", body: JSON.stringify({ parts: [part] }) }), bucket);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const api = await publicDownload(at("/download", { headers: { accept: "*/*" } }), bucket);
+    expect(api!.headers.get("content-type")).toMatch(/json/);
+    const page = await publicDownload(at("/download", { headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" } }), bucket);
+    expect(page!.headers.get("content-type")).toMatch(/text\/html/);
+    expect(page!.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const html = await page!.text();
+    expect(html).not.toMatch(/<script/i);
+    // The newest build is the main button; the older one is listed under earlier versions.
+    expect(html.indexOf("Download for Windows (64-bit)")).toBeLessThan(html.indexOf("Earlier versions"));
+    expect(html).toMatch(/Version 0\.5\.0[\s\S]*Earlier versions[\s\S]*Architect-Desktop-0\.4\.0-win32-x64\.zip/);
+  });
+
+  it("escapes file names and copes with no builds", async () => {
+    const html = await downloadPage([{ name: "a<b>.zip", size: 1, uploaded: "2026-01-01T00:00:00Z", url: "/download/a%3Cb%3E.zip" }]).text();
+    expect(html).not.toContain("<b>");
+    expect(await downloadPage([]).text()).toContain("No builds are available");
   });
 });
