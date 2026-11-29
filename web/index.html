@@ -311,6 +311,13 @@
   .diff2 .del { color:var(--muted); background:#f7f7f7; }
   .diff2 .hunk, .diff2 .fileh { color:var(--muted); }
   .diff2 .fileh { background:var(--wash); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ide-term-out { flex:1; overflow:auto; padding:10px 12px; font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; }
+  .ide-term-out .cmd { color:var(--ink); } .ide-term-out .cmd::before { content:"$ "; color:var(--accent); }
+  .ide-term-out .out { color:var(--muted); margin:2px 0 10px; }
+  .ide-term-out .code { color:var(--muted); font-size:11px; }
+  .ide-term-form { display:flex; align-items:center; gap:6px; border-top:1px solid var(--line); padding:8px 10px; }
+  .ide-term-ps { color:var(--accent); font-family:var(--mono); }
+  .ide-term-form input { flex:1; border:0; font:12px var(--mono); background:none; outline:none; }
 
   /* ── VEIL ── */
   .veil { display:flex; flex-direction:column; width:100%; height:100%; max-width:860px; margin:0 auto; }
@@ -479,6 +486,7 @@
       <div class="ide-side-tabs">
         <button type="button" class="ide-side-tab" data-ide-tab="composer" aria-selected="true">Composer</button>
         <button type="button" class="ide-side-tab" data-ide-tab="diff" aria-selected="false">Review</button>
+        <button type="button" class="ide-side-tab" data-ide-tab="term" aria-selected="false">Terminal</button>
       </div>
       <div class="ide-side-body" id="ide-composer">
         <p class="kv">Describe a change across the codebase. Architect proposes a diff you accept or reject — nothing is written until you accept.</p>
@@ -493,6 +501,10 @@
       </div>
       <div class="ide-side-body" id="ide-diff" hidden>
         <div id="ide-diff-body"><p class="empty">Propose or generate a change to review it here.</p></div>
+      </div>
+      <div class="ide-side-body" id="ide-term" hidden style="display:flex;flex-direction:column;padding:0">
+        <div id="ide-term-out" class="ide-term-out"></div>
+        <form id="ide-term-form" class="ide-term-form"><span class="ide-term-ps">$</span><input id="ide-term-in" placeholder="Run a command in the project (build, test, git)…" aria-label="Terminal command" autocomplete="off" spellcheck="false" /></form>
       </div>
     </aside>
   </div>
@@ -1496,7 +1508,26 @@
   function setIdeTab(t) {
     ide.tab = t;
     document.querySelectorAll("[data-ide-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ideTab === t)));
-    $("ide-composer").hidden = t !== "composer"; $("ide-diff").hidden = t !== "diff";
+    $("ide-composer").hidden = t !== "composer"; $("ide-diff").hidden = t !== "diff"; $("ide-term").hidden = t !== "term";
+    if (t === "term") $("ide-term-in").focus();
+  }
+  // IDE terminal: run a command in the project via /v1/shell (loopback only, like the Build view's !).
+  $("ide-term-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const command = $("ide-term-in").value.trim(); if (!command) return;
+    if (!caps.shell) { appendTerm(command, "Commands run only on this computer.", null); $("ide-term-in").value = ""; return; }
+    $("ide-term-in").value = "";
+    const node = appendTerm(command, "running…", null);
+    try { const r = await api("/v1/shell", { method: "POST", body: JSON.stringify({ command }) }); node.querySelector(".out").textContent = r.output || "(no output)"; node.querySelector(".code").textContent = `exit ${r.code}${r.timedOut ? " · timed out" : ""} · ${(r.ms / 1000).toFixed(1)}s`; }
+    catch (err) { node.querySelector(".out").textContent = err.message; node.querySelector(".code").textContent = "failed"; }
+    const out = $("ide-term-out"); out.scrollTop = out.scrollHeight;
+  };
+  function appendTerm(command, outText, code) {
+    const out = $("ide-term-out");
+    const div = document.createElement("div");
+    div.innerHTML = `<div class="cmd">${esc(command)}</div><div class="out">${esc(outText)}</div><div class="code">${code == null ? "" : esc(String(code))}</div>`;
+    out.appendChild(div); out.scrollTop = out.scrollHeight;
+    return div;
   }
   $("ide-add-ctx").onclick = () => { if (ide.path && !ide.ctx.includes(ide.path)) { ide.ctx.push(ide.path); drawCtx(); } };
   function drawCtx() {

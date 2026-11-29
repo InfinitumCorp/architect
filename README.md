@@ -200,9 +200,10 @@ a one-screen app with four views, in the Infinitum house style:
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
   message; `!command` runs one command in the project; images can be attached.
 - **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree**, a **code
-  editor**, **inline edit** (Cmd/Ctrl-K rewrites the open file or a selection), and a **Composer** that
-  changes several files at once. Every AI edit returns a **diff you Accept or Reject** — nothing is
-  written until you accept. Endpoints: `/v1/code/{tree,file,edit,compose,apply}`.
+  editor**, **inline edit** (Cmd/Ctrl-K rewrites the open file or a selection), a **Composer** that
+  changes several files at once, and a **Terminal** tied to the workspace (build, test, git). Every AI
+  edit returns a **diff you Accept or Reject** — nothing is written until you accept. Endpoints:
+  `/v1/code/{tree,file,edit,compose,apply}` plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`).
 - **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
