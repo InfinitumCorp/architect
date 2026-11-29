@@ -494,6 +494,7 @@
         <textarea id="ide-compose-input" rows="4" placeholder="e.g. Add a /healthz endpoint and a test for it" aria-label="Composer task"></textarea>
         <div class="ide-compose-row">
           <button type="button" class="quiet" id="ide-add-ctx" title="Add the open file as context">@ Add open file</button>
+          <button type="button" class="quiet" id="ide-add-path" title="Add a file by path as context">@ Add file…</button>
           <span class="grow"></span>
           <button type="button" class="primary" id="ide-compose-go">Propose change</button>
         </div>
@@ -565,6 +566,10 @@
       <tr><td><kbd>Alt B</kbd></td><td>Show or hide the side panel</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close menus and panels</td></tr>
       <tr><td><kbd>Y</kbd> / <kbd>N</kbd></td><td>Approve or decline the waiting decision (outside the composer)</td></tr>
+      <tr><td colspan="2" style="color:var(--muted);padding-top:8px">Views &amp; Code editor</td></tr>
+      <tr><td>Build · Code · VEIL · Agents</td><td>Switch with the tabs under the wordmark</td></tr>
+      <tr><td><kbd>Ctrl K</kbd></td><td>Inline edit the open file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl S</kbd></td><td>Save the open file (Code view)</td></tr>
     </table>
     <button type="button" class="primary" data-close>Close</button>
   </div>
@@ -1538,6 +1543,16 @@
     return div;
   }
   $("ide-add-ctx").onclick = () => { if (ide.path && !ide.ctx.includes(ide.path)) { ide.ctx.push(ide.path); drawCtx(); } };
+  $("ide-add-path").onclick = async () => {
+    const q = (window.prompt("Add a file to the composer context (type part of its path):") || "").trim();
+    if (!q) return;
+    try {
+      const { files } = await api(`/v1/files?q=${encodeURIComponent(q)}`);
+      const pick = (files || [])[0];
+      if (!pick) { alert("No file matches that."); return; }
+      if (!ide.ctx.includes(pick)) { ide.ctx.push(pick); drawCtx(); }
+    } catch (e) { alert(e.message); }
+  };
   function drawCtx() {
     $("ide-ctx").innerHTML = ide.ctx.map((p, i) => `<span class="chip-x">${esc(p)}<button type="button" data-rmctx="${i}">×</button></span>`).join("");
     $("ide-ctx").querySelectorAll("[data-rmctx]").forEach((b) => (b.onclick = () => { ide.ctx.splice(Number(b.dataset.rmctx), 1); drawCtx(); }));
