@@ -79,6 +79,15 @@ describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
     expect(f.content).toBe("made");
   });
 
+  it("shapes a run with a SCALVS agent persona (compose only)", async () => {
+    const run = (await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "fix the bug", agent: "coder", composeOnly: true }) })).json()) as { id: string };
+    const full = (await (await call(`/v1/runs/${run.id}`)).json()) as { score: { goal: string } };
+    expect(full.score.goal).toContain("SCALVS Coder");
+    expect(full.score.goal).toContain("Task: fix the bug");
+    // An unknown agent is a 400.
+    expect((await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "x", agent: "nope" }) })).status).toBe(400);
+  });
+
   it("models caps report the new surfaces", async () => {
     const m = (await (await call("/v1/models")).json()) as Record<string, unknown>;
     expect(m.code).toBe(true);
