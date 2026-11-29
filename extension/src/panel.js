@@ -136,6 +136,8 @@ const MODES = {
 };
 chrome.storage.local.get("mode").then(({ mode }) => { if (MODES[mode]) $("mode").value = mode; });
 $("mode").addEventListener("change", () => chrome.storage.local.set({ mode: $("mode").value }));
+chrome.storage.local.get("agent").then(({ agent }) => { if (agent != null) $("agent").value = agent; });
+$("agent").addEventListener("change", () => chrome.storage.local.set({ agent: $("agent").value }));
 $("goal").addEventListener("keydown", (e) => {
   if (e.key === "Tab" && e.shiftKey) {
     e.preventDefault();
@@ -155,7 +157,7 @@ $("new-run").addEventListener("submit", (e) => {
   guard(async () => {
     const run = await client.start({
       goal: $("goal").value, startUrl: $("start-url").value, ...MODES[$("mode").value],
-      sameSite: $("same-site").checked,
+      sameSite: $("same-site").checked, agent: $("agent").value,
     });
     $("goal").value = "";
     $("start-url").value = "";

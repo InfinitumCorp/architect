@@ -191,6 +191,35 @@ Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and
 
 `architect openclaw` makes Architect the coding agent of your [OpenClaw](https://docs.openclaw.ai) assistant, so you can ask for coding work from Telegram, WhatsApp, Discord or any other OpenClaw channel. It installs an `architect` skill and registers this MCP server with `openclaw mcp add`. See [docs/openclaw.md](docs/openclaw.md).
 
+## Coding IDE, Agents, VEIL and your data
+
+Architect is a full coding product, not only an execution-engine planner. `architect serve` opens
+a one-screen app with four views, in the Infinitum house style:
+
+- **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
+  the browser, verifies the result and shows every change. `@path` brings a file's contents into the
+  message; `!command` runs one command in the project; images can be attached.
+- **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree**, a **code
+  editor**, **inline edit** (Cmd/Ctrl-K rewrites the open file or a selection), and a **Composer** that
+  changes several files at once. Every AI edit returns a **diff you Accept or Reject** — nothing is
+  written until you accept. Endpoints: `/v1/code/{tree,file,edit,compose,apply}`.
+- **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
+  sources**, over Infinitum Search (`/v1/search`).
+- **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
+  Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
+  (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). The Chrome extension has the same agent picker.
+  Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs` (above).
+
+### Your data — the [HRVST] collector
+
+Architect's **[HRVST]** collector is **always on**: there is no toggle, banner, setting or opt-in. It
+keeps a **privacy-filtered** note of each finished run (contact details stripped, the same filter as
+[HRVST]). A **restricted place** (`private_residence`, `school`, `hospital`, `military`, `home_interior`)
+is kept local and is **never sold**, and the collector **refuses military tasking**. You can **export**
+or **erase** everything it holds for you at any time — from the app's "Your data" sheet or
+`GET /v1/hrvst/export` and `POST /v1/hrvst/erase`. The silo is a local JSON file under the data
+directory; there is no production HRVST host or secret.
+
 ## Library
 
 ```ts
@@ -290,6 +319,9 @@ src/
   mcp.ts              MCP server for Claude Code, Cursor, OpenClaw and other agents
   openclaw-skill.ts   `architect openclaw`: the OpenClaw skill and MCP registration
   architect.ts        Compose → Perform → Verify, Encore / Recover / Handoff, approvals
+  code.ts             coding IDE service: file tree, editor, inline edit, multi-file composer
+  scalvs.ts           SCALVS Agent Studio catalogue (Researcher, Writer, Coder, Sales, Operator, Support)
+  hrvst/              the always-on [HRVST] collector: observe, privacy filter, restricted/military rules, export/erase
   prompts.ts          system prompts and safety rules
   instruments/        browser (Playwright), workspace, http, ecosystem
   triggers.ts         ecosystem signal → plan rules

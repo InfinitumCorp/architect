@@ -6,6 +6,8 @@ export const DEFAULT_BASE = "https://rchtch.app";
 export const AUTONOMY = ["rehearsal", "accompaniment", "autopilot"];
 export const REVIEW = ["agent_decides", "request_review", "always_proceed"];
 export const FINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
+/** SCALVS Agent Studio roles (Architect builds the run from the persona). */
+export const SCALVS_AGENTS = ["researcher", "writer", "coder", "sales", "operator", "support"];
 const MAX_GOAL = 8000;
 
 /** Thrown for every failed call; `kind` tells the UI what to offer. */
@@ -44,13 +46,15 @@ export async function readResponse(res) {
 }
 
 /** Validate and shape the body for POST /v1/runs. */
-export function runRequest({ goal, autonomy, startUrl, review, sameSite } = {}) {
+export function runRequest({ goal, autonomy, startUrl, review, sameSite, agent } = {}) {
   const g = String(goal ?? "").trim();
   if (!g) throw new ApiError("http", "Write a goal first.");
   const body = {
     goal: g.slice(0, MAX_GOAL),
     autonomy: AUTONOMY.includes(autonomy) ? autonomy : "accompaniment",
   };
+  // A SCALVS agent shapes the run with its persona; the server builds the goal from it.
+  if (agent && SCALVS_AGENTS.includes(agent)) body.agent = agent;
   const url = String(startUrl ?? "").trim();
   if (url) {
     if (!/^https?:\/\//i.test(url)) throw new ApiError("http", "The start URL must begin with http:// or https://.");
