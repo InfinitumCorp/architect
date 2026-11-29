@@ -52,6 +52,18 @@ describe("CodebaseService", () => {
     await expect(svc.write("../evil.txt", "x")).rejects.toThrow(/outside the project/);
   });
 
+  it("searches file contents and skips node_modules", async () => {
+    const svc = new CodebaseService(dir);
+    const hits = await svc.search("export const a");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].path).toBe("src/a.ts");
+    expect(hits[0].line).toBe(1);
+    // No matches inside skipped folders.
+    expect((await svc.search("ignore")).length).toBe(0);
+    // Empty query returns nothing.
+    expect((await svc.search("")).length).toBe(0);
+  });
+
   it("proposes an inline edit without writing", async () => {
     const svc = new CodebaseService(dir, {
       brain: scripted(() => [

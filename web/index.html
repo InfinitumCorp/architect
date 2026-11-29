@@ -285,7 +285,14 @@
   .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100%; }
   .ide-tree { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .ide-tree-head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font:13px var(--mono); color:var(--muted); min-height:52px; }
+  .ide-search { margin:6px 10px; border:1px solid var(--line); background:var(--paper); padding:6px 8px; font:12px var(--mono); }
+  .ide-search:focus { border-bottom-color:var(--accent); outline:none; }
   .ide-tree-body { flex:1; overflow:auto; padding:8px 6px 20px; font:13px/1.7 var(--mono); }
+  .ide-hit { display:block; width:100%; text-align:left; border:0; background:none; padding:3px 8px; border-radius:0; }
+  .ide-hit:hover { background:var(--wash); }
+  .ide-hit .hf { color:var(--accent); font-size:11px; }
+  .ide-hit .ht { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .ide-hit .hl { color:var(--line); }
   .ide-node { display:block; width:100%; text-align:left; border:0; background:none; padding:1px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); border-radius:0; }
   .ide-node:hover { background:var(--wash); color:var(--ink); }
   .ide-node[aria-current="true"] { background:var(--wash); box-shadow:inset 2px 0 0 var(--accent); }
@@ -474,7 +481,9 @@
   <div class="ide">
     <aside class="ide-tree" aria-label="Files">
       <div class="ide-tree-head"><span id="ide-root">project</span><span><button type="button" class="quiet" id="ide-newfile" title="New file">&#43;</button><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></span></div>
+      <input id="ide-search" class="ide-search" placeholder="Search in files…" aria-label="Search in files" autocomplete="off" />
       <div class="ide-tree-body" id="ide-tree"><p class="empty" style="padding:12px">Loading…</p></div>
+      <div class="ide-tree-body" id="ide-search-results" hidden></div>
     </aside>
     <div class="ide-main">
       <div class="ide-bar">
@@ -1522,7 +1531,7 @@
       kids.hidden = !kids.hidden; tw.textContent = kids.hidden ? "▸" : "▾";
     }));
   }
-  async function openFile(p) {
+  async function openFile(p, line) {
     if (ide.dirty && !confirm("Discard unsaved changes to the open file?")) return;
     try {
       const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
@@ -1531,7 +1540,36 @@
       $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
       $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
+      if (line) jumpToLine(line);
     } catch (e) { alert(e.message); }
+  }
+  function jumpToLine(line) {
+    const ed = $("ide-editor"), lines = ed.value.split("\n");
+    let off = 0; for (let i = 0; i < line - 1 && i < lines.length; i++) off += lines[i].length + 1;
+    ed.focus(); ed.setSelectionRange(off, off + (lines[line - 1] ? lines[line - 1].length : 0));
+    ed.scrollTop = Math.max(0, (line - 3) * 20.8); syncGutter();
+  }
+  // Find in files.
+  let searchSeq = 0, searchTimer = null;
+  $("ide-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const q = $("ide-search").value.trim();
+    if (!q) { $("ide-search-results").hidden = true; $("ide-tree").hidden = false; return; }
+    searchTimer = setTimeout(() => runSearch(q), 220);
+  });
+  async function runSearch(q) {
+    const seq = ++searchSeq;
+    $("ide-tree").hidden = true; $("ide-search-results").hidden = false;
+    $("ide-search-results").innerHTML = `<p class="empty" style="padding:12px">Searching…</p>`;
+    try {
+      const d = await api(`/v1/code/search?q=${encodeURIComponent(q)}`);
+      if (seq !== searchSeq) return;
+      const hits = d.hits || [];
+      $("ide-search-results").innerHTML = hits.length
+        ? hits.map((h, i) => `<button type="button" class="ide-hit" data-h="${i}"><span class="ht"><span class="hf">${esc(h.path)}</span><span class="hl">:${h.line}</span> ${esc(h.text)}</span></button>`).join("")
+        : `<p class="empty" style="padding:12px">No matches.</p>`;
+      $("ide-search-results").querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { const h = hits[Number(b.dataset.h)]; openFile(h.path, h.line); }));
+    } catch (e) { if (seq === searchSeq) $("ide-search-results").innerHTML = `<p class="empty" style="padding:12px">${esc(e.message)}</p>`; }
   }
   // Line-number gutter, scroll-synced with the editor.
   function drawGutter() {

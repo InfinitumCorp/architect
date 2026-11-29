@@ -146,6 +146,47 @@ export class CodebaseService {
     return nodes;
   }
 
+  /**
+   * Search file contents across the project (find in files), like Cursor's Cmd-Shift-F. Returns
+   * file:line matches with the matching line's text. Dependency and build folders are skipped.
+   */
+  async search(query: string, opts: { regex?: boolean; max?: number; ignoreCase?: boolean } = {}): Promise<Array<{ path: string; line: number; text: string }>> {
+    const max = Math.min(Math.max(opts.max ?? 200, 1), 1000);
+    const q = String(query ?? "");
+    if (!q) return [];
+    let re: RegExp;
+    const flags = opts.ignoreCase === false ? "" : "i";
+    try {
+      re = new RegExp(opts.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
+    } catch {
+      throw new Error("invalid search pattern");
+    }
+    const hits: Array<{ path: string; line: number; text: string }> = [];
+    const walk = async (dir: string): Promise<void> => {
+      if (hits.length >= max) return;
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const e of entries) {
+        if (hits.length >= max) return;
+        if (SKIP.has(e.name)) continue;
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          await walk(full);
+        } else if (e.isFile()) {
+          const info = await stat(full).catch(() => null);
+          if (!info || info.size > 1_000_000) continue;
+          const buf = await readFile(full).catch(() => null);
+          if (!buf || buf.includes(0)) continue;
+          const lines = buf.toString("utf8").split("\n");
+          for (let i = 0; i < lines.length && hits.length < max; i++) {
+            if (re.test(lines[i]!)) hits.push({ path: this.rel(full), line: i + 1, text: lines[i]!.trim().slice(0, 240) });
+          }
+        }
+      }
+    };
+    await walk(this.root);
+    return hits;
+  }
+
   /** Read a text file for the editor. Binary and oversized files are refused. */
   async read(relPath: string): Promise<FileContents> {
     const full = await this.resolve(relPath);

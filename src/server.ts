@@ -278,6 +278,16 @@ export function createArchitectServer(opts: ServerOptions): Server {
             if (!p) throw new HttpError(400, "path is required");
             return json(res, 200, await codebase.read(p));
           }
+          if (id === "search" && req.method === "GET") {
+            const q = String(url.searchParams.get("q") ?? "");
+            if (!q) return json(res, 200, { hits: [] });
+            const hits = await codebase.search(q, {
+              regex: url.searchParams.get("regex") === "1",
+              ignoreCase: url.searchParams.get("case") !== "1",
+              max: Math.min(Math.max(Number(url.searchParams.get("max")) || 200, 1), 1000),
+            });
+            return json(res, 200, { hits });
+          }
           if (id === "file" && req.method === "PUT") {
             needLocal();
             const b = await body(req, 16_000_000);
