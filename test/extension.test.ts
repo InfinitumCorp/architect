@@ -95,6 +95,16 @@ describe("extension agent features", () => {
     expect(runRequest({ goal: "x", agent: "nope" })).toEqual({ goal: "x", autonomy: "accompaniment" });
   });
 
+  it("reads the signed-in identity", async () => {
+    const calls: string[] = [];
+    const client = createClient({
+      token: "t",
+      fetchImpl: (async (url: string) => { calls.push(url); return jsonRes(200, { by: "cid", admin: true, email: "william@cumuluscloud.app" }); }) as unknown as typeof fetch,
+    });
+    expect(await client.me()).toMatchObject({ admin: true, email: "william@cumuluscloud.app" });
+    expect(calls[0]).toBe("https://rchtch.app/v1/me");
+  });
+
   it("reads and saves the geo routing switch", async () => {
     const calls: Array<[string, RequestInit]> = [];
     const client = createClient({

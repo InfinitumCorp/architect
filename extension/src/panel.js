@@ -60,7 +60,19 @@ function guard(fn) {
   };
 }
 
+async function showIdentity() {
+  const who = $("who");
+  if (!who) return;
+  try {
+    const me = await client.me();
+    const name = me.email || me.username || (me.by === "token" ? "this computer" : "");
+    who.hidden = !name;
+    who.textContent = name ? `Signed in as ${name}${me.admin ? " · Admin" : ""}` : "";
+  } catch { who.hidden = true; }
+}
+
 const refresh = guard(async () => {
+  void showIdentity();
   const [runs, approvals] = await Promise.all([client.runs(15), client.approvals()]);
   // Keep a half-written comment: skip redrawing the list while one of its inputs has focus.
   const typing = document.activeElement?.tagName === "INPUT" && $("runs").contains(document.activeElement);

@@ -103,6 +103,7 @@ export function createClient({ base = DEFAULT_BASE, token = "", fetchImpl = glob
   };
   return {
     health: () => call("/healthz"),
+    me: () => call("/v1/me"),
     runs: (limit = 20) => call(`/v1/runs?limit=${limit}`),
     run: (id) => call(`/v1/runs/${encodeURIComponent(id)}`),
     start: (draft) => call("/v1/runs", { method: "POST", body: runRequest(draft) }),
