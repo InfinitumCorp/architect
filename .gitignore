@@ -22,3 +22,6 @@ android/local.properties
 # Android signing keys never go in the repo
 *.jks
 *.keystore
+
+.playwright-mcp/
+arch-*.png
