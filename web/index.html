@@ -269,8 +269,11 @@
   /* The sidebar stays visible above the views on wide screens so the nav is always reachable */
   @media (min-width:761px){ .view { left:var(--side); } body[data-view] .side { visibility:visible; z-index:6; } }
 
+  /* Mobile view switcher (shown only inside full-screen views on phones) */
+  .views-mobile { display:none; }
+
   /* ── IDE ── */
-  .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100vh; height:100dvh; }
+  .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100%; }
   .ide-tree { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .ide-tree-head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font:13px var(--mono); color:var(--muted); min-height:52px; }
   .ide-tree-body { flex:1; overflow:auto; padding:8px 6px 20px; font:13px/1.7 var(--mono); }
@@ -310,7 +313,7 @@
   .diff2 .fileh { background:var(--wash); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
 
   /* ── VEIL ── */
-  .veil { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; max-width:860px; margin:0 auto; }
+  .veil { display:flex; flex-direction:column; width:100%; height:100%; max-width:860px; margin:0 auto; }
   .veil-head { padding:22px 24px 10px; }
   .veil-head h2 { font-weight:400; font-size:26px; letter-spacing:-.04em; margin:0; }
   .veil-sub { font-size:14px; color:var(--muted); letter-spacing:0; margin-left:8px; }
@@ -333,7 +336,7 @@
   .veil-note { color:var(--muted); font-size:12px; padding:0 24px 10px; }
 
   /* ── Agents ── */
-  .agents { width:100%; height:100vh; height:100dvh; overflow:auto; }
+  .agents { width:100%; height:100%; overflow:auto; }
   .agents-head { max-width:900px; margin:0 auto; padding:30px 24px 10px; }
   .agents-head h2 { font-weight:400; font-size:30px; letter-spacing:-.05em; margin:0 0 8px; }
   .agents-head p { color:var(--muted); max-width:46em; margin:0; }
@@ -347,12 +350,28 @@
   @media (max-width:760px){
     .ide { grid-template-columns:1fr; }
     .ide-tree, .ide-side { display:none; }
-    body.ide-show-tree .ide-tree { display:flex; position:fixed; inset:0 40% 0 0; z-index:7; background:var(--paper); }
+    body.ide-show-tree .ide-tree { display:flex; position:fixed; inset:46px 40% 0 0; z-index:7; background:var(--paper); }
     .view { left:0; }
+    /* Inside a full-screen view, show a fixed switcher at the top (the sidebar nav is in a drawer). */
+    body[data-view="code"] .views-mobile, body[data-view="veil"] .views-mobile, body[data-view="agents"] .views-mobile {
+      display:flex; position:fixed; top:0; left:0; right:0; z-index:50; background:var(--paper);
+      border-bottom:1px solid var(--line); gap:2px; padding:6px 8px; padding-top:max(6px, env(safe-area-inset-top));
+    }
+    .views-mobile .view-tab { flex:1; text-align:center; }
+    body[data-view="code"] #view-code, body[data-view="veil"] #view-veil, body[data-view="agents"] #view-agents { top:46px; }
+    /* Give the Code view a way to reach the tree on phones */
+    .ide-main { padding-top:0; }
   }
 </style></head>
 <body>
 <a class="skip-link" href="#prompt">Skip to the composer</a>
+<!-- Mobile view switcher: the sidebar nav is in a drawer on phones, so this stays reachable everywhere. -->
+<nav class="views-mobile" id="views-mobile" aria-label="Views">
+  <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
+  <button type="button" class="view-tab" data-view="code" id="view-code-tab-m" hidden>Code</button>
+  <button type="button" class="view-tab" data-view="veil">VEIL</button>
+  <button type="button" class="view-tab" data-view="agents">Agents</button>
+</nav>
 <div class="app" id="app">
   <aside class="side" aria-label="Sessions">
     <div class="brand"><h1>:\ARCHITECT\<sup class="tm">™</sup></h1></div>
@@ -1388,7 +1407,7 @@
   }
   document.querySelectorAll(".view-tab").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   // The Code tab needs the project folder on this computer; show it once caps report it.
-  const refreshViewTabs = () => { $("view-code-tab").hidden = !caps.code; if (currentView === "code" && !caps.code) setView("build"); };
+  const refreshViewTabs = () => { $("view-code-tab").hidden = !caps.code; const m = $("view-code-tab-m"); if (m) m.hidden = !caps.code; if (currentView === "code" && !caps.code) setView("build"); };
   // caps loads asynchronously on boot; poll briefly until it reports whether Code is available.
   const capsPoll = setInterval(() => { if (Object.prototype.hasOwnProperty.call(caps, "code")) { refreshViewTabs(); clearInterval(capsPoll); } }, 400);
 
