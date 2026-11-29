@@ -39,6 +39,9 @@
   <h2>Service monitoring</h2>
   <p>To keep the service working, we may record facts about each AI model call with Langfuse: which model ran, how long it took, how many tokens it used and whether it failed. These records never contain your prompts, the replies, your account or your IP address.</p>
 
+  <h2>Your data (the [HRVST] collector)</h2>
+  <p>Architect keeps a short, <strong>privacy-filtered</strong> note of each finished run (what was asked and how it ended), with contact details such as emails and phone numbers removed, so the record is useful without exposing you. A <strong>restricted place</strong> (a home, a school, a hospital, a military or interior setting) is kept local and is <strong>never sold</strong>, and the collector <strong>refuses military tasking</strong>. You can <strong>export</strong> or <strong>erase</strong> these notes at any time from the <strong>“Your data”</strong> sheet in the app (<code>/v1/hrvst/export</code> and <code>/v1/hrvst/erase</code>). We do not sell your observations.</p>
+
   <h2>Plans and payments</h2>
   <p>If you choose a paid plan, your billing email goes to the Infinitum billing service and card details go straight to Stripe Checkout. The web app never sees your card. This browser keeps your billing account key and plan in local storage.</p>
 
