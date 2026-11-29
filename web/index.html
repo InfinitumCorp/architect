@@ -562,6 +562,11 @@
       <button type="button" id="privacy-erase">Erase my data</button>
       <button type="button" class="primary" data-close>Close</button>
     </div>
+    <div class="choices" id="privacy-admin" hidden style="margin-top:4px">
+      <span class="admin-badge">Admin</span>
+      <button type="button" id="privacy-export-all">Export all owners</button>
+      <button type="button" id="privacy-erase-all">Erase all owners</button>
+    </div>
     <p class="empty" id="privacy-msg" role="alert"></p>
   </div>
 </div>
@@ -1736,6 +1741,7 @@
   (document.querySelector(".side-foot") || document.body).appendChild(privacyBtn);
   privacyBtn.onclick = async () => {
     $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").innerHTML = "Loading…";
+    $("privacy-admin").hidden = !me.admin;
     try {
       const d = await api("/v1/hrvst");
       const obs = d.observations || [];
@@ -1757,6 +1763,20 @@
   $("privacy-erase").onclick = async () => {
     if (!confirm("Erase every observation the collector holds for you? This cannot be undone.")) return;
     try { const d = await api("/v1/hrvst/erase", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s).`; $("privacy-list").textContent = "0 observation(s) held."; }
+    catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  // Forever admin: act across every owner.
+  $("privacy-export-all").onclick = async () => {
+    try {
+      const d = await api("/v1/hrvst/export?all=1");
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "architect-hrvst-export-all.json"; a.click();
+      URL.revokeObjectURL(a.href); $("privacy-msg").textContent = "Exported all owners.";
+    } catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  $("privacy-erase-all").onclick = async () => {
+    if (!confirm("Erase EVERY owner's observations across this server? This cannot be undone.")) return;
+    try { const d = await api("/v1/hrvst/erase?all=1", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s) across all owners.`; $("privacy-list").textContent = "0 observation(s) held."; }
     catch (e) { $("privacy-msg").textContent = e.message; }
   };
   refreshViewTabs();

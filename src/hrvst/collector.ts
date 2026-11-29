@@ -166,6 +166,27 @@ export class HrvstCollector {
     return this.observations.filter((o) => o.owner === owner && o.status !== "erased").reverse();
   }
 
+  /** Every owner's observations, newest first. For the forever admin only. */
+  async listAll(): Promise<Observation[]> {
+    await this.load();
+    return this.observations.filter((o) => o.status !== "erased").reverse();
+  }
+
+  /** Export every owner's observations. For the forever admin only. */
+  async exportAll(): Promise<ObservationExport> {
+    await this.load();
+    return { owner: "*", exportedAt: new Date().toISOString(), collectorAlwaysOn: true, observations: await this.listAll() };
+  }
+
+  /** Erase every observation the collector holds. For the forever admin only. */
+  async eraseAll(): Promise<{ erased: number }> {
+    await this.load();
+    const erased = this.observations.length;
+    this.observations = [];
+    await this.persist();
+    return { erased };
+  }
+
   /** Erase every observation for one owner. The words are wiped; the record cannot be recovered. */
   async erase(owner: string): Promise<{ erased: number }> {
     await this.load();

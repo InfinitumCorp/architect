@@ -175,6 +175,8 @@ export interface Run {
   budgetUsd?: number;
   /** Name of the saved Score or schedule that started this run, if any. */
   source?: string;
+  /** The Cumulus://ID (cid) of the person who started the run, when signed in. Keys their [HRVST] data. */
+  owner?: string;
   /** Review policy the run was started with, and whether the plan is waiting for that review. */
   review?: ReviewPolicy;
   planReview?: { required: boolean; reason: string; approvedAt?: string; by?: string };

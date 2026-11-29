@@ -68,6 +68,8 @@ export interface PerformOptions extends ComposeOptions {
   budgetUsd?: number;
   /** Saved Score or schedule name that started the run. */
   source?: string;
+  /** The Cumulus://ID of the person starting the run (keys their [HRVST] observations). */
+  owner?: string;
   /** Whether the composed plan waits for a person's review. Default: always_proceed (callers opt in). */
   review?: ReviewPolicy;
   /** The earlier run this one continues (a follow-up in the same session). */
@@ -354,7 +356,7 @@ ${knowledgePrompt(known)}`;
   createRun(
     score: Score,
     autonomy: Autonomy,
-    extra: Partial<Pick<Run, "trigger" | "parentRunId" | "budgetUsd" | "source" | "review">> = {},
+    extra: Partial<Pick<Run, "trigger" | "parentRunId" | "budgetUsd" | "source" | "review" | "owner">> = {},
   ): Run {
     const t = now();
     return {
@@ -387,6 +389,7 @@ ${knowledgePrompt(known)}`;
       trigger: opts.trigger,
       budgetUsd: opts.budgetUsd,
       source: opts.source,
+      owner: opts.owner,
       review: opts.review ?? "always_proceed",
       parentRunId: opts.parentRunId,
       ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
@@ -1075,7 +1078,7 @@ ${knowledgePrompt(known)}`;
     if (this.hrvst && ["succeeded", "failed", "rehearsed", "handed_off"].includes(status) && !this.observed.has(run.id)) {
       this.observed.add(run.id);
       void this.hrvst
-        .observe({ owner: "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
+        .observe({ owner: run.owner || "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
         .catch(() => {});
     }
   }

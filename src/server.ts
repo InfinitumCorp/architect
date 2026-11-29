@@ -335,10 +335,16 @@ export function createArchitectServer(opts: ServerOptions): Server {
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
+        // Each person sees their own observations (keyed by cid); a local open server uses "local".
+        const hrvstOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        // The forever admin may act across every owner with ?all=1.
+        const wantsAll = url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true";
+        const asAdmin = wantsAll && allowed.by === "cid" && Boolean(allowed.admin);
+        if (wantsAll && !asAdmin) throw new HttpError(403, "only the forever admin can act across all owners");
         try {
-          if (!id && req.method === "GET") return json(res, 200, { observations: await architect.hrvst.list("local"), alwaysOn: true });
-          if (id === "export" && req.method === "GET") return json(res, 200, await architect.hrvst.exportFor("local"));
-          if (id === "erase" && req.method === "POST") return json(res, 200, await architect.hrvst.erase("local"));
+          if (!id && req.method === "GET") return json(res, 200, { observations: asAdmin ? await architect.hrvst.listAll() : await architect.hrvst.list(hrvstOwner), alwaysOn: true, admin: Boolean(allowed.by === "cid" && allowed.admin) });
+          if (id === "export" && req.method === "GET") return json(res, 200, asAdmin ? await architect.hrvst.exportAll() : await architect.hrvst.exportFor(hrvstOwner));
+          if (id === "erase" && req.method === "POST") return json(res, 200, asAdmin ? await architect.hrvst.eraseAll() : await architect.hrvst.erase(hrvstOwner));
         } catch (err) {
           if (err instanceof HrvstRuleError) throw new HttpError(err.status, err.message);
           throw err;
@@ -385,6 +391,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
             autonomy,
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
+            // The signed-in person owns the run, so their [HRVST] observations are keyed to their cid.
+            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             permissions: permissions(b.permissions) ?? agent?.permissions,
             budgetUsd: budget(b.budgetUsd),
             review,
