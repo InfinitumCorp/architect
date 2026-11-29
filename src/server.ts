@@ -156,7 +156,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
 
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
-  const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.pickBrain(m) }) : undefined;
+  const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
 
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });

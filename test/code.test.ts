@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CodebaseService } from "../src/code.js";
+import { CodebaseService, parseFileBlocks } from "../src/code.js";
 import type { Brain, TurnRequest, TurnResult } from "../src/brain.js";
 import { toolUse } from "./helpers.js";
 
@@ -66,6 +66,30 @@ describe("CodebaseService", () => {
     expect(prop.diff).toContain("+export const a = 99;");
     // Nothing written until accepted.
     expect(await readFile(path.join(dir, "src", "a.ts"), "utf8")).toBe(before);
+  });
+
+  it("parses fenced file blocks from prose (weak-model fallback)", () => {
+    const text = [
+      "Here are the files:",
+      "",
+      "```js src/greet.js",
+      "export const greet = (n) => `hi ${n}`;",
+      "```",
+      "",
+      "**src/greet.test.js**",
+      "```js",
+      "import { greet } from './greet.js';",
+      "```",
+      "",
+      "```js",
+      "// src/third.js",
+      "export const x = 1;",
+      "```",
+    ].join("\n");
+    const blocks = parseFileBlocks(text);
+    expect(blocks.map((b) => b.path)).toEqual(["src/greet.js", "src/greet.test.js", "src/third.js"]);
+    expect(blocks[0].content).toContain("export const greet");
+    expect(blocks[2].content).not.toContain("// src/third.js"); // leading path comment stripped
   });
 
   it("proposes a multi-file composer change", async () => {

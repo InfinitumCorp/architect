@@ -299,6 +299,7 @@ export class CodebaseService {
     });
     const files: Array<{ path: string; content: string }> = [];
     let note = "Applied the change across files.";
+    let text = "";
     for (const block of res.content) {
       if (block.type === "tool_use" && block.name === "write_file") {
         const input = block.input as { path?: unknown; content?: unknown };
@@ -308,10 +309,56 @@ export class CodebaseService {
       } else if (block.type === "tool_use" && block.name === "explain") {
         const input = block.input as { note?: unknown };
         if (typeof input.note === "string") note = input.note;
+      } else if (block.type === "text") {
+        text += (block as { text: string }).text + "\n";
       }
     }
+    // Weak models sometimes answer in prose instead of calling write_file. Parse fenced file blocks.
+    if (!files.length && text) files.push(...parseFileBlocks(text));
     return Object.assign(files, { note });
   }
+}
+
+/**
+ * Parse fenced code blocks with a file path, for models that answer the composer in prose instead of
+ * calling write_file. Supports a path on the fence info string (```ts src/a.ts), a path on the line
+ * just before the fence (File: src/a.ts, **src/a.ts**, ### src/a.ts), or a leading path comment
+ * (// src/a.ts, # src/a.ts) on the first line of the block.
+ */
+export function parseFileBlocks(text: string): Array<{ path: string; content: string }> {
+  const out: Array<{ path: string; content: string }> = [];
+  const pathRe = /^[\w./-]+\.[A-Za-z0-9]+$/;
+  const clean = (s: string) =>
+    s.trim().replace(/^[*#>\s`]+/, "").replace(/[*`:]+$/, "").replace(/^(?:file|path)\s*:?\s*/i, "").trim();
+  const re = /```([^\n]*)\n([\s\S]*?)```/g;
+  let m: RegExpExecArray | null;
+  let lastIndex = 0;
+  while ((m = re.exec(text))) {
+    const info = m[1]!.trim();
+    let body = m[2]!;
+    let p = "";
+    // 1) path on the fence info string, after the language, e.g. ```ts src/a.ts
+    const infoParts = info.split(/\s+/).filter(Boolean);
+    for (const part of infoParts) {
+      const c = clean(part.replace(/^title=/, ""));
+      if (pathRe.test(c)) { p = c; break; }
+    }
+    // 2) a path on the line just before the fence
+    if (!p) {
+      const before = text.slice(lastIndex, m.index).split("\n").map((l) => l.trim()).filter(Boolean);
+      const cand = clean(before[before.length - 1] ?? "");
+      if (pathRe.test(cand)) p = cand;
+    }
+    // 3) a leading path comment on the first body line
+    if (!p) {
+      const first = body.split("\n")[0]!.trim();
+      const c = clean(first.replace(/^(?:\/\/|#|<!--|\/\*)\s*/, "").replace(/\s*(?:-->|\*\/)\s*$/, ""));
+      if (pathRe.test(c)) { p = c; body = body.split("\n").slice(1).join("\n"); }
+    }
+    lastIndex = re.lastIndex;
+    if (p) out.push({ path: p, content: body.replace(/\n$/, "") + "\n" });
+  }
+  return out;
 }
 
 const INLINE_SYSTEM =

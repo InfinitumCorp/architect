@@ -294,6 +294,17 @@ export class Architect extends EventEmitter {
     return this.brainFor(choice);
   }
 
+  /**
+   * The brain for a code edit. A person's explicit model choice is honoured; otherwise code generation
+   * runs at the strong tier (like planning and verification), since weak models make the most expensive
+   * mistakes when writing code and often ignore the write_file tool.
+   */
+  codeBrain(choice?: string): Brain {
+    if (choice && choice !== "auto") return this.brainFor(choice);
+    if (this.brain instanceof RouterBrain) return this.brain.pinned("strong");
+    return this.brain;
+  }
+
   /** Rough cost range for performing a Score with the current model. */
   estimate(score: Score) {
     return estimateCost(score, this.brain.model);
