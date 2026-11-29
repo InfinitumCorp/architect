@@ -306,6 +306,11 @@
   #ide-gutter-inner { will-change:transform; }
   #ide-editor { flex:1; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:var(--paper); color:var(--ink); white-space:pre; overflow:auto; }
   #ide-editor:disabled { background:var(--wash); color:var(--muted); }
+  .ide-quickopen { position:absolute; left:50%; transform:translateX(-50%); top:14px; width:min(560px,92%); background:var(--paper); border:1px solid var(--ink); box-shadow:0 10px 40px rgba(17,24,32,.18); z-index:6; }
+  .ide-quickopen input { width:100%; border:0; border-bottom:1px solid var(--line); padding:12px 14px; font:13px var(--mono); outline:none; }
+  .ide-qo-list { max-height:50vh; overflow:auto; }
+  .ide-qo-item { display:block; width:100%; text-align:left; border:0; background:none; padding:7px 14px; font:13px var(--mono); border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ide-qo-item[aria-selected="true"], .ide-qo-item:hover { background:var(--ink); color:#fff; }
   .ide-kbar { position:absolute; left:50%; transform:translateX(-50%); bottom:24px; width:min(640px,90%); background:var(--paper); border:1px solid var(--accent); display:flex; gap:6px; padding:8px; box-shadow:0 8px 30px rgba(17,24,32,.14); z-index:4; }
   .ide-kbar input { flex:1; border:0; border-bottom:1px solid var(--line); }
   .ide-side { border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
@@ -496,6 +501,10 @@
         <div class="ide-gutter" id="ide-gutter" aria-hidden="true"><div id="ide-gutter-inner"></div></div>
         <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
       </div>
+      <div class="ide-quickopen" id="ide-quickopen" hidden>
+        <input id="ide-qo-input" placeholder="Go to file… (type part of a path)" aria-label="Quick open file" autocomplete="off" />
+        <div class="ide-qo-list" id="ide-qo-list"></div>
+      </div>
       <div class="ide-kbar" id="ide-kbar" hidden>
         <input id="ide-k-input" placeholder="Describe the inline change (e.g. add input validation)…" aria-label="Inline edit instruction" />
         <button type="button" class="primary" id="ide-k-go">Generate</button>
@@ -607,6 +616,7 @@
       <tr><td>Build · Code · VEIL · Agents</td><td>Switch with the tabs under the wordmark</td></tr>
       <tr><td><kbd>Ctrl K</kbd></td><td>Inline edit the open file (Code view)</td></tr>
       <tr><td><kbd>Ctrl S</kbd></td><td>Save the open file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl P</kbd></td><td>Go to file (Code view)</td></tr>
       <tr><td><kbd>Ctrl Shift F</kbd></td><td>Find in files (Code view)</td></tr>
       <tr><td><kbd>Tab</kbd></td><td>Indent in the editor (Shift Tab outdents)</td></tr>
     </table>
@@ -1712,8 +1722,37 @@
     } catch (e) { $("prop-accept").disabled = false; $("prop-accept").textContent = "Accept"; alert(e.message); }
   }
   // IDE keyboard: Ctrl/Cmd S saves, Ctrl/Cmd K inline-edit (only in Code view)
+  // Quick open (Ctrl/Cmd-P): fuzzy-find and open any file by path, like VSCode/Cursor.
+  let qoItems = [], qoIndex = 0, qoSeq = 0, qoTimer = null;
+  function openQuickOpen() { $("ide-quickopen").hidden = false; $("ide-qo-input").value = ""; $("ide-qo-list").innerHTML = ""; $("ide-qo-input").focus(); qoLoad(""); }
+  function closeQuickOpen() { $("ide-quickopen").hidden = true; }
+  async function qoLoad(q) {
+    const seq = ++qoSeq;
+    try {
+      const { files } = await api(`/v1/files?q=${encodeURIComponent(q)}`);
+      if (seq !== qoSeq || $("ide-quickopen").hidden) return;
+      qoItems = (files || []).slice(0, 50); qoIndex = 0; qoPaint();
+    } catch {}
+  }
+  function qoPaint() {
+    $("ide-qo-list").innerHTML = qoItems.length
+      ? qoItems.map((f, i) => `<button type="button" class="ide-qo-item" role="option" aria-selected="${i === qoIndex}" data-qo="${i}">${esc(f)}</button>`).join("")
+      : `<p class="empty" style="padding:10px 14px">No files.</p>`;
+    $("ide-qo-list").querySelectorAll("[data-qo]").forEach((b) => (b.onmousedown = (ev) => { ev.preventDefault(); qoPick(Number(b.dataset.qo)); }));
+    $("ide-qo-list").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+  function qoPick(i) { const f = qoItems[i]; if (f) { closeQuickOpen(); openFile(f); } }
+  $("ide-qo-input").addEventListener("input", () => { clearTimeout(qoTimer); const q = $("ide-qo-input").value.trim(); qoTimer = setTimeout(() => qoLoad(q), 120); });
+  $("ide-qo-input").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); qoIndex = Math.min(qoIndex + 1, qoItems.length - 1); qoPaint(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); qoIndex = Math.max(qoIndex - 1, 0); qoPaint(); }
+    else if (e.key === "Enter") { e.preventDefault(); qoPick(qoIndex); }
+    else if (e.key === "Escape") { e.preventDefault(); closeQuickOpen(); $("ide-editor").focus(); }
+  });
+
   document.addEventListener("keydown", (e) => {
     if (currentView !== "code") return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); if (caps.files) openQuickOpen(); return; }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("ide-search").focus(); $("ide-search").select(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (ide.path) saveFile(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ide.path) showKbar(true); }
