@@ -14,6 +14,20 @@
 export const DEFAULT_CID_ISSUER = "https://id.cumuluscloud.app/realms/cumulus";
 export const CID_CLIENT = "architect";
 
+/**
+ * The forever admin for Infinitum products. william@cumuluscloud.app is always admitted to any
+ * Architect server that accepts Cumulus://ID, and is always marked admin — independent of
+ * ARCHITECT_CID_OWNERS, which no configuration can override. (An override list for tests only.)
+ */
+export const FOREVER_ADMIN = "william@cumuluscloud.app";
+
+/** True when the Cumulus://ID profile is a forever admin (by email identity). */
+export function isForeverAdmin(profile: CidProfile | null, admins: readonly string[] = [FOREVER_ADMIN]): boolean {
+  if (!profile) return false;
+  const ids = [profile.email, profile.username, profile.handle, profile.cid].filter(Boolean).map((s) => String(s).toLowerCase());
+  return admins.map((a) => a.toLowerCase()).some((a) => ids.includes(a));
+}
+
 export interface CidProfile {
   cid: string;
   username?: string;
@@ -158,7 +172,7 @@ export function createCidVerifier(
 export class CidUnavailable extends Error {}
 
 export type Access =
-  | { ok: true; by: "token" | "cid" | "open"; profile?: CidProfile }
+  | { ok: true; by: "token" | "cid" | "open"; profile?: CidProfile; admin?: boolean }
   | { ok: false; status: 401 | 403 | 502 | 503; error: string };
 
 /**
@@ -167,9 +181,18 @@ export type Access =
  */
 export async function checkAccess(
   given: string,
-  opts: { apiToken?: string; owners: readonly string[]; verify: CidVerifier; tokenMatches: (given: string, token: string) => boolean | Promise<boolean>; open?: boolean },
+  opts: {
+    apiToken?: string;
+    owners: readonly string[];
+    verify: CidVerifier;
+    tokenMatches: (given: string, token: string) => boolean | Promise<boolean>;
+    open?: boolean;
+    /** The forever admins, always admitted and flagged admin. Defaults to the Infinitum forever admin. */
+    admins?: readonly string[];
+  },
 ): Promise<Access> {
   const { apiToken, owners, verify } = opts;
+  const admins = opts.admins ?? [FOREVER_ADMIN];
   if (!apiToken && !owners.length) {
     return opts.open ? { ok: true, by: "open" } : { ok: false, status: 503, error: "This server has no ARCHITECT_CID_OWNERS (or ARCHITECT_API_TOKEN) yet." };
   }
@@ -183,8 +206,10 @@ export async function checkAccess(
     return { ok: false, status: 502, error: "Cumulus ID can't be reached right now. Try again shortly." };
   }
   if (!profile) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
-  if (!isCidOwner(profile, owners)) return { ok: false, status: 403, error: "This Cumulus ID doesn't have access to this Architect server." };
-  return { ok: true, by: "cid", profile };
+  const admin = isForeverAdmin(profile, admins);
+  // The forever admin is always admitted, even when ARCHITECT_CID_OWNERS does not list them.
+  if (!admin && !isCidOwner(profile, owners)) return { ok: false, status: 403, error: "This Cumulus ID doesn't have access to this Architect server." };
+  return { ok: true, by: "cid", profile, admin };
 }
 
 /** The bearer a request carries: Authorization header, else ?token= (EventSource and <img> can't set headers). */

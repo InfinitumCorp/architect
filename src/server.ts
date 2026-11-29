@@ -219,6 +219,19 @@ export function createArchitectServer(opts: ServerOptions): Server {
       const [, resource, id, action, file] = parts;
       const project = opts.workspace ?? architect.workspaceRoot;
 
+      // Who is signed in (from the server's point of view) and whether they are a forever admin.
+      if (resource === "me" && req.method === "GET") {
+        const p = allowed.by === "cid" ? allowed.profile : undefined;
+        return json(res, 200, {
+          by: allowed.by,
+          admin: allowed.by === "cid" ? Boolean(allowed.admin) : allowed.by === "token",
+          cid: p?.cid,
+          email: p?.email,
+          username: p?.username,
+          name: p?.name,
+        });
+      }
+
       if (resource === "models" && req.method === "GET") {
         return json(res, 200, {
           ...architect.models(),

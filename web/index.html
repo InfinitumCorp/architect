@@ -271,6 +271,7 @@
 
   /* Mobile view switcher (shown only inside full-screen views on phones) */
   .views-mobile { display:none; }
+  .admin-badge { display:inline-block; font-size:11px; color:var(--accent); border:1px solid var(--accent); padding:1px 6px; letter-spacing:.02em; }
 
   /* ── IDE ── */
   .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100%; }
@@ -408,6 +409,7 @@
       </details>
       <button type="button" class="link" id="help-btn">Keyboard shortcuts</button>
       <a class="link" href="/privacy.html">Privacy</a>
+      <span class="admin-badge" id="admin-badge" hidden title="You are the forever admin for Infinitum products"></span>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -642,6 +644,7 @@
     return d;
   }
   addEventListener("cumulus-id", (e) => {
+    loadMe();
     if (e.detail && signInNeeded()) { $("signin-sheet").hidden = true; refresh(); loadCaps(); }
   });
 
@@ -1125,6 +1128,20 @@
   const chosenModel = () => ($("model-sel").hidden ? "auto" : $("model-sel").value || "auto");
   $("model-sel").onchange = () => store.set("architect.model", $("model-sel").value);
 
+  // ---- Who is signed in (Cumulus://ID), from the server's point of view, and admin status ----
+  let me = { by: "open", admin: false };
+  async function loadMe() {
+    try {
+      me = await api("/v1/me");
+    } catch { me = { by: "open", admin: false }; }
+    const el = $("admin-badge");
+    if (el) {
+      const who = me.email || me.username || "";
+      el.hidden = !(me.admin && who);
+      el.textContent = me.admin && who ? `Admin · ${who}` : "";
+    }
+  }
+
   // ---- Images: attach, paste or drop screenshots and designs ----
   const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
   let images = [];
@@ -1419,6 +1436,7 @@
     if (document.readyState === "loading") await new Promise((r) => addEventListener("DOMContentLoaded", r, { once: true }));
     drawComposer(); drawPanel();
     loadCaps();
+    loadMe();
     await refresh();
     const want = (location.hash.match(/^#s=([\w-]+)/) || [])[1];
     if (want && byId.has(want)) openSession(rootOf(byId.get(want)).id);

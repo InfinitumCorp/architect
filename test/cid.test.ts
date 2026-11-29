@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Architect } from "../src/architect.js";
-import { checkAccess, cidIssuer, cidOwners, createCidVerifier, isCidOwner, presentedToken, type CidVerifier } from "../src/cid.js";
+import { checkAccess, cidIssuer, cidOwners, createCidVerifier, FOREVER_ADMIN, isCidOwner, isForeverAdmin, presentedToken, type CidVerifier } from "../src/cid.js";
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
@@ -52,6 +52,19 @@ describe("Cumulus ID access", () => {
     expect(await checkAccess(STRANGER, opts)).toMatchObject({ ok: false, status: 403 });
     expect(await checkAccess("nonsense", opts)).toMatchObject({ ok: false, status: 401 });
     expect(await checkAccess("", opts)).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("always admits the forever admin and flags admin, even when not listed", async () => {
+    const ADMIN = "cid-token-of-william-0123456789";
+    const verifyAdmin: CidVerifier = async (t) => (t === ADMIN ? { cid: "Cwil", email: FOREVER_ADMIN } : verify(t));
+    // Owners lists someone else; the forever admin is still admitted and marked admin.
+    const opts = { owners: ["someone-else"], verify: verifyAdmin, tokenMatches: same };
+    expect(await checkAccess(ADMIN, opts)).toMatchObject({ ok: true, by: "cid", admin: true, profile: { email: FOREVER_ADMIN } });
+    // A normal owner is admitted but is not an admin.
+    expect(await checkAccess(OWNER, { owners: ["william"], verify, tokenMatches: same })).toMatchObject({ ok: true, by: "cid", admin: false });
+    expect(isForeverAdmin({ cid: "x", email: "WILLIAM@cumuluscloud.app" })).toBe(true);
+    expect(isForeverAdmin({ cid: "x", email: "someone@else.com" })).toBe(false);
+    expect(isForeverAdmin(null)).toBe(false);
   });
 
   it("stays closed (hosted) or open (local) with nothing configured", async () => {
