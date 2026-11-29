@@ -266,10 +266,18 @@
   .view { position:fixed; inset:0; background:var(--paper); z-index:5; display:flex; }
   body[data-view="code"] .app, body[data-view="veil"] .app, body[data-view="agents"] .app { visibility:hidden; }
   body:not([data-view="code"]) #view-code, body:not([data-view="veil"]) #view-veil, body:not([data-view="agents"]) #view-agents { display:none; }
-  /* The sidebar stays visible above the views on wide screens so the nav is always reachable */
-  @media (min-width:761px){ .view { left:var(--side); } body[data-view] .side { visibility:visible; z-index:6; } }
+  /* Full-screen views take the whole viewport (the IDE/VEIL/Agents get all the width); a slim top
+     bar carries the view switcher since the sidebar is covered. */
+  body[data-view="code"] #view-code, body[data-view="veil"] #view-veil, body[data-view="agents"] #view-agents { top:46px; }
+  body[data-view="code"] .views-mobile, body[data-view="veil"] .views-mobile, body[data-view="agents"] .views-mobile {
+    display:flex; position:fixed; top:0; left:0; right:0; z-index:50; background:var(--paper);
+    border-bottom:1px solid var(--line); gap:2px; padding:6px 8px; padding-top:max(6px, env(safe-area-inset-top)); align-items:center;
+  }
+  .views-mobile .wordmark-sm { font-size:15px; letter-spacing:-.06em; margin:0 10px 0 4px; }
+  .views-mobile .view-tab { flex:0 0 auto; }
+  @media (max-width:760px){ .views-mobile .view-tab { flex:1; text-align:center; } .views-mobile .wordmark-sm { display:none; } }
 
-  /* Mobile view switcher (shown only inside full-screen views on phones) */
+  /* The view switcher bar (shown only inside full-screen views) */
   .views-mobile { display:none; }
   .admin-badge { display:inline-block; font-size:11px; color:var(--accent); border:1px solid var(--accent); padding:1px 6px; letter-spacing:.02em; }
 
@@ -286,7 +294,9 @@
   .ide-main { display:flex; flex-direction:column; min-width:0; min-height:0; position:relative; }
   .ide-bar { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); min-height:52px; }
   .ide-path { font:13px var(--mono); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .ide-editor-wrap { flex:1; min-height:0; display:flex; }
+  .ide-editor-wrap { flex:1; min-height:0; display:flex; overflow:hidden; }
+  .ide-gutter { flex:none; padding:16px 8px 0 10px; font:13px/1.6 var(--mono); color:var(--line); text-align:right; background:var(--paper); border-right:1px solid var(--wash); overflow:hidden; white-space:pre; user-select:none; min-width:40px; }
+  #ide-gutter-inner { will-change:transform; }
   #ide-editor { flex:1; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:var(--paper); color:var(--ink); white-space:pre; overflow:auto; }
   #ide-editor:disabled { background:var(--wash); color:var(--muted); }
   .ide-kbar { position:absolute; left:50%; transform:translateX(-50%); bottom:24px; width:min(640px,90%); background:var(--paper); border:1px solid var(--accent); display:flex; gap:6px; padding:8px; box-shadow:0 8px 30px rgba(17,24,32,.14); z-index:4; }
@@ -361,26 +371,18 @@
   .team-builder select { border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
-  @media (max-width:760px){
+  /* Medium desktops: shrink the IDE's side columns so the editor keeps real width. */
+  @media (max-width:1180px){ .ide { grid-template-columns:200px minmax(0,1fr) 300px; } }
+  @media (max-width:900px){
     .ide { grid-template-columns:1fr; }
     .ide-tree, .ide-side { display:none; }
-    body.ide-show-tree .ide-tree { display:flex; position:fixed; inset:46px 40% 0 0; z-index:7; background:var(--paper); }
-    .view { left:0; }
-    /* Inside a full-screen view, show a fixed switcher at the top (the sidebar nav is in a drawer). */
-    body[data-view="code"] .views-mobile, body[data-view="veil"] .views-mobile, body[data-view="agents"] .views-mobile {
-      display:flex; position:fixed; top:0; left:0; right:0; z-index:50; background:var(--paper);
-      border-bottom:1px solid var(--line); gap:2px; padding:6px 8px; padding-top:max(6px, env(safe-area-inset-top));
-    }
-    .views-mobile .view-tab { flex:1; text-align:center; }
-    body[data-view="code"] #view-code, body[data-view="veil"] #view-veil, body[data-view="agents"] #view-agents { top:46px; }
-    /* Give the Code view a way to reach the tree on phones */
-    .ide-main { padding-top:0; }
   }
 </style></head>
 <body>
 <a class="skip-link" href="#prompt">Skip to the composer</a>
 <!-- Mobile view switcher: the sidebar nav is in a drawer on phones, so this stays reachable everywhere. -->
 <nav class="views-mobile" id="views-mobile" aria-label="Views">
+  <span class="wordmark-sm">:\ARCHITECT\</span>
   <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
   <button type="button" class="view-tab" data-view="code" id="view-code-tab-m" hidden>Code</button>
   <button type="button" class="view-tab" data-view="veil">VEIL</button>
@@ -482,6 +484,7 @@
         <button type="button" class="quiet" id="ide-k" hidden title="Inline edit (Ctrl K)">&#9998; Edit</button>
       </div>
       <div class="ide-editor-wrap">
+        <div class="ide-gutter" id="ide-gutter" aria-hidden="true"><div id="ide-gutter-inner"></div></div>
         <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
       </div>
       <div class="ide-kbar" id="ide-kbar" hidden>
@@ -1524,13 +1527,24 @@
     try {
       const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
       ide.path = d.path; ide.eol = d.eol; ide.dirty = false;
-      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false;
+      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter();
       $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
       $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
     } catch (e) { alert(e.message); }
   }
-  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; });
+  // Line-number gutter, scroll-synced with the editor.
+  function drawGutter() {
+    const n = ($("ide-editor").value.match(/\n/g) || []).length + 1;
+    const want = Math.min(n, 100000);
+    const inner = $("ide-gutter-inner");
+    let s = ""; for (let i = 1; i <= want; i++) s += i + "\n";
+    inner.textContent = s;
+    syncGutter();
+  }
+  function syncGutter() { $("ide-gutter-inner").style.transform = `translateY(${-$("ide-editor").scrollTop}px)`; }
+  $("ide-editor").addEventListener("scroll", syncGutter);
+  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; drawGutter(); });
   async function saveFile() {
     if (!ide.path) return;
     try {
