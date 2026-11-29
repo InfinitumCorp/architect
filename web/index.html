@@ -607,6 +607,8 @@
       <tr><td>Build · Code · VEIL · Agents</td><td>Switch with the tabs under the wordmark</td></tr>
       <tr><td><kbd>Ctrl K</kbd></td><td>Inline edit the open file (Code view)</td></tr>
       <tr><td><kbd>Ctrl S</kbd></td><td>Save the open file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl Shift F</kbd></td><td>Find in files (Code view)</td></tr>
+      <tr><td><kbd>Tab</kbd></td><td>Indent in the editor (Shift Tab outdents)</td></tr>
     </table>
     <button type="button" class="primary" data-close>Close</button>
   </div>
@@ -1712,9 +1714,11 @@
   // IDE keyboard: Ctrl/Cmd S saves, Ctrl/Cmd K inline-edit (only in Code view)
   document.addEventListener("keydown", (e) => {
     if (currentView !== "code") return;
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("ide-search").focus(); $("ide-search").select(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (ide.path) saveFile(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ide.path) showKbar(true); }
     if (e.key === "Escape" && !$("ide-kbar").hidden) showKbar(false);
+    else if (e.key === "Escape" && $("ide-search") === document.activeElement) { $("ide-search").value = ""; $("ide-search-results").hidden = true; $("ide-tree").hidden = false; }
   });
 
   // ── VEIL browser ──
