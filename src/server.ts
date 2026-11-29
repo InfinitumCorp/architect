@@ -224,7 +224,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
         const p = allowed.by === "cid" ? allowed.profile : undefined;
         return json(res, 200, {
           by: allowed.by,
-          admin: allowed.by === "cid" ? Boolean(allowed.admin) : allowed.by === "token",
+          // "admin" is the Cumulus://ID forever admin only; a local machine token is the operator, not admin.
+          admin: allowed.by === "cid" && Boolean(allowed.admin),
           cid: p?.cid,
           email: p?.email,
           username: p?.username,
