@@ -96,14 +96,14 @@ describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
   });
 
   it("observes a finished run and exports/erases HRVST data", async () => {
-    const run = (await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "say hello" }) })).json()) as { id: string };
-    // Wait for the run to finish and be observed.
-    for (let i = 0; i < 50; i++) {
-      const r = (await (await call(`/v1/runs/${run.id}`)).json()) as { status: string };
-      if (["succeeded", "failed", "rehearsed"].includes(r.status)) break;
+    await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "say hello" }) })).json();
+    // The collector observes a finished run asynchronously (fire-and-forget); poll the export until it lands.
+    let ex = { collectorAlwaysOn: false, observations: [] as unknown[] };
+    for (let i = 0; i < 80; i++) {
+      ex = (await (await call("/v1/hrvst/export")).json()) as { collectorAlwaysOn: boolean; observations: unknown[] };
+      if (ex.observations.length > 0) break;
       await new Promise((r) => setTimeout(r, 50));
     }
-    const ex = (await (await call("/v1/hrvst/export")).json()) as { collectorAlwaysOn: boolean; observations: unknown[] };
     expect(ex.collectorAlwaysOn).toBe(true);
     expect(ex.observations.length).toBeGreaterThan(0);
     const er = (await (await call("/v1/hrvst/erase", { method: "POST", body: "{}" })).json()) as { erased: number };
