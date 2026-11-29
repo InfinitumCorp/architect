@@ -1627,7 +1627,24 @@
 
   // ── VEIL browser ──
   async function initVeil() {
-    if (viewReady.veil) return; viewReady.veil = true;
+    if (!viewReady.veil) {
+      viewReady.veil = true;
+      // Starter questions in the empty thread (populate the ask box, like Perplexity).
+      if (!$("veil-thread").children.length) {
+        const starters = [
+          "What changed in the latest TypeScript release?",
+          "Compare Playwright and Puppeteer for end-to-end testing",
+          "How does OAuth 2.0 PKCE work, with sources?",
+          "Best practices for structuring a Node.js monorepo",
+        ];
+        const wrap = document.createElement("div");
+        wrap.className = "veil-starters";
+        wrap.innerHTML = `<div class="sh" style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px">Try asking</div>` +
+          starters.map((s) => `<button type="button" class="chip" data-vstart="${esc(s)}" style="display:block;width:100%;text-align:left;margin:6px 0">${esc(s)}</button>`).join("");
+        $("veil-thread").appendChild(wrap);
+        wrap.querySelectorAll("[data-vstart]").forEach((b) => (b.onclick = () => { $("veil-input").value = b.dataset.vstart; $("veil-input").focus(); }));
+      }
+    }
     try { const d = await api("/v1/search"); if (!d.connected) $("veil-note").textContent = "Web search is not configured on this server yet. Ask Infinitum to connect a search engine."; else $("veil-note").textContent = `Infinitum Search · ${(d.engines || []).join(", ") || "VEIL engine"}`; } catch {}
     $("veil-input").focus();
   }
@@ -1635,6 +1652,7 @@
     e.preventDefault();
     const q = $("veil-input").value.trim(); if (!q) return;
     $("veil-input").value = "";
+    $("veil-thread").querySelector(".veil-starters")?.remove();
     const block = document.createElement("div");
     block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-working" id="veil-w">Searching the web…</div>`;
     $("veil-thread").appendChild(block);
