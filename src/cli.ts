@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import path from "node:path";
 import { chat, ignoreDataDir, MODES, type ModeKey } from "./chat.js";
+import { SCALVS_AGENTS } from "./scalvs.js";
 import { createArchitect } from "./index.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { PlaywrightMcpInstrument } from "./instruments/playwright-mcp.js";
@@ -150,7 +151,7 @@ function printEvent(ev: RunEvent) {
   }
 }
 
-const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule"]);
+const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents"]);
 
 function cliApprovals(): ApprovalHandler {
   return async (req) => {
@@ -244,6 +245,16 @@ async function main() {
     console.log(`
 Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace <project folder>${C.off}, then restart the OpenClaw Gateway`);
     console.log(`and ask your assistant for coding work ("fix the failing test"). Check with: openclaw skills check · openclaw mcp doctor architect --probe`);
+    return;
+  }
+
+  if (command === "agents") {
+    console.log(`${C.bold}SCALVS agents${C.off} ${C.dim}— staff a task with a persona (architect run with /agent, or the app's Agents view)${C.off}\n`);
+    for (const a of SCALVS_AGENTS) {
+      console.log(`  ${C.bold}${a.name.padEnd(12)}${C.off} ${C.dim}${a.id}${C.off}`);
+      console.log(`    ${a.tagline}`);
+      console.log(`    ${C.dim}instruments: ${a.instruments.join(", ")} · permissions: ${a.permissions.join(", ")}${C.off}\n`);
+    }
     return;
   }
 

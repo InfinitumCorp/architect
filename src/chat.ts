@@ -15,6 +15,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Architect, PerformOptions } from "./architect.js";
 import { expandMentions, runShell } from "./mentions.js";
+import { SCALVS_AGENTS, scalvsAgent, scalvsGoal, type ScalvsAgent } from "./scalvs.js";
 import type { Run } from "./types.js";
 
 const C = { dim: "\x1b[2m", bold: "\x1b[1m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", blue: "\x1b[34m", off: "\x1b[0m" };
@@ -30,6 +31,7 @@ export type ModeKey = keyof typeof MODES;
 const HELP = `${C.bold}Commands${C.off}
   /plan /ask /auto /rehearse   switch mode
   /model [id]                  show or pick the model
+  /agent [role]                staff tasks with a SCALVS agent (researcher, writer, coder, sales, operator, support); /agent off clears it
   /diff                        what changed in this folder
   /new                         new session (forget earlier messages)
   /exit                        quit (or Ctrl+D)
@@ -57,6 +59,7 @@ export async function chat(opts: ChatOptions): Promise<void> {
   const { architect, folder } = opts;
   let mode: ModeKey = opts.mode ?? "ask";
   let model = "auto";
+  let agent: ScalvsAgent | undefined;
   let last: Run | undefined;
   let active: string | undefined;
 
@@ -93,11 +96,14 @@ export async function chat(opts: ChatOptions): Promise<void> {
 
   const perform = async (text: string) => {
     const m = MODES[mode];
-    const goal = await expandMentions(text, folder);
+    // A SCALVS agent shapes the task with its persona before @mentions expand.
+    const shaped = agent ? scalvsGoal(agent, text) : text;
+    const goal = await expandMentions(shaped, folder);
     const startOpts: PerformOptions = {
       autonomy: m.autonomy,
       review: m.review,
       budgetUsd: opts.budgetUsd,
+      ...(agent ? { permissions: agent.permissions } : {}),
       ...(model !== "auto" ? { model } : {}),
     };
     let run = await (last ? architect.followUp(last.id, goal, startOpts) : architect.start(goal, startOpts));
@@ -152,6 +158,20 @@ export async function chat(opts: ChatOptions): Promise<void> {
       case "/diff": {
         const r = await runShell("git status --short && git diff --stat", folder);
         console.log(r.code === 0 ? r.output || `${C.dim}No changes.${C.off}` : `${C.dim}Not a git repository.${C.off}`);
+        return true;
+      }
+      case "/agent": {
+        const want = (args[0] ?? "").toLowerCase();
+        if (!want) {
+          console.log(agent ? `${C.dim}Agent: ${agent.name} — ${agent.tagline}${C.off}\n` : `${C.dim}No agent. /agent <role> to staff tasks; roles: ${SCALVS_AGENTS.map((a) => a.id).join(", ")}${C.off}\n`);
+        } else if (want === "off" || want === "none") {
+          agent = undefined;
+          console.log(`${C.dim}Agent cleared.${C.off}\n`);
+        } else {
+          const a = scalvsAgent(want);
+          if (!a) console.log(`${C.red}Unknown agent "${want}". Roles: ${SCALVS_AGENTS.map((x) => x.id).join(", ")}.${C.off}\n`);
+          else { agent = a; console.log(`${C.dim}Agent: ${a.name} — ${a.tagline}${C.off}\n`); }
+        }
         return true;
       }
       case "/model": {
