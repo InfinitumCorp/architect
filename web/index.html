@@ -463,7 +463,7 @@
 <section class="view" id="view-code" aria-label="Code editor">
   <div class="ide">
     <aside class="ide-tree" aria-label="Files">
-      <div class="ide-tree-head"><span id="ide-root">project</span><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></div>
+      <div class="ide-tree-head"><span id="ide-root">project</span><span><button type="button" class="quiet" id="ide-newfile" title="New file">&#43;</button><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></span></div>
       <div class="ide-tree-body" id="ide-tree"><p class="empty" style="padding:12px">Loading…</p></div>
     </aside>
     <div class="ide-main">
@@ -1431,6 +1431,14 @@
     if (!viewReady.ide) { viewReady.ide = true; await loadTree(); }
   }
   $("ide-refresh").onclick = () => loadTree();
+  $("ide-newfile").onclick = async () => {
+    const p = (window.prompt("New file path, relative to the project (e.g. src/new.ts):") || "").trim();
+    if (!p) return;
+    try {
+      await api("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: p, content: "" }) });
+      await loadTree(); await openFile(p);
+    } catch (e) { alert(e.message); }
+  };
   async function loadTree() {
     try {
       const d = await api("/v1/code/tree?depth=2");
