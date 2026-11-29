@@ -1,0 +1,84 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CodebaseService } from "../src/code.js";
+import type { Brain, TurnRequest, TurnResult } from "../src/brain.js";
+import { toolUse } from "./helpers.js";
+
+/** A brain that plays back one scripted turn (write_file + explain blocks). */
+function scripted(blocks: () => TurnResult["content"]): Brain {
+  return {
+    model: "stub",
+    async compose() {
+      return { draft: {} as never };
+    },
+    async turn(_req: TurnRequest): Promise<TurnResult> {
+      return { content: blocks(), stop_reason: "tool_use" };
+    },
+  };
+}
+
+describe("CodebaseService", () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "code-"));
+    await mkdir(path.join(dir, "src"), { recursive: true });
+    await writeFile(path.join(dir, "src", "a.ts"), "export const a = 1;\n");
+    await writeFile(path.join(dir, "README.md"), "# demo\n");
+    await mkdir(path.join(dir, "node_modules", "x"), { recursive: true });
+    await writeFile(path.join(dir, "node_modules", "x", "i.js"), "ignore");
+  });
+  afterAll(async () => rm(dir, { recursive: true, force: true }));
+
+  it("lists a tree, folders first, skipping node_modules", async () => {
+    const svc = new CodebaseService(dir);
+    const tree = await svc.tree("", 2);
+    const names = tree.map((n) => n.name);
+    expect(names).toContain("src");
+    expect(names).toContain("README.md");
+    expect(names).not.toContain("node_modules");
+    expect(tree[0].type).toBe("dir"); // folders first
+  });
+
+  it("reads and writes a file, keeping it inside the project", async () => {
+    const svc = new CodebaseService(dir);
+    const f = await svc.read("src/a.ts");
+    expect(f.content).toContain("export const a = 1;");
+    const w = await svc.write("src/a.ts", "export const a = 2;\n");
+    expect(w.diff).toContain("-export const a = 1;");
+    expect(w.diff).toContain("+export const a = 2;");
+    await expect(svc.read("../outside.txt")).rejects.toThrow(/outside the project/);
+    await expect(svc.write("../evil.txt", "x")).rejects.toThrow(/outside the project/);
+  });
+
+  it("proposes an inline edit without writing", async () => {
+    const svc = new CodebaseService(dir, {
+      brain: scripted(() => [
+        toolUse("write_file", { path: "src/a.ts", content: "export const a = 99;\n" }),
+        toolUse("explain", { note: "set a to 99" }),
+      ]),
+    });
+    const before = await readFile(path.join(dir, "src", "a.ts"), "utf8");
+    const prop = await svc.proposeEdit({ path: "src/a.ts", instruction: "set a to 99" });
+    expect(prop.after).toContain("99");
+    expect(prop.note).toBe("set a to 99");
+    expect(prop.diff).toContain("+export const a = 99;");
+    // Nothing written until accepted.
+    expect(await readFile(path.join(dir, "src", "a.ts"), "utf8")).toBe(before);
+  });
+
+  it("proposes a multi-file composer change", async () => {
+    const svc = new CodebaseService(dir, {
+      brain: scripted(() => [
+        toolUse("write_file", { path: "src/a.ts", content: "export const a = 3;\n" }),
+        toolUse("write_file", { path: "src/b.ts", content: "export const b = 4;\n" }),
+        toolUse("explain", { note: "add b" }),
+      ]),
+    });
+    const prop = await svc.proposeComposer({ instruction: "add b", context: ["src/a.ts"] });
+    expect(prop.files?.length).toBe(2);
+    expect(prop.files?.map((f) => f.path)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(prop.note).toBe("add b");
+  });
+});

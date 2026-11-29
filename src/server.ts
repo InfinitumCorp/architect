@@ -10,6 +10,9 @@ import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { expandMentions, findFiles, runShell } from "./mentions.js";
+import { CodebaseService } from "./code.js";
+import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
+import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, now } from "./policy.js";
@@ -151,6 +154,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // @search: POST /v1/search searches the web and answers with numbered citations (off until a search engine is set).
   const search: SearchRoutes = opts.search ?? searchRoutesFromEnv(process.env, { prefix: "/v1/search" });
 
+  // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
+  const projectRoot = opts.workspace ?? architect.workspaceRoot;
+  const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.pickBrain(m) }) : undefined;
+
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
   const sameToken = (given: string, token: string) => {
@@ -197,6 +204,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
           ...architect.models(),
           files: Boolean(project),
           shell: Boolean(project) && loopback(req),
+          // The coding IDE (file tree, editor, inline edit, composer) needs the project folder and this computer.
+          code: Boolean(codebase) && loopback(req),
+          // SCALVS agents and the always-on [HRVST] collector.
+          scalvs: true,
+          hrvst: Boolean(architect.hrvst),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -212,6 +224,92 @@ export function createArchitectServer(opts: ServerOptions): Server {
         const command = String((await body(req)).command ?? "").trim();
         if (!command || command.length > 4000) throw new HttpError(400, "command is required (at most 4000 characters)");
         return json(res, 200, await runShell(command, project));
+      }
+
+      // ── Coding IDE (file tree, editor, inline edit, composer) — local project only ──
+      if (resource === "code") {
+        if (!codebase) throw new HttpError(404, "no project folder");
+        // Reads are allowed to any admitted session; writes and AI edits run only from this computer.
+        const needLocal = () => {
+          if (!loopback(req)) throw new HttpError(403, "coding edits run only from this computer");
+        };
+        try {
+          if (id === "tree" && req.method === "GET") {
+            const p = String(url.searchParams.get("path") ?? "");
+            const depth = Math.min(Math.max(Number(url.searchParams.get("depth")) || 2, 1), 4);
+            return json(res, 200, { tree: await codebase.tree(p, depth), root: path.basename(codebase.root) });
+          }
+          if (id === "file" && req.method === "GET") {
+            const p = String(url.searchParams.get("path") ?? "");
+            if (!p) throw new HttpError(400, "path is required");
+            return json(res, 200, await codebase.read(p));
+          }
+          if (id === "file" && req.method === "PUT") {
+            needLocal();
+            const b = await body(req, 16_000_000);
+            if (!b.path || typeof b.content !== "string") throw new HttpError(400, "path and content are required");
+            return json(res, 200, await codebase.write(String(b.path), b.content));
+          }
+          if (id === "edit" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 2_000_000);
+            if (!b.path || !b.instruction) throw new HttpError(400, "path and instruction are required");
+            return json(res, 200, await codebase.proposeEdit({
+              path: String(b.path),
+              instruction: String(b.instruction),
+              selection: b.selection as { start: number; end: number } | undefined,
+              model: typeof b.model === "string" ? b.model : undefined,
+            }));
+          }
+          if (id === "compose" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 2_000_000);
+            if (!b.instruction) throw new HttpError(400, "instruction is required");
+            const context = Array.isArray(b.context) ? b.context.map(String) : [];
+            return json(res, 200, await codebase.proposeComposer({
+              instruction: String(b.instruction),
+              context,
+              model: typeof b.model === "string" ? b.model : undefined,
+            }));
+          }
+          if (id === "apply" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 16_000_000);
+            const files = Array.isArray(b.files) ? b.files : b.path ? [{ path: b.path, content: b.content }] : [];
+            if (!files.length) throw new HttpError(400, "files (or path + content) are required");
+            const written = [];
+            for (const f of files as Array<{ path: unknown; content: unknown }>) {
+              if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
+              written.push(await codebase.write(String(f.path), f.content));
+            }
+            return json(res, 200, { written });
+          }
+        } catch (err) {
+          if (err instanceof HttpError) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no/.test(msg)) {
+            throw new HttpError(400, msg);
+          }
+          throw err;
+        }
+      }
+
+      // ── SCALVS agents: the Agent Studio catalogue (Researcher, Writer, Coder, Sales, Operator, Support) ──
+      if (resource === "scalvs" && !id && req.method === "GET") {
+        return json(res, 200, { agents: scalvsCatalogue() });
+      }
+
+      // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
+      if (resource === "hrvst") {
+        if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
+        try {
+          if (!id && req.method === "GET") return json(res, 200, { observations: await architect.hrvst.list("local"), alwaysOn: true });
+          if (id === "export" && req.method === "GET") return json(res, 200, await architect.hrvst.exportFor("local"));
+          if (id === "erase" && req.method === "POST") return json(res, 200, await architect.hrvst.erase("local"));
+        } catch (err) {
+          if (err instanceof HrvstRuleError) throw new HttpError(err.status, err.message);
+          throw err;
+        }
       }
 
       if (resource === "conjure") {
@@ -234,9 +332,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
           const parsed = parseGoal(String(b.goal ?? ""));
           if (!parsed.goal) throw new HttpError(400, "goal is required");
+          // A SCALVS agent (Researcher, Writer, Coder, …) shapes the task with its persona and defaults.
+          const agent = typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
+          if (b.agent && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
+          // A SCALVS persona prepends its standing instructions to the task before @mentions expand.
+          const shaped = agent ? scalvsGoal(agent, parsed.goal) : parsed.goal;
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(parsed.goal, project) : parsed.goal;
-          const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? "accompaniment") as Autonomy;
+          const goal = project ? await expandMentions(shaped, project) : shaped;
+          const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
           const hosts = { allow: hostList(hostsIn.allow), block: hostList(hostsIn.block) };
@@ -244,7 +347,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             autonomy,
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
-            permissions: permissions(b.permissions),
+            permissions: permissions(b.permissions) ?? agent?.permissions,
             budgetUsd: budget(b.budgetUsd),
             review,
             hosts: hosts.allow || hosts.block ? hosts : undefined,

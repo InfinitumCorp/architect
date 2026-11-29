@@ -1,0 +1,327 @@
+/**
+ * The codebase surface behind Architect's coding IDE — a file tree, file reads and writes,
+ * and AI-assisted edits (inline edit and multi-file composer) that return a proposed change
+ * for a person to accept or reject, like Cursor and Codex. Node only: it works on the project
+ * folder the server was opened on, so it never ships to the cloud Worker (which has no folder).
+ *
+ * Nothing here writes until a person accepts: `proposeEdit` and `proposeComposer` return the
+ * before/after and a diff; the web app shows the diff and only then calls back to write.
+ */
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Brain } from "./brain.js";
+import { lineDiff } from "./instruments/diff.js";
+import { truncate } from "./policy.js";
+import { toCrlf, usesCrlf } from "./instruments/workspace.js";
+
+const SKIP = new Set([
+  ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
+  ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea",
+]);
+const MAX_FILE = 2_000_000;
+const MAX_READ = 400_000;
+
+export interface TreeNode {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  children?: TreeNode[];
+}
+
+export interface FileContents {
+  path: string;
+  content: string;
+  truncated: boolean;
+  /** CRLF when the file on disk uses Windows line endings. */
+  eol: "lf" | "crlf";
+  bytes: number;
+}
+
+export interface EditProposal {
+  path: string;
+  before: string;
+  after: string;
+  diff: string;
+  /** How the model summarised the change, for the review card. */
+  note: string;
+  /** Files the composer touched, when more than one. */
+  files?: Array<{ path: string; before: string; after: string; diff: string }>;
+}
+
+/** The single tool the inline/composer model must call: it returns the whole new file. */
+const WRITE_TOOL = {
+  name: "write_file",
+  description:
+    "Write the complete new contents of a file. Always provide the entire file, not a fragment. " +
+    "Call it once per file you change. Preserve the existing style, imports and indentation.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      path: { type: "string", description: "Workspace-relative path of the file to write" },
+      content: { type: "string", description: "The entire new file contents" },
+    },
+    required: ["path", "content"],
+  },
+};
+const NOTE_TOOL = {
+  name: "explain",
+  description: "One sentence describing the change you made, for the person reviewing the diff.",
+  input_schema: {
+    type: "object" as const,
+    properties: { note: { type: "string" } },
+    required: ["note"],
+  },
+};
+
+export interface CodebaseOptions {
+  /** The model for AI edits. Without one, read/write work but proposeEdit/Composer throw. */
+  brain?: Brain;
+  /** Pick the brain for a person's model choice ("auto" or a model id). */
+  brainFor?: (choice?: string) => Brain;
+}
+
+export class CodebaseService {
+  readonly root: string;
+  constructor(root: string, private opts: CodebaseOptions = {}) {
+    this.root = path.resolve(root);
+  }
+
+  /** Resolve a model/person-supplied path and refuse anything outside the project, incl. via symlink. */
+  async resolve(p: string): Promise<string> {
+    const full = path.resolve(this.root, p || ".");
+    const rel = path.relative(this.root, full);
+    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      throw new Error(`path "${p}" is outside the project`);
+    }
+    const rootReal = await realpath(this.root).catch(() => this.root);
+    let cursor = full;
+    for (;;) {
+      try {
+        const real = await realpath(cursor);
+        const relReal = path.relative(rootReal, real);
+        if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) {
+          throw new Error(`path "${p}" is outside the project`);
+        }
+        return full;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        const parent = path.dirname(cursor);
+        if (parent === cursor) return full;
+        cursor = parent;
+      }
+    }
+  }
+
+  rel(full: string): string {
+    return path.relative(this.root, full).replace(/\\/g, "/");
+  }
+
+  /** The file/folder tree under a path, folders first, dependency and build dirs skipped. */
+  async tree(relPath = "", depth = 2): Promise<TreeNode[]> {
+    const dir = await this.resolve(relPath || ".");
+    return this.listDir(dir, depth);
+  }
+
+  private async listDir(dir: string, depth: number): Promise<TreeNode[]> {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    const nodes: TreeNode[] = [];
+    for (const e of entries) {
+      if (e.name.startsWith(".") && e.name !== ".github" && e.name !== ".vscode") {
+        if (SKIP.has(e.name)) continue;
+      }
+      if (SKIP.has(e.name)) continue;
+      const full = path.join(dir, e.name);
+      const rel = this.rel(full);
+      if (e.isDirectory()) {
+        const node: TreeNode = { name: e.name, path: rel, type: "dir" };
+        if (depth > 1) node.children = await this.listDir(full, depth - 1);
+        nodes.push(node);
+      } else if (e.isFile()) {
+        nodes.push({ name: e.name, path: rel, type: "file" });
+      }
+    }
+    nodes.sort((a, b) =>
+      a.type !== b.type ? (a.type === "dir" ? -1 : 1) : a.name.localeCompare(b.name),
+    );
+    return nodes;
+  }
+
+  /** Read a text file for the editor. Binary and oversized files are refused. */
+  async read(relPath: string): Promise<FileContents> {
+    const full = await this.resolve(relPath);
+    const info = await stat(full);
+    if (!info.isFile()) throw new Error(`${relPath} is not a file`);
+    if (info.size > MAX_FILE) throw new Error(`${relPath} is larger than 2 MB`);
+    const buf = await readFile(full);
+    if (buf.includes(0)) throw new Error(`${relPath} is a binary file`);
+    const text = buf.toString("utf8");
+    return {
+      path: this.rel(full),
+      content: truncate(text, MAX_READ),
+      truncated: text.length > MAX_READ,
+      eol: usesCrlf(text) ? "crlf" : "lf",
+      bytes: info.size,
+    };
+  }
+
+  /** Write a file the person edited in the editor or accepted from a proposal. Returns the diff. */
+  async write(relPath: string, content: string): Promise<{ path: string; diff: string; bytes: number }> {
+    const full = await this.resolve(relPath);
+    await mkdir(path.dirname(full), { recursive: true });
+    const before = await readFile(full, "utf8").catch(() => "");
+    // Editors and models write \n; keep a file's CRLF endings so only real changes show.
+    const out = usesCrlf(before) ? toCrlf(content) : content;
+    await writeFile(full, out, "utf8");
+    return { path: this.rel(full), diff: lineDiff(before, out, this.rel(full)), bytes: Buffer.byteLength(out) };
+  }
+
+  /** Delete a file inside the project (used by the composer when it removes a file). */
+  async remove(relPath: string): Promise<void> {
+    const full = await this.resolve(relPath);
+    await rm(full, { force: true });
+  }
+
+  private brainOf(model?: string): Brain {
+    const b = this.opts.brainFor ? this.opts.brainFor(model) : this.opts.brain;
+    if (!b) throw new Error("no AI model is configured for code edits");
+    return b;
+  }
+
+  /**
+   * Inline edit, like Cursor's Cmd-K: rewrite one file (or a selected region) to follow an
+   * instruction. Returns the proposed file and a diff without writing anything.
+   */
+  async proposeEdit(args: {
+    path: string;
+    instruction: string;
+    selection?: { start: number; end: number };
+    model?: string;
+  }): Promise<EditProposal> {
+    const full = await this.resolve(args.path);
+    const rel = this.rel(full);
+    const before = await readFile(full, "utf8").catch(() => "");
+    const brain = this.brainOf(args.model);
+    const region =
+      args.selection && args.selection.end > args.selection.start
+        ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
+        : "";
+    const system = INLINE_SYSTEM;
+    const user = `File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const { after, note } = await this.runEdit(brain, system, user, rel, before);
+    return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
+  }
+
+  /**
+   * Composer, like Cursor's multi-file edit: the model may change several files to carry out a
+   * task. Returns every proposed file and its diff without writing anything.
+   */
+  async proposeComposer(args: {
+    instruction: string;
+    context: string[];
+    model?: string;
+  }): Promise<EditProposal> {
+    const brain = this.brainOf(args.model);
+    const ctxParts: string[] = [];
+    for (const rel of args.context.slice(0, 20)) {
+      const full = await this.resolve(rel).catch(() => null);
+      if (!full) continue;
+      const text = await readFile(full, "utf8").catch(() => null);
+      if (text === null || text.includes("\0")) continue;
+      ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
+    }
+    const system = COMPOSER_SYSTEM;
+    const user = `Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
+    const files = await this.runComposer(brain, system, user);
+    if (!files.length) throw new Error("the model proposed no file changes");
+    const withDiffs = await Promise.all(
+      files.map(async (f) => {
+        const full = await this.resolve(f.path);
+        const before = await readFile(full, "utf8").catch(() => "");
+        return { path: this.rel(full), before, after: f.content, diff: lineDiff(before, f.content, this.rel(full)) };
+      }),
+    );
+    const primary = withDiffs[0]!;
+    return {
+      path: primary.path,
+      before: primary.before,
+      after: primary.after,
+      diff: withDiffs.map((f) => f.diff).join("\n\n"),
+      note: files.note,
+      files: withDiffs,
+    };
+  }
+
+  /** One focused turn that must call write_file for a single file, then explain. */
+  private async runEdit(
+    brain: Brain,
+    system: string,
+    user: string,
+    rel: string,
+    before: string,
+  ): Promise<{ after: string; note: string }> {
+    const res = await brain.turn({
+      system,
+      tools: [WRITE_TOOL, NOTE_TOOL],
+      messages: [{ role: "user", content: user }],
+    });
+    let after: string | undefined;
+    let note = "Edited the file.";
+    for (const block of res.content) {
+      if (block.type === "tool_use" && block.name === "write_file") {
+        const input = block.input as { content?: unknown };
+        if (typeof input.content === "string") after = input.content;
+      } else if (block.type === "tool_use" && block.name === "explain") {
+        const input = block.input as { note?: unknown };
+        if (typeof input.note === "string") note = input.note;
+      }
+    }
+    if (after === undefined) {
+      // Fall back to a fenced block if the model answered in text.
+      const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+      const m = text.match(/```[\w.-]*\n([\s\S]*?)```/);
+      if (m) after = m[1]!;
+    }
+    if (after === undefined) throw new Error("the model did not return a new version of the file");
+    if (after === before) throw new Error("the model made no change");
+    return { after, note };
+  }
+
+  /** One turn that may call write_file several times, then explain. */
+  private async runComposer(
+    brain: Brain,
+    system: string,
+    user: string,
+  ): Promise<Array<{ path: string; content: string }> & { note: string }> {
+    const res = await brain.turn({
+      system,
+      tools: [WRITE_TOOL, NOTE_TOOL],
+      messages: [{ role: "user", content: user }],
+    });
+    const files: Array<{ path: string; content: string }> = [];
+    let note = "Applied the change across files.";
+    for (const block of res.content) {
+      if (block.type === "tool_use" && block.name === "write_file") {
+        const input = block.input as { path?: unknown; content?: unknown };
+        if (typeof input.path === "string" && typeof input.content === "string") {
+          files.push({ path: input.path, content: input.content });
+        }
+      } else if (block.type === "tool_use" && block.name === "explain") {
+        const input = block.input as { note?: unknown };
+        if (typeof input.note === "string") note = input.note;
+      }
+    }
+    return Object.assign(files, { note });
+  }
+}
+
+const INLINE_SYSTEM =
+  "You are Architect's inline code editor, Infinitum's coding agent. You rewrite one file to carry out a precise instruction. " +
+  "Return the COMPLETE updated file via the write_file tool — never a fragment, never a diff. Preserve the file's existing style, imports, " +
+  "formatting and indentation. Make the smallest change that satisfies the instruction. Do not add commentary inside the code. " +
+  "Then call explain with one sentence describing what you changed.";
+
+const COMPOSER_SYSTEM =
+  "You are Architect's composer, Infinitum's multi-file coding agent, like Cursor's composer and Codex. You carry out a coding task that may " +
+  "touch several files. For each file you change, call write_file with the file's path and its COMPLETE new contents — never a fragment or a diff. " +
+  "Create new files when needed. Keep each file consistent with the project's existing style and conventions. Then call explain with one sentence " +
+  "summarising the change. Do not run commands or tests here; the person reviews your diff and Architect can verify afterwards.";

@@ -135,6 +135,9 @@ describe("composer endpoints", () => {
       options: [{ id: "auto", label: "claude-opus-5-5" }],
       files: true,
       shell: true,
+      code: true,
+      scalvs: true,
+      hrvst: false,
       labyrinth: false,
     });
     expect(await (await call("/v1/files?q=ind")).json()).toEqual({ files: ["index.html"] });

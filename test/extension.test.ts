@@ -90,6 +90,11 @@ describe("extension agent features", () => {
     expect(() => runRequest({ goal: "x", sameSite: true })).toThrow(/start URL/);
   });
 
+  it("passes a valid SCALVS agent and ignores an unknown one", () => {
+    expect(runRequest({ goal: "x", agent: "coder" })).toEqual({ goal: "x", autonomy: "accompaniment", agent: "coder" });
+    expect(runRequest({ goal: "x", agent: "nope" })).toEqual({ goal: "x", autonomy: "accompaniment" });
+  });
+
   it("reads and saves the geo routing switch", async () => {
     const calls: Array<[string, RequestInit]> = [];
     const client = createClient({
