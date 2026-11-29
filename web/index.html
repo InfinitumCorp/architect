@@ -906,9 +906,10 @@
       const ch = changesOf(thread);
       const prs = thread.flatMap((x) => x.evidence.filter((e) => e.kind === "url" && e.label === "pull request" && /^https:\/\/github\.com\//.test(e.content || "")));
       body.innerHTML = (prs.length ? `<p>${prs.map((e) => `<a href="${esc(e.content)}" target="_blank" rel="noopener">${esc(e.content)}</a>`).join("<br>")}</p>` : "") +
-        (ch.length ? `<ul class="files">${ch.map((c, i) => `<li><a href="#diff-${i}">${esc(c.file)}<span class="n">+${c.add} −${c.del}</span></a></li>`).join("")}</ul>` +
+        (ch.length ? `<ul class="files">${ch.map((c, i) => `<li><a href="#diff-${i}">${esc(c.file)}<span class="n">+${c.add} −${c.del}</span></a>${caps.code ? `<button type="button" class="link" data-editfile="${esc(c.file)}" title="Open in the Code editor" style="margin-left:8px">edit</button>` : ""}</li>`).join("")}</ul>` +
           ch.map((c, i) => `<div class="diff" id="diff-${i}">${c.edits.map((e) => `<div class="file">${esc(e.label)}</div>${diffLines(e.content)}`).join("")}</div>`).join("")
           : `<p class="empty">No file changes in this session yet.</p>`);
+      body.querySelectorAll("[data-editfile]").forEach((b) => (b.onclick = () => { setView("code"); openFile(b.dataset.editfile); }));
     } else if (panelTab === "plan") {
       const st = (id) => r.steps.find((s) => s.id === id) || {};
       const crit = r.score.successCriteria || r.score.criteria || [];
@@ -1610,9 +1611,16 @@
   privacyBtn.type = "button"; privacyBtn.className = "link"; privacyBtn.textContent = "Your data";
   (document.querySelector(".side-foot") || document.body).appendChild(privacyBtn);
   privacyBtn.onclick = async () => {
-    $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").textContent = "Loading…";
-    try { const d = await api("/v1/hrvst"); $("privacy-list").textContent = `${(d.observations || []).length} observation(s) held, privacy-filtered. Collector is always on.`; }
-    catch (e) { $("privacy-list").textContent = e.message; }
+    $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").innerHTML = "Loading…";
+    try {
+      const d = await api("/v1/hrvst");
+      const obs = d.observations || [];
+      const rows = obs.slice(0, 8).map((o) => `<div style="border-top:1px solid var(--line);padding:6px 0;font-size:13px">
+        <div>${esc(o.note || "")}</div>
+        <div class="kv" style="font-family:var(--mono);font-size:11px">${esc(o.placeClass)}${o.restricted ? " · restricted (never sold)" : ""}${o.redactions && o.redactions.length ? " · redacted: " + esc(o.redactions.join(", ")) : ""} · ${esc(String(o.collectedAt || "").slice(0, 10))}</div>
+      </div>`).join("");
+      $("privacy-list").innerHTML = `<p>${obs.length} observation(s) held, privacy-filtered. Collector is always on.</p>${rows}${obs.length > 8 ? `<p class="kv">…and ${obs.length - 8} more. Export to see all.</p>` : ""}`;
+    } catch (e) { $("privacy-list").textContent = e.message; }
   };
   $("privacy-export").onclick = async () => {
     try {
