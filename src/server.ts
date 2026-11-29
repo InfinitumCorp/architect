@@ -147,6 +147,26 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const schedules = opts.schedules ?? new ScheduleStore(architect.store.root);
   const background = (p: Promise<unknown>) => p.catch((err) => console.error("[architect]", err));
 
+  // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
+  // in this map carries the original task and the agents still to run; when it succeeds, the next agent
+  // starts as a follow-up. A run that pauses for approval or fails does not chain until it succeeds.
+  const teams = new Map<string, { task: string; rest: string[] }>();
+  architect.on("event", (ev) => {
+    if (ev.type !== "run.status" || (ev.data as { status?: string }).status !== "succeeded") return;
+    const t = teams.get(ev.runId);
+    if (!t) return;
+    teams.delete(ev.runId);
+    const [nextId, ...rest] = t.rest;
+    const agent = nextId ? scalvsAgent(nextId) : undefined;
+    if (!agent) return;
+    background(
+      architect.followUp(ev.runId, scalvsGoal(agent, t.task), { autonomy: agent.autonomy, permissions: agent.permissions }).then((run) => {
+        if (rest.length) teams.set(run.id, { task: t.task, rest });
+        return architect.perform(run);
+      }),
+    );
+  });
+
   // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
   const conjure: ConjureRouteHandler = opts.conjure ?? conjureRoutesFromEnv(process.env, { prefix: "/v1/conjure", source: "architect" });
   // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on the owner's OpenClaw gateway; GET says whether it's connected.
@@ -332,9 +352,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
           const parsed = parseGoal(String(b.goal ?? ""));
           if (!parsed.goal) throw new HttpError(400, "goal is required");
+          // A SCALVS team is a sequence of agents; the first shapes this run, the rest follow on success.
+          const team = Array.isArray(b.team) ? b.team.map(String) : [];
+          if (team.length && (team.length < 2 || !team.every((id) => scalvsAgent(id)))) {
+            throw new HttpError(400, "a team needs at least two known SCALVS agents");
+          }
           // A SCALVS agent (Researcher, Writer, Coder, …) shapes the task with its persona and defaults.
-          const agent = typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
-          if (b.agent && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
+          const agent = team.length ? scalvsAgent(team[0]!) : typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
+          if (b.agent && !team.length && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
           // A SCALVS persona prepends its standing instructions to the task before @mentions expand.
           const shaped = agent ? scalvsGoal(agent, parsed.goal) : parsed.goal;
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
@@ -363,6 +388,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
             if (err instanceof Error && /unknown model|image|images must/.test(err.message)) throw new HttpError(400, err.message);
             throw err;
           });
+          // Register the rest of the team so it chains when this run succeeds.
+          if (team.length > 1) teams.set(run.id, { task: parsed.goal, rest: team.slice(1) });
           if (!b.composeOnly && !architect.awaitingPlanReview(run)) background(architect.perform(run));
           return json(res, 202, run);
         }

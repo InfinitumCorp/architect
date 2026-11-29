@@ -208,8 +208,10 @@ a one-screen app with four views, in the Infinitum house style:
   sources**, over Infinitum Search (`/v1/search`).
 - **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
   Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
-  (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). The Chrome extension has the same agent picker.
-  Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs` (above).
+  (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). **Teams** run agents in sequence (SCALVS
+  /CNDCTR/-style), each building on the previous output: `POST /v1/runs { team: [ids] }` starts the
+  first agent and the rest follow as the previous one succeeds. The Chrome extension has the same agent
+  picker. Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs`.
 
 ### Your data — the [HRVST] collector
 

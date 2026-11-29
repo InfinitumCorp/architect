@@ -354,6 +354,12 @@
   .agent-card .at { color:var(--muted); font-size:14px; flex:1; }
   .agent-card .ameta { font:12px var(--mono); color:var(--muted); }
   .agent-card .choices { display:flex; gap:8px; }
+  .team-builder { max-width:900px; margin:0 auto; padding:0 24px 6px; }
+  .team-builder .tb-h { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  .team-builder .tb-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); padding:12px; }
+  .team-builder select { border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder .tb-arrow { color:var(--muted); }
+  .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
   @media (max-width:760px){
     .ide { grid-template-columns:1fr; }
     .ide-tree, .ide-side { display:none; }
@@ -528,6 +534,18 @@
 <section class="view" id="view-agents" aria-label="SCALVS agents">
   <div class="agents">
     <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
+    <div class="team-builder" id="team-builder">
+      <div class="tb-h"><strong>Team</strong> — run agents in sequence, each building on the last.</div>
+      <div class="tb-row">
+        <select id="team-a" aria-label="First agent"></select>
+        <span class="tb-arrow">&rarr;</span>
+        <select id="team-b" aria-label="Second agent"></select>
+        <span class="tb-arrow">&rarr;</span>
+        <select id="team-c" aria-label="Third agent (optional)"></select>
+        <input id="team-task" placeholder="Task for the team…" aria-label="Team task" />
+        <button type="button" class="primary" id="team-run">Run team</button>
+      </div>
+    </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
 </section>
@@ -1647,8 +1665,24 @@
         <div class="choices"><button type="button" class="primary" data-agent-run="${esc(a.id)}">Run</button></div>
       </div>`).join("");
       $("agents-grid").querySelectorAll("[data-agent-run]").forEach((b) => (b.onclick = () => runAgent(b.dataset.agentRun)));
+      // Team builder selects.
+      const opts = (d.agents || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+      $("team-a").innerHTML = opts; $("team-b").innerHTML = opts;
+      $("team-c").innerHTML = `<option value="">(none)</option>` + opts;
+      $("team-a").value = "researcher"; $("team-b").value = "writer";
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
+  $("team-run").onclick = async () => {
+    const team = [$("team-a").value, $("team-b").value, $("team-c").value].filter(Boolean);
+    const task = $("team-task").value.trim();
+    if (team.length < 2) { alert("Pick at least two agents for a team."); return; }
+    if (!task) { $("team-task").focus(); return; }
+    try {
+      const run = await api("/v1/runs", { method: "POST", body: JSON.stringify({ goal: task, team, autonomy: mode.autonomy, review: mode.review }) });
+      runs.unshift(run); byId.set(run.id, run); session = run.id; $("team-task").value = "";
+      setView("build"); setHash(); drawSessions(); await drawSession(true);
+    } catch (e) { alert(e.message); }
+  };
   async function runAgent(id) {
     const ta = $("agents-grid").querySelector(`[data-agent-task="${CSS.escape(id)}"]`);
     const task = ta && ta.value.trim();
