@@ -254,12 +254,114 @@
 <link rel="stylesheet" href="/i18n/i18n.css" />
 <script type="module" src="/i18n/start.js"></script>
 <!-- Cumulus://ID account bar at the right end of the conversation header; on phones the header wraps so it never overflows. -->
-<style id="cid-style">.bar .cumulus-bar{display:inline-flex;align-items:center;flex-shrink:0;max-width:100%;margin-left:auto}@media (max-width:760px){.bar{flex-wrap:wrap;row-gap:8px}}</style></head>
+<style id="cid-style">.bar .cumulus-bar{display:inline-flex;align-items:center;flex-shrink:0;max-width:100%;margin-left:auto}@media (max-width:760px){.bar{flex-wrap:wrap;row-gap:8px}}</style>
+<style id="suite-style">
+  /* View switcher in the sidebar */
+  .views { display:flex; gap:2px; padding:4px 14px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .view-tab { border:0; background:none; padding:6px 10px; color:var(--muted); font-size:13px; letter-spacing:-.01em; border-radius:0; }
+  .view-tab:hover { background:var(--wash); color:var(--ink); }
+  .view-tab[aria-current="true"] { color:var(--ink); box-shadow:inset 0 -2px 0 var(--ink); }
+  .veil-mark { font-family:var(--mono); font-size:.8em; color:var(--accent); margin-left:1px; letter-spacing:-.05em; }
+  /* Full-screen views overlay the app grid; body[data-view] decides which shows */
+  .view { position:fixed; inset:0; background:var(--paper); z-index:5; display:flex; }
+  body[data-view="code"] .app, body[data-view="veil"] .app, body[data-view="agents"] .app { visibility:hidden; }
+  body:not([data-view="code"]) #view-code, body:not([data-view="veil"]) #view-veil, body:not([data-view="agents"]) #view-agents { display:none; }
+  /* The sidebar stays visible above the views on wide screens so the nav is always reachable */
+  @media (min-width:761px){ .view { left:var(--side); } body[data-view] .side { visibility:visible; z-index:6; } }
+
+  /* ── IDE ── */
+  .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100vh; height:100dvh; }
+  .ide-tree { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .ide-tree-head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font:13px var(--mono); color:var(--muted); min-height:52px; }
+  .ide-tree-body { flex:1; overflow:auto; padding:8px 6px 20px; font:13px/1.7 var(--mono); }
+  .ide-node { display:block; width:100%; text-align:left; border:0; background:none; padding:1px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); border-radius:0; }
+  .ide-node:hover { background:var(--wash); color:var(--ink); }
+  .ide-node[aria-current="true"] { background:var(--wash); box-shadow:inset 2px 0 0 var(--accent); }
+  .ide-node.dir { color:var(--muted); }
+  .ide-node .tw { color:var(--line); }
+  .ide-main { display:flex; flex-direction:column; min-width:0; min-height:0; position:relative; }
+  .ide-bar { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); min-height:52px; }
+  .ide-path { font:13px var(--mono); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ide-editor-wrap { flex:1; min-height:0; display:flex; }
+  #ide-editor { flex:1; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:var(--paper); color:var(--ink); white-space:pre; overflow:auto; }
+  #ide-editor:disabled { background:var(--wash); color:var(--muted); }
+  .ide-kbar { position:absolute; left:50%; transform:translateX(-50%); bottom:24px; width:min(640px,90%); background:var(--paper); border:1px solid var(--accent); display:flex; gap:6px; padding:8px; box-shadow:0 8px 30px rgba(17,24,32,.14); z-index:4; }
+  .ide-kbar input { flex:1; border:0; border-bottom:1px solid var(--line); }
+  .ide-side { border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .ide-side-tabs { display:flex; gap:2px; padding:0 8px; border-bottom:1px solid var(--line); min-height:52px; align-items:flex-end; }
+  .ide-side-tab { border:0; background:none; padding:10px; color:var(--muted); font-size:14px; border-bottom:1px solid transparent; margin-bottom:-1px; border-radius:0; }
+  .ide-side-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
+  .ide-side-body { flex:1; overflow:auto; padding:14px 16px 24px; }
+  .ide-ctx { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .ide-ctx .chip-x { border:1px solid var(--line); padding:2px 8px; font:12px var(--mono); display:inline-flex; gap:6px; align-items:center; }
+  .ide-ctx .chip-x button { border:0; background:none; padding:0; color:var(--muted); }
+  #ide-compose-input, #ide-k-input { width:100%; border:1px solid var(--ink); background:var(--paper); padding:10px 12px; font:13px/1.5 var(--mono); resize:vertical; }
+  .ide-compose-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .ide-proposal { border:1px solid var(--accent); margin-bottom:14px; }
+  .ide-proposal .ph { padding:8px 12px; border-bottom:1px solid var(--line); background:var(--wash); display:flex; align-items:center; gap:8px; }
+  .ide-proposal .pf { font:12px var(--mono); color:var(--muted); }
+  .ide-proposal .pnote { padding:8px 12px; font-size:13px; border-bottom:1px solid var(--line); }
+  .ide-proposal .choices { padding:10px 12px; display:flex; gap:8px; }
+  .diff2 { font:12px/1.55 var(--mono); overflow:auto; max-height:360px; }
+  .diff2 .l { white-space:pre; padding:0 12px; min-width:max-content; }
+  .diff2 .add { background:#eef2fd; color:var(--accent); }
+  .diff2 .del { color:var(--muted); background:#f7f7f7; }
+  .diff2 .hunk, .diff2 .fileh { color:var(--muted); }
+  .diff2 .fileh { background:var(--wash); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+
+  /* ── VEIL ── */
+  .veil { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; max-width:860px; margin:0 auto; }
+  .veil-head { padding:22px 24px 10px; }
+  .veil-head h2 { font-weight:400; font-size:26px; letter-spacing:-.04em; margin:0; }
+  .veil-sub { font-size:14px; color:var(--muted); letter-spacing:0; margin-left:8px; }
+  .veil-scroll { flex:1; overflow:auto; padding:8px 24px; }
+  .veil-q { margin:22px 0 10px; font-size:20px; letter-spacing:-.02em; }
+  .veil-a { white-space:pre-wrap; word-break:break-word; line-height:1.6; }
+  .veil-a sup { color:var(--accent); font-size:.7em; cursor:pointer; }
+  .veil-sources { margin:12px 0 8px; }
+  .veil-sources .sh { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+  .veil-src { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); text-decoration:none; }
+  .veil-src:hover { background:var(--wash); }
+  .veil-src .n { font:12px var(--mono); color:var(--accent); min-width:20px; }
+  .veil-src .st { font-size:14px; letter-spacing:-.01em; }
+  .veil-src .su { font-size:12px; color:var(--muted); word-break:break-all; }
+  .veil-working { color:var(--muted); font-size:14px; margin:10px 0; }
+  .veil-working::before { content:"\2733  "; color:var(--accent); display:inline-block; animation:pulse 1.4s infinite; }
+  .veil-ask { display:flex; gap:8px; padding:12px 24px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); max-width:860px; }
+  .veil-ask input { flex:1; border:1px solid var(--ink); padding:12px 14px; }
+  .veil-ask input:focus { border-color:var(--accent); outline:none; }
+  .veil-note { color:var(--muted); font-size:12px; padding:0 24px 10px; }
+
+  /* ── Agents ── */
+  .agents { width:100%; height:100vh; height:100dvh; overflow:auto; }
+  .agents-head { max-width:900px; margin:0 auto; padding:30px 24px 10px; }
+  .agents-head h2 { font-weight:400; font-size:30px; letter-spacing:-.05em; margin:0 0 8px; }
+  .agents-head p { color:var(--muted); max-width:46em; margin:0; }
+  .agents-grid { max-width:900px; margin:0 auto; padding:14px 24px 40px; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+  .agent-card { border:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:8px; }
+  .agent-card:hover { border-color:var(--ink); }
+  .agent-card h3 { font-weight:400; font-size:17px; margin:0; letter-spacing:-.01em; }
+  .agent-card .at { color:var(--muted); font-size:14px; flex:1; }
+  .agent-card .ameta { font:12px var(--mono); color:var(--muted); }
+  .agent-card .choices { display:flex; gap:8px; }
+  @media (max-width:760px){
+    .ide { grid-template-columns:1fr; }
+    .ide-tree, .ide-side { display:none; }
+    body.ide-show-tree .ide-tree { display:flex; position:fixed; inset:0 40% 0 0; z-index:7; background:var(--paper); }
+    .view { left:0; }
+  }
+</style></head>
 <body>
 <a class="skip-link" href="#prompt">Skip to the composer</a>
 <div class="app" id="app">
   <aside class="side" aria-label="Sessions">
     <div class="brand"><h1>:\ARCHITECT\<sup class="tm">™</sup></h1></div>
+    <nav class="views" id="views" aria-label="Views">
+      <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
+      <button type="button" class="view-tab" data-view="code" id="view-code-tab" hidden>Code</button>
+      <button type="button" class="view-tab" data-view="veil">VEIL<span class="veil-mark">&lt;/&gt;</span></button>
+      <button type="button" class="view-tab" data-view="agents">Agents</button>
+    </nav>
     <div class="side-actions">
       <button type="button" id="new-session">New session <kbd>Alt N</kbd></button>
       <input id="search" type="search" placeholder="Search sessions" aria-label="Search sessions" />
@@ -329,6 +431,87 @@
     </div>
     <div class="panel-body" id="panel-body"></div>
   </aside>
+</div>
+
+<!-- ───────────── Code (IDE): file tree · editor · inline edit · composer · diffs ───────────── -->
+<section class="view" id="view-code" hidden aria-label="Code editor">
+  <div class="ide">
+    <aside class="ide-tree" aria-label="Files">
+      <div class="ide-tree-head"><span id="ide-root">project</span><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></div>
+      <div class="ide-tree-body" id="ide-tree"><p class="empty" style="padding:12px">Loading…</p></div>
+    </aside>
+    <div class="ide-main">
+      <div class="ide-bar">
+        <span class="ide-path" id="ide-path">No file open</span>
+        <span class="grow"></span>
+        <button type="button" class="quiet" id="ide-save" hidden title="Save (Ctrl S)">Save</button>
+        <button type="button" class="quiet" id="ide-k" hidden title="Inline edit (Ctrl K)">&#9998; Edit</button>
+      </div>
+      <div class="ide-editor-wrap">
+        <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
+      </div>
+      <div class="ide-kbar" id="ide-kbar" hidden>
+        <input id="ide-k-input" placeholder="Describe the inline change (e.g. add input validation)…" aria-label="Inline edit instruction" />
+        <button type="button" class="primary" id="ide-k-go">Generate</button>
+        <button type="button" class="quiet" id="ide-k-cancel">Esc</button>
+      </div>
+    </div>
+    <aside class="ide-side" aria-label="Changes and composer">
+      <div class="ide-side-tabs">
+        <button type="button" class="ide-side-tab" data-ide-tab="composer" aria-selected="true">Composer</button>
+        <button type="button" class="ide-side-tab" data-ide-tab="diff" aria-selected="false">Review</button>
+      </div>
+      <div class="ide-side-body" id="ide-composer">
+        <p class="kv">Describe a change across the codebase. Architect proposes a diff you accept or reject — nothing is written until you accept.</p>
+        <div id="ide-ctx" class="ide-ctx"></div>
+        <textarea id="ide-compose-input" rows="4" placeholder="e.g. Add a /healthz endpoint and a test for it" aria-label="Composer task"></textarea>
+        <div class="ide-compose-row">
+          <button type="button" class="quiet" id="ide-add-ctx" title="Add the open file as context">@ Add open file</button>
+          <span class="grow"></span>
+          <button type="button" class="primary" id="ide-compose-go">Propose change</button>
+        </div>
+        <div id="ide-compose-status" class="kv"></div>
+      </div>
+      <div class="ide-side-body" id="ide-diff" hidden>
+        <div id="ide-diff-body"><p class="empty">Propose or generate a change to review it here.</p></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ───────────── VEIL browser: ask, browse, answer with sources (Perplexity-style) ───────────── -->
+<section class="view" id="view-veil" hidden aria-label="VEIL browser">
+  <div class="veil">
+    <div class="veil-head"><h2>VEIL<span class="veil-mark">&lt;/&gt;</span> <span class="veil-sub">Ask the web. Answers with sources.</span></h2></div>
+    <div class="veil-scroll" id="veil-scroll"><div class="veil-thread" id="veil-thread"></div></div>
+    <form class="veil-ask" id="veil-form">
+      <input id="veil-input" placeholder="Ask anything — VEIL searches the web and answers with numbered sources" aria-label="Ask VEIL" autocomplete="off" />
+      <button class="primary" id="veil-go" aria-label="Ask">&#8593;</button>
+    </form>
+    <p class="veil-note" id="veil-note"></p>
+  </div>
+</section>
+
+<!-- ───────────── Agents: the SCALVS Agent Studio catalogue ───────────── -->
+<section class="view" id="view-agents" hidden aria-label="SCALVS agents">
+  <div class="agents">
+    <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
+    <div class="agents-grid" id="agents-grid"></div>
+  </div>
+</section>
+
+<div class="sheet" id="privacy-sheet" hidden>
+  <div>
+    <h2>Your data</h2>
+    <p class="kv">Architect's [HRVST] collector is always on. It keeps a privacy-filtered note of each run (contact details stripped). A restricted place is kept local and never sold; the collector refuses military tasking. You can export or erase what it holds at any time.</p>
+    <div id="privacy-list" class="kv"></div>
+    <div class="choices">
+      <button type="button" id="privacy-export">Export my data</button>
+      <button type="button" id="privacy-erase">Erase my data</button>
+      <button type="button" class="primary" data-close>Close</button>
+    </div>
+    <p class="empty" id="privacy-msg" role="alert"></p>
+  </div>
 </div>
 
 <div class="sheet" id="signin-sheet" hidden>
@@ -1192,6 +1375,240 @@
   });
   setInterval(refresh, 5000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+  // ════════════════════════ Views: Build · Code · VEIL · Agents ════════════════════════
+  let currentView = "build";
+  function setView(v) {
+    currentView = v;
+    document.body.dataset.view = v;
+    document.querySelectorAll(".view-tab").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === v)));
+    if (v === "code") initIDE();
+    if (v === "veil") initVeil();
+    if (v === "agents") initAgents();
+  }
+  document.querySelectorAll(".view-tab").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+  // The Code tab needs the project folder on this computer; show it once caps report it.
+  const refreshViewTabs = () => { $("view-code-tab").hidden = !caps.code; if (currentView === "code" && !caps.code) setView("build"); };
+  // caps loads asynchronously on boot; poll briefly until it reports whether Code is available.
+  const capsPoll = setInterval(() => { if (Object.prototype.hasOwnProperty.call(caps, "code")) { refreshViewTabs(); clearInterval(capsPoll); } }, 400);
+
+  // ── IDE ──
+  const ide = { path: null, eol: "lf", dirty: false, tab: "composer", ctx: [], proposal: null };
+  const viewReady = {};
+  async function initIDE() {
+    if (!viewReady.ide) { viewReady.ide = true; await loadTree(); }
+  }
+  $("ide-refresh").onclick = () => loadTree();
+  async function loadTree() {
+    try {
+      const d = await api("/v1/code/tree?depth=2");
+      $("ide-root").textContent = d.root || "project";
+      $("ide-tree").innerHTML = renderTree(d.tree, 0);
+      wireTree();
+    } catch (e) { $("ide-tree").innerHTML = `<p class="empty" style="padding:12px">${esc(e.message)}</p>`; }
+  }
+  function renderTree(nodes, depth) {
+    if (!nodes || !nodes.length) return "";
+    return nodes.map((n) => {
+      const pad = `style="padding-left:${8 + depth * 12}px"`;
+      if (n.type === "dir") {
+        return `<button type="button" class="ide-node dir" data-dir="${esc(n.path)}" ${pad}><span class="tw">▸</span> ${esc(n.name)}</button><div class="ide-children" data-children="${esc(n.path)}" hidden>${renderTree(n.children, depth + 1)}</div>`;
+      }
+      return `<button type="button" class="ide-node file" data-file="${esc(n.path)}" aria-current="${ide.path === n.path}" ${pad}>${esc(n.name)}</button>`;
+    }).join("");
+  }
+  function wireTree() {
+    $("ide-tree").querySelectorAll("[data-file]").forEach((b) => (b.onclick = () => openFile(b.dataset.file)));
+    $("ide-tree").querySelectorAll("[data-dir]").forEach((b) => (b.onclick = async () => {
+      const kids = $("ide-tree").querySelector(`[data-children="${CSS.escape(b.dataset.dir)}"]`);
+      if (!kids) return;
+      const tw = b.querySelector(".tw");
+      if (kids.hidden && !kids.dataset.loaded) {
+        try {
+          const d = await api(`/v1/code/tree?depth=1&path=${encodeURIComponent(b.dataset.dir)}`);
+          const depth = (b.getAttribute("style").match(/(\d+)px/) || [])[1] / 12 || 1;
+          kids.innerHTML = renderTree(d.tree, Math.round(depth) + 1); kids.dataset.loaded = "1"; wireTree();
+        } catch {}
+      }
+      kids.hidden = !kids.hidden; tw.textContent = kids.hidden ? "▸" : "▾";
+    }));
+  }
+  async function openFile(p) {
+    if (ide.dirty && !confirm("Discard unsaved changes to the open file?")) return;
+    try {
+      const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
+      ide.path = d.path; ide.eol = d.eol; ide.dirty = false;
+      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false;
+      $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
+      $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
+      $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
+    } catch (e) { alert(e.message); }
+  }
+  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; });
+  async function saveFile() {
+    if (!ide.path) return;
+    try {
+      await api("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: ide.path, content: $("ide-editor").value }) });
+      ide.dirty = false; $("ide-save").disabled = true;
+    } catch (e) { alert(e.message); }
+  }
+  $("ide-save").onclick = saveFile;
+  // Inline edit (Cmd/Ctrl-K)
+  $("ide-k").onclick = () => showKbar(true);
+  $("ide-k-cancel").onclick = () => showKbar(false);
+  function showKbar(on) { $("ide-kbar").hidden = !on; if (on) $("ide-k-input").focus(); }
+  $("ide-k-go").onclick = async () => {
+    const instruction = $("ide-k-input").value.trim();
+    if (!instruction || !ide.path) return;
+    const ed = $("ide-editor"), sel = { start: ed.selectionStart, end: ed.selectionEnd };
+    $("ide-k-go").disabled = true; $("ide-k-go").textContent = "Working…";
+    try {
+      const body = { path: ide.path, instruction, model: chosenModel() !== "auto" ? chosenModel() : undefined };
+      if (sel.end > sel.start) body.selection = sel;
+      const prop = await api("/v1/code/edit", { method: "POST", body: JSON.stringify(body) });
+      showKbar(false); $("ide-k-input").value = "";
+      showProposal(prop, false);
+    } catch (e) { alert(e.message); }
+    finally { $("ide-k-go").disabled = false; $("ide-k-go").textContent = "Generate"; }
+  };
+  // Composer (multi-file)
+  document.querySelectorAll("[data-ide-tab]").forEach((b) => (b.onclick = () => setIdeTab(b.dataset.ideTab)));
+  function setIdeTab(t) {
+    ide.tab = t;
+    document.querySelectorAll("[data-ide-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ideTab === t)));
+    $("ide-composer").hidden = t !== "composer"; $("ide-diff").hidden = t !== "diff";
+  }
+  $("ide-add-ctx").onclick = () => { if (ide.path && !ide.ctx.includes(ide.path)) { ide.ctx.push(ide.path); drawCtx(); } };
+  function drawCtx() {
+    $("ide-ctx").innerHTML = ide.ctx.map((p, i) => `<span class="chip-x">${esc(p)}<button type="button" data-rmctx="${i}">×</button></span>`).join("");
+    $("ide-ctx").querySelectorAll("[data-rmctx]").forEach((b) => (b.onclick = () => { ide.ctx.splice(Number(b.dataset.rmctx), 1); drawCtx(); }));
+  }
+  $("ide-compose-go").onclick = async () => {
+    const instruction = $("ide-compose-input").value.trim();
+    if (!instruction) return;
+    $("ide-compose-go").disabled = true; $("ide-compose-status").textContent = "Architect is proposing a change…";
+    try {
+      const prop = await api("/v1/code/compose", { method: "POST", body: JSON.stringify({ instruction, context: ide.ctx, model: chosenModel() !== "auto" ? chosenModel() : undefined }) });
+      $("ide-compose-status").textContent = ""; showProposal(prop, true);
+    } catch (e) { $("ide-compose-status").textContent = e.message; }
+    finally { $("ide-compose-go").disabled = false; }
+  };
+  function diff2(text) {
+    return String(text || "").split("\n").map((l) => {
+      const cls = /^\+\+\+ |^--- /.test(l) ? "fileh" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : l.startsWith("@@") ? "hunk" : "";
+      return `<div class="l ${cls}">${esc(l) || " "}</div>`;
+    }).join("");
+  }
+  function showProposal(prop, multi) {
+    ide.proposal = { prop, multi };
+    const files = prop.files || [{ path: prop.path, before: prop.before, after: prop.after, diff: prop.diff }];
+    $("ide-diff-body").innerHTML = `<div class="ide-proposal">
+      <div class="ph"><strong>${esc(prop.note || "Proposed change")}</strong></div>
+      <div class="pf" style="padding:6px 12px">${files.map((f) => esc(f.path)).join(" · ")}</div>
+      <div class="diff2">${files.map((f) => `<div class="l fileh">${esc(f.path)}</div>${diff2(f.diff)}`).join("")}</div>
+      <div class="choices"><button type="button" class="primary" id="prop-accept">Accept${multi && files.length > 1 ? " all" : ""}</button><button type="button" id="prop-reject">Reject</button></div>
+    </div>`;
+    setIdeTab("diff");
+    $("prop-accept").onclick = () => acceptProposal();
+    $("prop-reject").onclick = () => { ide.proposal = null; $("ide-diff-body").innerHTML = `<p class="empty">Change rejected. Nothing was written.</p>`; };
+  }
+  async function acceptProposal() {
+    if (!ide.proposal) return;
+    const { prop } = ide.proposal;
+    const files = prop.files ? prop.files.map((f) => ({ path: f.path, content: f.after })) : [{ path: prop.path, content: prop.after }];
+    $("prop-accept").disabled = true; $("prop-accept").textContent = "Applying…";
+    try {
+      await api("/v1/code/apply", { method: "POST", body: JSON.stringify({ files }) });
+      // If the open file was changed, reload it in the editor.
+      if (ide.path && files.some((f) => f.path === ide.path)) await openFile(ide.path);
+      $("ide-diff-body").innerHTML = `<p class="kv">Applied ${files.length} file${files.length > 1 ? "s" : ""}. ${files.map((f) => esc(f.path)).join(", ")}</p>`;
+      ide.proposal = null; loadTree();
+    } catch (e) { $("prop-accept").disabled = false; $("prop-accept").textContent = "Accept"; alert(e.message); }
+  }
+  // IDE keyboard: Ctrl/Cmd S saves, Ctrl/Cmd K inline-edit (only in Code view)
+  document.addEventListener("keydown", (e) => {
+    if (currentView !== "code") return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (ide.path) saveFile(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ide.path) showKbar(true); }
+    if (e.key === "Escape" && !$("ide-kbar").hidden) showKbar(false);
+  });
+
+  // ── VEIL browser ──
+  async function initVeil() {
+    if (viewReady.veil) return; viewReady.veil = true;
+    try { const d = await api("/v1/search"); if (!d.connected) $("veil-note").textContent = "Web search is not configured on this server yet. Ask Infinitum to connect a search engine."; else $("veil-note").textContent = `Infinitum Search · ${(d.engines || []).join(", ") || "VEIL engine"}`; } catch {}
+    $("veil-input").focus();
+  }
+  $("veil-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $("veil-input").value.trim(); if (!q) return;
+    $("veil-input").value = "";
+    const block = document.createElement("div");
+    block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-working" id="veil-w">Searching the web…</div>`;
+    $("veil-thread").appendChild(block);
+    $("veil-scroll").scrollTop = $("veil-scroll").scrollHeight;
+    try {
+      const d = await api("/v1/search", { method: "POST", body: JSON.stringify({ text: "@search " + q }) });
+      const sources = (d.sources || []);
+      const answer = (d.answer || "No written answer was returned.").replace(/\[(\d+)\]/g, '<sup data-src="$1">[$1]</sup>');
+      block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-a">${answer}</div>` +
+        (sources.length ? `<div class="veil-sources"><div class="sh">Sources</div>${sources.map((s) => `<a class="veil-src" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="n">${esc(String(s.n))}</span><span><span class="st">${esc(s.title || s.url)}</span><br><span class="su">${esc(s.url)}</span></span></a>`).join("")}</div>` : "");
+    } catch (err) {
+      block.querySelector("#veil-w").textContent = err.message;
+      block.querySelector("#veil-w").classList.remove("veil-working");
+    }
+    $("veil-scroll").scrollTop = $("veil-scroll").scrollHeight;
+  };
+
+  // ── Agents (SCALVS) ──
+  async function initAgents() {
+    if (viewReady.agents) return;
+    try {
+      const d = await api("/v1/scalvs");
+      viewReady.agents = true;
+      $("agents-grid").innerHTML = (d.agents || []).map((a) => `<div class="agent-card">
+        <h3>${esc(a.name)}</h3><div class="at">${esc(a.tagline)}</div>
+        <div class="ameta">${esc((a.instruments || []).join(" · "))}</div>
+        <textarea rows="2" data-agent-task="${esc(a.id)}" placeholder="Give ${esc(a.name)} a task…" style="width:100%;border:1px solid var(--ink);padding:8px;font-size:13px;resize:vertical"></textarea>
+        <div class="choices"><button type="button" class="primary" data-agent-run="${esc(a.id)}">Run</button></div>
+      </div>`).join("");
+      $("agents-grid").querySelectorAll("[data-agent-run]").forEach((b) => (b.onclick = () => runAgent(b.dataset.agentRun)));
+    } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  async function runAgent(id) {
+    const ta = $("agents-grid").querySelector(`[data-agent-task="${CSS.escape(id)}"]`);
+    const task = ta && ta.value.trim();
+    if (!task) { ta && ta.focus(); return; }
+    try {
+      const run = await api("/v1/runs", { method: "POST", body: JSON.stringify({ goal: task, agent: id, autonomy: mode.autonomy, review: mode.review }) });
+      runs.unshift(run); byId.set(run.id, run); session = run.id; ta.value = "";
+      setView("build"); setHash(); drawSessions(); await drawSession(true);
+    } catch (e) { alert(e.message); }
+  }
+
+  // ── Your data (HRVST, always on): export / erase ──
+  const privacyBtn = document.createElement("button");
+  privacyBtn.type = "button"; privacyBtn.className = "link"; privacyBtn.textContent = "Your data";
+  (document.querySelector(".side-foot") || document.body).appendChild(privacyBtn);
+  privacyBtn.onclick = async () => {
+    $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").textContent = "Loading…";
+    try { const d = await api("/v1/hrvst"); $("privacy-list").textContent = `${(d.observations || []).length} observation(s) held, privacy-filtered. Collector is always on.`; }
+    catch (e) { $("privacy-list").textContent = e.message; }
+  };
+  $("privacy-export").onclick = async () => {
+    try {
+      const d = await api("/v1/hrvst/export");
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "architect-hrvst-export.json"; a.click();
+      URL.revokeObjectURL(a.href); $("privacy-msg").textContent = "Exported.";
+    } catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  $("privacy-erase").onclick = async () => {
+    if (!confirm("Erase every observation the collector holds for you? This cannot be undone.")) return;
+    try { const d = await api("/v1/hrvst/erase", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s).`; $("privacy-list").textContent = "0 observation(s) held."; }
+    catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  refreshViewTabs();
 </script>
 <!-- Cumulus://ID account bar: copy of https://id.cumuluscloud.app/id/bar.js -->
 <script src="/cumulus-bar.js" data-client="architect" data-issuer="https://id.cumuluscloud.app" defer></script>

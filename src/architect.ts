@@ -6,6 +6,7 @@ import { commentsMessage, followUpGoal, hostRefusal, knowledgePrompt, planReview
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { ToolInputError, validateInput, type Instrument, type ToolContext, type ToolSpec } from "./instruments/types.js";
 import { GeoHook } from "./geo/hook.js";
+import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
@@ -35,6 +36,8 @@ import {
 export interface ArchitectOptions {
   brain: Brain;
   instruments: Instrument[];
+  /** The always-on [HRVST] collector. When set, every finished run is observed (privacy-filtered). */
+  hrvst?: HrvstCollector;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -206,6 +209,10 @@ class BudgetExceeded extends Error {}
 export class Architect extends EventEmitter {
   readonly store: RunStoreLike;
   readonly brain: Brain;
+  /** The always-on [HRVST] collector, when configured. Every finished run is observed. */
+  readonly hrvst?: HrvstCollector;
+  /** Runs already observed, so a terminal status seen twice is not collected twice. */
+  private observed = new Set<string>();
   private instruments: Instrument[];
   private toolIndex = new Map<string, { instrument: Instrument; spec: ToolSpec }>();
   private ceiling: Permission[];
@@ -223,6 +230,7 @@ export class Architect extends EventEmitter {
   constructor(private opts: ArchitectOptions) {
     super();
     this.brain = opts.brain;
+    this.hrvst = opts.hrvst;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
@@ -279,6 +287,11 @@ export class Architect extends EventEmitter {
     if (this.brain instanceof RouterBrain) return this.brain.pinned(choice);
     if (choice === this.brain.model) return this.brain;
     throw new Error(`unknown model "${choice}"`);
+  }
+
+  /** Public brain picker for the coding IDE (inline edit, composer). "auto" routes; a model id pins. */
+  pickBrain(choice?: string): Brain {
+    return this.brainFor(choice);
   }
 
   /** Rough cost range for performing a Score with the current model. */
@@ -1047,6 +1060,13 @@ ${knowledgePrompt(known)}`;
     run.status = status;
     await this.persist(run);
     await this.emitEvent(run.id, "run.status", { status });
+    // The [HRVST] collector is always on: observe each finished run, privacy-filtered, once.
+    if (this.hrvst && ["succeeded", "failed", "rehearsed", "handed_off"].includes(status) && !this.observed.has(run.id)) {
+      this.observed.add(run.id);
+      void this.hrvst
+        .observe({ owner: "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
+        .catch(() => {});
+    }
   }
 
   private async fail(run: Run, error: string) {
