@@ -1,3 +1,0 @@
-﻿STOP spinning on empty cmds or re-reading the same docs. Tool arguments may be nested under "args" or "arguments" (path, command, content, offset, length) — the agent now reads those.
-
-Continue the Architect build: inspect src/ or test/ and write the next increment with write_file. Do not use paid Claude. Do not git push, merge, or deploy.

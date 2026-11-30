@@ -25,3 +25,7 @@ android/local.properties
 
 .playwright-mcp/
 arch-*.png
+
+# Transient steering-channel artifacts (not part of the product)
+STEER.md
+STEER.md.applied-*
