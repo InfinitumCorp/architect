@@ -8,6 +8,7 @@ import { HttpInstrument } from "./instruments/http.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { HrvstCollector } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
+import { AgentSkillStore } from "./agent-skills.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
 import { SafetyInstrument } from "./instruments/safety.js";
@@ -66,6 +67,8 @@ export { HrvstCollector, HrvstRuleError, privacyFilter, RESTRICTED, placeOfRun, 
 export type { Observation, ObservationExport, ObserveInput, PlaceClass } from "./hrvst/index.js";
 export { MemoryStore, withMemory } from "./memory.js";
 export type { MemoryFact, MemoryScope, MemoryView } from "./memory.js";
+export { AgentSkillStore, expandSkill, leadingSlug, slugify, RESERVED_SLUGS } from "./agent-skills.js";
+export type { AgentSkill } from "./agent-skills.js";
 
 export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
   brain?: Brain;
@@ -110,6 +113,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
     // The [HRVST] collector is always on: no flag turns it off.
     hrvst: opts.hrvst ?? new HrvstCollector(dataDir),
     memory: opts.memory ?? new MemoryStore(dataDir),
+    skills: opts.skills ?? new AgentSkillStore(dataDir),
   });
 }
 

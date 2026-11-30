@@ -406,7 +406,9 @@
   .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
-  .team-builder #mem-text { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body { flex:1; min-width:140px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-fact code, .tb-h code { font:12px var(--mono); background:var(--wash); padding:1px 5px; border-radius:3px; }
+  .mem-fact .mf-cmd { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
   .mem-list { max-width:900px; margin:8px auto 0; padding:0 24px; }
   .mem-fact { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
   .mem-fact:first-child { border-top:0; }
@@ -609,6 +611,15 @@
         <button type="button" class="primary" id="mem-add">Remember</button>
       </div>
       <div id="mem-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder" id="agent-skills" hidden>
+      <div class="tb-h"><strong>Skills</strong> — save an instruction once, run it in any task with its slash command (e.g. <code>/standup</code>).</div>
+      <div class="tb-row">
+        <input id="skill-name" placeholder="Name (e.g. standup)" aria-label="Skill name" style="max-width:200px" />
+        <input id="skill-body" placeholder="What it should do…" aria-label="Skill instructions" />
+        <button type="button" class="primary" id="skill-add">Save skill</button>
+      </div>
+      <div id="skill-list" class="mem-list"></div>
     </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
@@ -1936,7 +1947,43 @@
       if (teamSteps.length < 2 && teamAgents.length) teamSteps = teamAgents.slice(0, 2).map((a) => a.id);
       renderTeamSteps();
       setupMemory();
+      setupSkills();
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  // ---- Reusable SCALVS skills: save an instruction, invoke with /name ----
+  let skillsReady = false;
+  function setupSkills() {
+    $("agent-skills").hidden = !caps.skills;
+    if (!caps.skills) return;
+    if (!skillsReady) {
+      skillsReady = true;
+      $("skill-add").onclick = addSkill;
+      $("skill-body").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addSkill(); } });
+    }
+    loadSkills();
+  }
+  async function loadSkills() {
+    $("skill-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/skills");
+      const skills = d.skills || [];
+      $("skill-list").innerHTML = skills.length
+        ? skills.map((s) => `<div class="mem-fact"><span class="mf-cmd">/${esc(s.name)}</span><span class="mf-t">${esc(s.body)}</span><button type="button" class="mf-x" data-rmskill="${esc(s.id)}" title="Delete skill" aria-label="Delete skill">×</button></div>`).join("")
+        : `<div class="mem-empty">No skills yet. Save one above, then type <code>/name</code> at the start of a task.</div>`;
+      $("skill-list").querySelectorAll("[data-rmskill]").forEach((b) => (b.onclick = () => removeSkill(b.dataset.rmskill)));
+    } catch (e) { $("skill-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addSkill() {
+    const name = $("skill-name").value.trim(), body = $("skill-body").value.trim();
+    if (!name || !body) { $(name ? "skill-body" : "skill-name").focus(); return; }
+    try {
+      await api("/v1/skills", { method: "POST", body: JSON.stringify({ name, body }) });
+      $("skill-name").value = ""; $("skill-body").value = ""; await loadSkills();
+    } catch (e) { alert(e.message); }
+  }
+  async function removeSkill(id) {
+    try { await api("/v1/skills/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadSkills(); }
+    catch (e) { alert(e.message); }
   }
   // ---- SCALVS agent memory: shared user facts + per-agent facts ----
   let memReady = false;

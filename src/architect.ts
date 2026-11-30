@@ -8,6 +8,7 @@ import { ToolInputError, validateInput, type Instrument, type ToolContext, type 
 import { GeoHook } from "./geo/hook.js";
 import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
+import { AgentSkillStore } from "./agent-skills.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
@@ -41,6 +42,8 @@ export interface ArchitectOptions {
   hrvst?: HrvstCollector;
   /** Persistent SCALVS agent memory (shared user facts + per-agent facts), recalled into runs. */
   memory?: MemoryStore;
+  /** Reusable SCALVS skills: named instructions invoked with a slash command in a task. */
+  skills?: AgentSkillStore;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -218,6 +221,8 @@ export class Architect extends EventEmitter {
   readonly hrvst?: HrvstCollector;
   /** Persistent SCALVS agent memory, when configured (shared user facts + per-agent facts). */
   readonly memory?: MemoryStore;
+  /** Reusable SCALVS skills, when configured (slash-command instructions). */
+  readonly skills?: AgentSkillStore;
   /** Runs already observed, so a terminal status seen twice is not collected twice. */
   private observed = new Set<string>();
   private instruments: Instrument[];
@@ -239,6 +244,7 @@ export class Architect extends EventEmitter {
     this.brain = opts.brain;
     this.hrvst = opts.hrvst;
     this.memory = opts.memory;
+    this.skills = opts.skills;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");

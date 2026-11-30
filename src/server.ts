@@ -13,6 +13,7 @@ import { expandMentions, findFiles, runShell } from "./mentions.js";
 import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
+import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -245,6 +246,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           scalvs: true,
           hrvst: Boolean(architect.hrvst),
           memory: Boolean(architect.memory),
+          skills: Boolean(architect.skills),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -379,6 +381,31 @@ export function createArchitectServer(opts: ServerOptions): Server {
         throw new HttpError(404, "no such memory route");
       }
 
+      // ── Reusable SCALVS skills: save a named instruction, invoke it with /name in a task ──
+      if (resource === "skills") {
+        if (!architect.skills) throw new HttpError(404, "skills are not available on this server");
+        const store = architect.skills;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        if (!id && req.method === "GET") return json(res, 200, { skills: all ? await store.listAll() : await store.list(owner), admin });
+        if (!id && req.method === "POST") {
+          const b = await body(req, 200_000);
+          if (typeof b.name !== "string" || !slugify(b.name)) throw new HttpError(400, "a name (letters, numbers or dashes) is required");
+          if (RESERVED_SLUGS.has(slugify(b.name))) throw new HttpError(400, `"/${slugify(b.name)}" is a built-in command — pick another name`);
+          if (typeof b.body !== "string" || !b.body.trim()) throw new HttpError(400, "body is required");
+          try {
+            return json(res, 200, await store.save({ owner, name: String(b.name), title: typeof b.title === "string" ? b.title : undefined, body: String(b.body) }));
+          } catch (e) { throw new HttpError(400, (e as Error).message); }
+        }
+        if (id === "remove" && req.method === "POST") {
+          const b = await body(req, 100_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          return json(res, 200, await store.remove(owner, String(b.id)));
+        }
+        throw new HttpError(404, "no such skills route");
+      }
+
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
@@ -429,8 +456,17 @@ export function createArchitectServer(opts: ServerOptions): Server {
           // A SCALVS persona prepends its standing instructions to the task before @mentions expand.
           // Persistent memory is recalled here too: the owner's shared facts plus the agent's own facts.
           const memOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+          // A saved SCALVS skill invoked by its slash command (e.g. "/standup …") expands into the task.
+          let task = parsed.goal;
+          if (architect.skills) {
+            const slug = leadingSlug(task);
+            if (slug) {
+              const skill = await architect.skills.get(memOwner, slug);
+              if (skill) task = expandSkill(task, skill);
+            }
+          }
           const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
-          const shaped = agent ? withMemory(scalvsGoal(agent, parsed.goal), recalled) : parsed.goal;
+          const shaped = agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
           const goal = project ? await expandMentions(shaped, project) : shaped;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
@@ -460,7 +496,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             throw err;
           });
           // Register the rest of the team so it chains when this run succeeds.
-          if (team.length > 1) teams.set(run.id, { task: parsed.goal, rest: team.slice(1) });
+          if (team.length > 1) teams.set(run.id, { task, rest: team.slice(1) });
           if (!b.composeOnly && !architect.awaitingPlanReview(run)) background(architect.perform(run));
           return json(res, 202, run);
         }
