@@ -15,6 +15,7 @@ import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
 import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
 import type { Routine } from "./routines.js";
+import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -285,6 +286,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           activity: Boolean(architect.activity),
           routines: Boolean(architect.routines),
           bots: Boolean(architect.bots),
+          connections: Boolean(architect.connections),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -547,6 +549,33 @@ export function createArchitectServer(opts: ServerOptions): Server {
         throw new HttpError(404, "no such bots route");
       }
 
+      // ── Connections: the app/MCP/site references a person's bots may use (no secrets stored) ──
+      if (resource === "connections") {
+        if (!architect.connections) throw new HttpError(404, "connections are not available on this server");
+        const store = architect.connections;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        if (!id && req.method === "GET") return json(res, 200, { connections: all ? await store.listAll() : await store.list(owner), admin });
+        if (!id && req.method === "POST") {
+          const b = await body(req, 200_000);
+          if (typeof b.name !== "string" || !b.name.trim()) throw new HttpError(400, "a name is required");
+          if (typeof b.target !== "string" || !b.target.trim()) throw new HttpError(400, "a target is required");
+          try {
+            return json(res, 200, await store.create({
+              owner, name: String(b.name), kind: typeof b.kind === "string" ? (b.kind as never) : undefined,
+              target: String(b.target), note: typeof b.note === "string" ? b.note : undefined,
+            }));
+          } catch (e) { throw new HttpError(400, (e as Error).message); }
+        }
+        if (id === "remove" && req.method === "POST") {
+          const b = await body(req, 100_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          return json(res, 200, await store.remove(owner, String(b.id)));
+        }
+        throw new HttpError(404, "no such connections route");
+      }
+
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
@@ -613,8 +642,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const shaped = bot && agent
             ? withMemory(`${scalvsGoal(agent, task)}\n\nYou are "${bot.name}"${bot.roleDescription ? `, whose job is: ${bot.roleDescription}` : ""}.${bot.instructions ? `\n${bot.instructions}` : ""}`, recalled)
             : agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
+          // The owner's saved connections are surfaced to a staffed run as "tools available to you".
+          const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
+          const shapedWithConns = withConnections(shaped, conns);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(shaped, project) : shaped;
+          const goal = project ? await expandMentions(shapedWithConns, project) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;

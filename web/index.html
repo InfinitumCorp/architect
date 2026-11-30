@@ -411,7 +411,8 @@
   .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
-  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task, .team-builder #bot-name, .team-builder #bot-job { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task, .team-builder #bot-name, .team-builder #bot-job, .team-builder #con-name, .team-builder #con-target { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-fact .con-kind { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
   .mem-fact .bot-role { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
   .mem-fact .bot-pin { border:0; background:none; cursor:pointer; color:var(--muted); font-size:14px; }
   .mem-fact .bot-pin.on { color:var(--accent); }
@@ -616,6 +617,7 @@
       <button type="button" class="cfg-tab" data-cfg="memory" hidden>Memory</button>
       <button type="button" class="cfg-tab" data-cfg="skills" hidden>Skills</button>
       <button type="button" class="cfg-tab" data-cfg="routines" hidden>Routines</button>
+      <button type="button" class="cfg-tab" data-cfg="connections" hidden>Connections</button>
       <button type="button" class="cfg-tab" data-cfg="activity" hidden>Activity</button>
     </div>
     <div class="team-builder cfg-panel" id="agent-bots" data-cfg-panel="bots" hidden>
@@ -654,6 +656,21 @@
         <button type="button" class="primary" id="skill-add">Save skill</button>
       </div>
       <div id="skill-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-connections" data-cfg-panel="connections" hidden>
+      <div class="tb-h"><strong>Connections</strong> — the apps, MCP servers and sites your bots may use. A staffed run is told what's available. No secrets are stored here — keys stay in the environment.</div>
+      <div class="tb-row">
+        <input id="con-name" placeholder="Name (e.g. Issue tracker)" aria-label="Connection name" style="max-width:170px" />
+        <select id="con-kind" aria-label="Kind">
+          <option value="app">App</option>
+          <option value="mcp">MCP server</option>
+          <option value="site">Site</option>
+          <option value="other">Other</option>
+        </select>
+        <input id="con-target" placeholder="Target (app name, MCP URL or site)" aria-label="Connection target" />
+        <button type="button" class="primary" id="con-add">Add connection</button>
+      </div>
+      <div id="con-list" class="mem-list"></div>
     </div>
     <div class="team-builder cfg-panel" id="agent-activity" data-cfg-panel="activity" hidden>
       <div class="tb-h" style="display:flex;justify-content:space-between;align-items:center">
@@ -2008,6 +2025,7 @@
       setupSkills();
       setupActivity();
       setupRoutines();
+      setupConnections();
       setCfgTab(cfgTab);
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
@@ -2022,6 +2040,41 @@
     document.querySelectorAll(".cfg-panel").forEach((p) => (p.hidden = p.dataset.cfgPanel !== t));
   }
   document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => (b.onclick = () => setCfgTab(b.dataset.cfg)));
+  // ---- Connections: apps/MCP/sites a bot may use (no secrets) ----
+  let conReady = false;
+  function setupConnections() {
+    cfgTabVisible("connections", caps.connections);
+    if (!caps.connections) return;
+    if (!conReady) {
+      conReady = true;
+      $("con-add").onclick = addConnection;
+      $("con-target").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addConnection(); } });
+    }
+    loadConnections();
+  }
+  async function loadConnections() {
+    $("con-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/connections");
+      const items = d.connections || [];
+      $("con-list").innerHTML = items.length
+        ? items.map((c) => `<div class="mem-fact"><span class="con-kind">${esc(c.kind)}</span><span class="mf-t"><strong>${esc(c.name)}</strong> — ${esc(c.target)}${c.note ? ` · ${esc(c.note)}` : ""}</span><button type="button" class="mf-x" data-con="${esc(c.id)}" title="Remove" aria-label="Remove connection">×</button></div>`).join("")
+        : `<div class="mem-empty">No connections yet. Add the apps, MCP servers or sites your bots may use.</div>`;
+      $("con-list").querySelectorAll("[data-con]").forEach((b) => (b.onclick = () => removeConnection(b.dataset.con)));
+    } catch (e) { $("con-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addConnection() {
+    const name = $("con-name").value.trim(), target = $("con-target").value.trim();
+    if (!name || !target) { $(name ? "con-target" : "con-name").focus(); return; }
+    try {
+      await api("/v1/connections", { method: "POST", body: JSON.stringify({ name, kind: $("con-kind").value, target }) });
+      $("con-name").value = ""; $("con-target").value = ""; await loadConnections();
+    } catch (e) { alert(e.message); }
+  }
+  async function removeConnection(id) {
+    try { await api("/v1/connections/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadConnections(); }
+    catch (e) { alert(e.message); }
+  }
   // ---- Bots: named SCALVS teammates (role + job + optional model/instructions) ----
   let botsReady = false;
   function setupBots() {

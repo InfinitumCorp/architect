@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Architect 8h full build",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoExit",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/.cursor-architect/start-agent.ps1"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": true,
+        "echo": true,
+        "showReuseMessage": false,
+        "clear": false,
+        "group": "architect-8h"
+      },
+      "problemMatcher": [],
+      "runOptions": { "runOn": "folderOpen" },
+      "isBackground": false
+    }
+  ]
+}

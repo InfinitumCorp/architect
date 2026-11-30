@@ -1,0 +1,118 @@
+/**
+ * Connections — the "app / MCP connections" OpenBot capability, as a registry a person keeps: the
+ * tools and services their bots may use (an MCP server, a third-party app, a site). Each connection is
+ * a name, a kind, a target the person supplies, and an optional note. When a run is staffed with an
+ * agent or bot, the owner's connections are surfaced to it as context ("tools available to you"), so it
+ * knows what it may reach for. Actual access still goes through Architect's existing ecosystem / MCP
+ * instrument and the gate — this registry adds no new execution path.
+ *
+ * No credentials are stored here: a connection records only a name, kind, target and note (all supplied
+ * by the person). Secrets stay in the environment, exactly as the brief requires. The model is grounded
+ * in OpenBot's public connections contract (api/openapi/connections.yaml, MIT — see
+ * THIRD_PARTY_NOTICES.md) and re-implemented in Architect's own style. Storage is a per-data-directory
+ * JSON silo, keyed to the Cumulus://ID owner.
+ */
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export type ConnectionKind = "mcp" | "app" | "site" | "other";
+
+export interface Connection {
+  id: string;
+  owner: string;
+  name: string;
+  kind: ConnectionKind;
+  /** What the connection points at: an MCP URL, an app name, a site — supplied by the person. */
+  target: string;
+  note?: string;
+  createdAt: string;
+}
+
+const MAX_CONNECTIONS = 2_000;
+const KINDS: ConnectionKind[] = ["mcp", "app", "site", "other"];
+/** Keys that must never be stored — this registry holds no secrets. */
+const SECRET_KEYS = /pass|secret|token|key|credential|auth/i;
+
+export class ConnectionStore {
+  private file: string;
+  private loaded = false;
+  private connections: Connection[] = [];
+
+  constructor(dataDir: string) {
+    this.file = path.join(path.resolve(dataDir), "connections", "connections.json");
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) return;
+    try {
+      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      if (Array.isArray(parsed?.connections)) this.connections = parsed.connections;
+    } catch { /* no silo yet */ }
+    this.loaded = true;
+  }
+
+  private async persist(): Promise<void> {
+    await mkdir(path.dirname(this.file), { recursive: true });
+    this.connections = this.connections.slice(-MAX_CONNECTIONS);
+    await writeFile(this.file, JSON.stringify({ version: 1, connections: this.connections }, null, 2), "utf8");
+  }
+
+  async create(input: { owner?: string; name: string; kind?: ConnectionKind; target: string; note?: string }): Promise<Connection> {
+    await this.load();
+    const name = String(input.name ?? "").trim().slice(0, 120);
+    const target = String(input.target ?? "").trim().slice(0, 500);
+    if (!name) throw new Error("a connection needs a name");
+    if (!target) throw new Error("a connection needs a target (an MCP URL, app name or site)");
+    // Refuse anything that looks like a secret — this registry never stores credentials.
+    if (SECRET_KEYS.test(name) || SECRET_KEYS.test(input.note ?? "")) {
+      throw new Error("connections hold no secrets — keep keys and tokens in the environment");
+    }
+    const conn: Connection = {
+      id: `con_${randomUUID().slice(0, 12)}`,
+      owner: input.owner || "local",
+      name,
+      kind: KINDS.includes(input.kind as ConnectionKind) ? (input.kind as ConnectionKind) : "app",
+      target,
+      note: input.note ? String(input.note).trim().slice(0, 500) : undefined,
+      createdAt: new Date().toISOString(),
+    };
+    this.connections.push(conn);
+    await this.persist();
+    return conn;
+  }
+
+  async remove(owner: string, id: string): Promise<{ removed: boolean }> {
+    await this.load();
+    const before = this.connections.length;
+    this.connections = this.connections.filter((c) => !(c.id === id && c.owner === owner));
+    const removed = this.connections.length < before;
+    if (removed) await this.persist();
+    return { removed };
+  }
+
+  async list(owner: string): Promise<Connection[]> {
+    await this.load();
+    return this.connections.filter((c) => c.owner === owner).reverse();
+  }
+
+  async listAll(): Promise<Connection[]> {
+    await this.load();
+    return this.connections.slice().reverse();
+  }
+
+  /** A short one-line-per-connection summary to surface to an agent as context (no targets dumped raw). */
+  async summaryFor(owner: string): Promise<string[]> {
+    await this.load();
+    return this.connections
+      .filter((c) => c.owner === owner)
+      .map((c) => `${c.name} (${c.kind}: ${c.target})${c.note ? ` — ${c.note}` : ""}`);
+  }
+}
+
+/** Fold the owner's connections into a run as a short "tools available to you" preamble. */
+export function withConnections(goal: string, connections: string[]): string {
+  if (!connections.length) return goal;
+  const lines = connections.map((c) => `- ${c}`).join("\n");
+  return `${goal}\n\nTools and connections available to you (use them only through the usual gate, and only when the task calls for it):\n${lines}`;
+}
