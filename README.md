@@ -222,6 +222,8 @@ a one-screen app with four views, in the Infinitum house style:
   (`/v1/skills`) save an instruction once and run it in any task with a slash command — type `/standup`
   and the saved instruction expands into the task (plus anything you add after it). An **activity trail**
   (`/v1/activity`) records runs started and memory/skill changes, shown newest-first in the Agents view.
+  **Routines** (`/v1/routines`) save a task an agent runs on demand or on a schedule; the automatic
+  ticker is off unless the server sets `ARCHITECT_ROUTINES_TICK`, so nothing runs on its own unasked.
 
 ### Your data — the [HRVST] collector
 
