@@ -11,6 +11,7 @@ import { MemoryStore } from "./memory.js";
 import { AgentSkillStore } from "./agent-skills.js";
 import { ActivityLog } from "./activity.js";
 import { RoutineStore } from "./routines.js";
+import { BotStore } from "./bots.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
 import { SafetyInstrument } from "./instruments/safety.js";
@@ -75,6 +76,8 @@ export { ActivityLog } from "./activity.js";
 export type { ActivityEntry, ActivityKind } from "./activity.js";
 export { RoutineStore } from "./routines.js";
 export type { Routine } from "./routines.js";
+export { BotStore } from "./bots.js";
+export type { Bot } from "./bots.js";
 
 export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
   brain?: Brain;
@@ -122,6 +125,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
     skills: opts.skills ?? new AgentSkillStore(dataDir),
     activity: opts.activity ?? new ActivityLog(dataDir),
     routines: opts.routines ?? new RoutineStore(dataDir),
+    bots: opts.bots ?? new BotStore(dataDir),
   });
 }
 

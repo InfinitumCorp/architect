@@ -284,6 +284,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           skills: Boolean(architect.skills),
           activity: Boolean(architect.activity),
           routines: Boolean(architect.routines),
+          bots: Boolean(architect.bots),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -499,6 +500,53 @@ export function createArchitectServer(opts: ServerOptions): Server {
         throw new HttpError(404, "no such routines route");
       }
 
+      // ── Bots: named SCALVS teammates (a base role + a job + optional model/instructions) ──
+      if (resource === "bots") {
+        if (!architect.bots) throw new HttpError(404, "bots are not available on this server");
+        const store = architect.bots;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        const roleOk = (r: unknown) => typeof r === "string" && Boolean(scalvsAgent(r));
+        if (!id && req.method === "GET") {
+          const includeHidden = url.searchParams.get("hidden") === "1";
+          return json(res, 200, { bots: all ? await store.listAll() : await store.list(owner, includeHidden), admin });
+        }
+        if (!id && req.method === "POST") {
+          const b = await body(req, 200_000);
+          if (typeof b.name !== "string" || !b.name.trim()) throw new HttpError(400, "a name is required");
+          if (!roleOk(b.role)) throw new HttpError(400, "a known base role is required (researcher, writer, coder, sales, operator, support)");
+          try {
+            const botMade = await store.create({
+              owner, name: String(b.name), role: String(b.role), roleDescription: typeof b.roleDescription === "string" ? b.roleDescription : "",
+              instructions: typeof b.instructions === "string" ? b.instructions : undefined,
+              model: typeof b.model === "string" && b.model ? String(b.model) : undefined,
+              autonomy: b.autonomy as Autonomy | undefined,
+            });
+            void architect.activity?.record({ owner, kind: "run.started", agent: botMade.role, text: `Created bot "${botMade.name}"` });
+            return json(res, 200, botMade);
+          } catch (e) { throw new HttpError(400, (e as Error).message); }
+        }
+        if (id === "update" && req.method === "POST") {
+          const b = await body(req, 200_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          if (b.role !== undefined && !roleOk(b.role)) throw new HttpError(400, "unknown base role");
+          const patch: Record<string, unknown> = {};
+          for (const k of ["name", "role", "roleDescription", "instructions", "model", "autonomy", "pinned", "hidden"]) {
+            if (b[k] !== undefined) patch[k] = b[k];
+          }
+          try { return json(res, 200, await store.update(owner, String(b.id), patch as Parameters<typeof store.update>[2])); }
+          catch (e) { throw new HttpError(404, (e as Error).message); }
+        }
+        if ((id === "remove" || id === "copy") && req.method === "POST") {
+          const b = await body(req, 100_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          try { return json(res, 200, id === "copy" ? await store.copy(owner, String(b.id)) : await store.remove(owner, String(b.id))); }
+          catch (e) { throw new HttpError(404, (e as Error).message); }
+        }
+        throw new HttpError(404, "no such bots route");
+      }
+
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
@@ -543,12 +591,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (team.length && (team.length < 2 || !team.every((id) => scalvsAgent(id)))) {
             throw new HttpError(400, "a team needs at least two known SCALVS agents");
           }
-          // A SCALVS agent (Researcher, Writer, Coder, …) shapes the task with its persona and defaults.
-          const agent = team.length ? scalvsAgent(team[0]!) : typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
-          if (b.agent && !team.length && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
-          // A SCALVS persona prepends its standing instructions to the task before @mentions expand.
-          // Persistent memory is recalled here too: the owner's shared facts plus the agent's own facts.
           const memOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+          // A saved Bot (a named teammate) staffs the run with its base role plus its job and instructions.
+          const bot = !team.length && typeof b.bot === "string" && b.bot && architect.bots ? await architect.bots.get(memOwner, b.bot) : undefined;
+          if (b.bot && !team.length && !bot) throw new HttpError(400, `unknown bot "${b.bot}"`);
+          // A SCALVS agent (Researcher, Writer, Coder, …) shapes the task with its persona and defaults.
+          const agent = team.length ? scalvsAgent(team[0]!) : bot ? scalvsAgent(bot.role) : typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
+          if (b.agent && !team.length && !bot && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
           // A saved SCALVS skill invoked by its slash command (e.g. "/standup …") expands into the task.
           let task = parsed.goal;
           if (architect.skills) {
@@ -558,11 +607,15 @@ export function createArchitectServer(opts: ServerOptions): Server {
               if (skill) task = expandSkill(task, skill);
             }
           }
+          // A SCALVS persona prepends its standing instructions; a Bot adds its name, job and instructions.
+          // Persistent memory is recalled too: the owner's shared facts plus the agent's own facts.
           const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
-          const shaped = agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
+          const shaped = bot && agent
+            ? withMemory(`${scalvsGoal(agent, task)}\n\nYou are "${bot.name}"${bot.roleDescription ? `, whose job is: ${bot.roleDescription}` : ""}.${bot.instructions ? `\n${bot.instructions}` : ""}`, recalled)
+            : agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
           const goal = project ? await expandMentions(shaped, project) : shaped;
-          const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
+          const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
           const hosts = { allow: hostList(hostsIn.allow), block: hostList(hostsIn.block) };
@@ -577,7 +630,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             review,
             hosts: hosts.allow || hosts.block ? hosts : undefined,
             knowledge: b.knowledge !== false,
-            model: typeof b.model === "string" && b.model ? b.model.slice(0, 200) : undefined,
+            model: typeof b.model === "string" && b.model ? b.model.slice(0, 200) : bot?.model,
             images: b.images as PerformOptions["images"],
           };
           // A follow-up continues an earlier run in the same session, carrying its outcome as context.
@@ -593,7 +646,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           // Activity trail: note the run was started, and how it was staffed.
           void architect.activity?.record({
             owner: memOwner, kind: "run.started", runId: run.id, agent: agent?.id,
-            text: team.length ? `Team run started: ${team.join(" → ")}` : agent ? `${agent.name} run started` : "Run started",
+            text: team.length ? `Team run started: ${team.join(" → ")}` : bot ? `Bot "${bot.name}" run started` : agent ? `${agent.name} run started` : "Run started",
           });
           if (!b.composeOnly && !architect.awaitingPlanReview(run)) background(architect.perform(run));
           return json(res, 202, run);
