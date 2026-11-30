@@ -210,8 +210,10 @@ a one-screen app with four views, in the Infinitum house style:
   `/v1/code/{tree,file,diff,search,edit,compose,apply}` plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`).
-- **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
-  Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
+- **Agents** — **Bots** (named teammates you create: a base role + a one-line job + optional
+  instructions, model and default autonomy; staffing a run with one carries all of that plus its
+  memory — `/v1/bots`), and the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales
+  rep, Operator, Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
   (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). **Teams** run agents in sequence (SCALVS
   /CNDCTR/-style), each building on the previous output: `POST /v1/runs { team: [ids] }` starts the
   first agent and the rest follow as the previous one succeeds. The Chrome extension has the same agent
