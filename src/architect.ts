@@ -10,6 +10,7 @@ import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
 import { AgentSkillStore } from "./agent-skills.js";
 import { ActivityLog } from "./activity.js";
+import { RoutineStore } from "./routines.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
@@ -47,6 +48,8 @@ export interface ArchitectOptions {
   skills?: AgentSkillStore;
   /** Activity / audit trail: a record of runs started and memory/skill changes. */
   activity?: ActivityLog;
+  /** Routines: saved tasks an agent runs on an interval or on demand. */
+  routines?: RoutineStore;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -228,6 +231,8 @@ export class Architect extends EventEmitter {
   readonly skills?: AgentSkillStore;
   /** Activity / audit trail, when configured. */
   readonly activity?: ActivityLog;
+  /** Routines, when configured (scheduled / on-demand saved tasks). */
+  readonly routines?: RoutineStore;
   /** Runs already observed, so a terminal status seen twice is not collected twice. */
   private observed = new Set<string>();
   private instruments: Instrument[];
@@ -251,6 +256,7 @@ export class Architect extends EventEmitter {
     this.memory = opts.memory;
     this.skills = opts.skills;
     this.activity = opts.activity;
+    this.routines = opts.routines;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");

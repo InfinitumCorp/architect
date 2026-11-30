@@ -10,6 +10,7 @@ import { HrvstCollector } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
 import { AgentSkillStore } from "./agent-skills.js";
 import { ActivityLog } from "./activity.js";
+import { RoutineStore } from "./routines.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
 import { SafetyInstrument } from "./instruments/safety.js";
@@ -72,6 +73,8 @@ export { AgentSkillStore, expandSkill, leadingSlug, slugify, RESERVED_SLUGS } fr
 export type { AgentSkill } from "./agent-skills.js";
 export { ActivityLog } from "./activity.js";
 export type { ActivityEntry, ActivityKind } from "./activity.js";
+export { RoutineStore } from "./routines.js";
+export type { Routine } from "./routines.js";
 
 export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
   brain?: Brain;
@@ -118,6 +121,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
     memory: opts.memory ?? new MemoryStore(dataDir),
     skills: opts.skills ?? new AgentSkillStore(dataDir),
     activity: opts.activity ?? new ActivityLog(dataDir),
+    routines: opts.routines ?? new RoutineStore(dataDir),
   });
 }
 

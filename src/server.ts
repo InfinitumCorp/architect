@@ -14,6 +14,7 @@ import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
 import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
+import type { Routine } from "./routines.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -169,6 +170,40 @@ export function createArchitectServer(opts: ServerOptions): Server {
     );
   });
 
+  // Routines: start a run from a saved routine — skill-expanded, memory-recalled, persona-shaped. Used by
+  // "run now" and by the optional ticker. A routine run always asks for plan review before risky steps.
+  async function runRoutine(routine: Routine) {
+    const owner = routine.owner || "local";
+    let task = routine.task;
+    if (architect.skills) {
+      const slug = leadingSlug(task);
+      if (slug) { const skill = await architect.skills.get(owner, slug); if (skill) task = expandSkill(task, skill); }
+    }
+    const agent = routine.agent ? scalvsAgent(routine.agent) : undefined;
+    const recalled = agent && architect.memory ? await architect.memory.recall(owner, agent.id) : [];
+    const shaped = agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
+    const run = await architect.start(shaped, {
+      autonomy: agent?.autonomy ?? "accompaniment",
+      owner: owner !== "local" ? owner : undefined,
+      permissions: agent?.permissions,
+      review: "request_review",
+    });
+    await architect.routines?.markRan(routine.id);
+    void architect.activity?.record({ owner, kind: "run.started", runId: run.id, agent: agent?.id, text: `Routine "${routine.name}" started` });
+    if (!architect.awaitingPlanReview(run)) background(architect.perform(run));
+    return run;
+  }
+  // Optional ticker — OFF unless ARCHITECT_ROUTINES_TICK is set, so nothing runs on its own unasked.
+  if (architect.routines && process.env.ARCHITECT_ROUTINES_TICK) {
+    const timer = setInterval(() => {
+      void (async () => {
+        try { for (const r of await architect.routines!.due()) background(runRoutine(r).then(() => undefined)); }
+        catch (err) { console.error("[architect] routine tick", err); }
+      })();
+    }, 60_000);
+    if (typeof timer.unref === "function") timer.unref();
+  }
+
   // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
   const conjure: ConjureRouteHandler = opts.conjure ?? conjureRoutesFromEnv(process.env, { prefix: "/v1/conjure", source: "architect" });
   // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on the owner's OpenClaw gateway; GET says whether it's connected.
@@ -248,6 +283,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           memory: Boolean(architect.memory),
           skills: Boolean(architect.skills),
           activity: Boolean(architect.activity),
+          routines: Boolean(architect.routines),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -427,6 +463,40 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (!id && req.method === "GET") return json(res, 200, { activity: all ? await log.listAll() : await log.list(owner), admin });
         if (id === "clear" && req.method === "POST") return json(res, 200, await log.clear(owner));
         throw new HttpError(404, "no such activity route");
+      }
+
+      // ── Routines: saved tasks an agent runs on an interval or on demand ──
+      if (resource === "routines") {
+        if (!architect.routines) throw new HttpError(404, "routines are not available on this server");
+        const store = architect.routines;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        if (!id && req.method === "GET") return json(res, 200, { routines: all ? await store.listAll() : await store.list(owner), ticking: Boolean(process.env.ARCHITECT_ROUTINES_TICK), admin });
+        if (!id && req.method === "POST") {
+          const b = await body(req, 200_000);
+          if (typeof b.name !== "string" || !b.name.trim()) throw new HttpError(400, "a name is required");
+          if (typeof b.task !== "string" || !b.task.trim()) throw new HttpError(400, "a task is required");
+          if (b.agent && !scalvsAgent(String(b.agent))) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
+          try {
+            return json(res, 200, await store.save({
+              owner, id: typeof b.id === "string" ? b.id : undefined, name: String(b.name), task: String(b.task),
+              agent: b.agent ? String(b.agent) : undefined, everyMinutes: Number(b.everyMinutes) || undefined, enabled: b.enabled !== false,
+            }));
+          } catch (e) { throw new HttpError(400, (e as Error).message); }
+        }
+        if (id === "remove" && req.method === "POST") {
+          const b = await body(req, 100_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          return json(res, 200, await store.remove(owner, String(b.id)));
+        }
+        if (id === "run" && req.method === "POST") {
+          const b = await body(req, 100_000);
+          const routine = typeof b.id === "string" ? await store.get(owner, String(b.id)) : undefined;
+          if (!routine) throw new HttpError(404, "no such routine");
+          return json(res, 202, await runRoutine(routine));
+        }
+        throw new HttpError(404, "no such routines route");
       }
 
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──

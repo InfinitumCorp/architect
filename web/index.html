@@ -406,7 +406,11 @@
   .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
-  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body { flex:1; min-width:140px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-fact .rtn-meta { font:12px var(--mono); color:var(--muted); margin-left:8px; white-space:nowrap; }
+  .mem-fact .rtn-run { border:1px solid var(--ink); background:none; color:var(--ink); cursor:pointer; font-size:12px; padding:2px 8px; border-radius:2px; margin-left:8px; }
+  .mem-fact .rtn-run:hover { background:var(--ink); color:var(--paper); }
+  .mem-fact .rtn-off { color:var(--muted); }
   .mem-fact code, .tb-h code { font:12px var(--mono); background:var(--wash); padding:1px 5px; border-radius:3px; }
   .mem-fact .mf-cmd { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
   .mem-fact .act-when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; padding-left:12px; }
@@ -629,6 +633,22 @@
         <button type="button" class="quiet" id="act-clear" title="Clear your activity trail">Clear</button>
       </div>
       <div id="act-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder" id="agent-routines" hidden>
+      <div class="tb-h"><strong>Routines</strong> — a saved task an agent runs on a schedule or on demand. <span id="rtn-tick" class="muted"></span></div>
+      <div class="tb-row">
+        <input id="rtn-name" placeholder="Name" aria-label="Routine name" style="max-width:150px" />
+        <input id="rtn-task" placeholder="Task (can start with a /skill)" aria-label="Routine task" />
+        <select id="rtn-agent" aria-label="Routine agent"></select>
+        <select id="rtn-every" aria-label="Interval">
+          <option value="0">On demand</option>
+          <option value="15">Every 15m</option>
+          <option value="60">Hourly</option>
+          <option value="1440">Daily</option>
+        </select>
+        <button type="button" class="primary" id="rtn-add">Save routine</button>
+      </div>
+      <div id="rtn-list" class="mem-list"></div>
     </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
@@ -1958,7 +1978,57 @@
       setupMemory();
       setupSkills();
       setupActivity();
+      setupRoutines();
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  // ---- Routines: a saved task run on a schedule or on demand ----
+  let rtnReady = false;
+  const RTN_EVERY = { 0: "on demand", 15: "every 15m", 60: "hourly", 1440: "daily" };
+  function setupRoutines() {
+    $("agent-routines").hidden = !caps.routines;
+    if (!caps.routines) return;
+    $("rtn-agent").innerHTML = `<option value="">No agent</option>` + teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+    if (!rtnReady) {
+      rtnReady = true;
+      $("rtn-add").onclick = addRoutine;
+      $("rtn-task").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addRoutine(); } });
+    }
+    loadRoutines();
+  }
+  async function loadRoutines() {
+    $("rtn-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/routines");
+      $("rtn-tick").textContent = d.ticking ? "· scheduler on" : "· scheduler off (run on demand)";
+      const items = d.routines || [];
+      $("rtn-list").innerHTML = items.length ? items.map((r) => {
+        const every = RTN_EVERY[r.everyMinutes || 0] || `every ${r.everyMinutes}m`;
+        const agent = r.agent ? teamAgents.find((a) => a.id === r.agent)?.name || r.agent : "no agent";
+        return `<div class="mem-fact"><span class="mf-t"><strong>${esc(r.name)}</strong> — ${esc(r.task)}</span>` +
+          `<span class="rtn-meta ${r.enabled ? "" : "rtn-off"}">${esc(agent)} · ${esc(every)}${r.enabled ? "" : " · off"}</span>` +
+          `<button type="button" class="rtn-run" data-run="${esc(r.id)}">Run now</button>` +
+          `<button type="button" class="mf-x" data-rmrtn="${esc(r.id)}" title="Delete routine" aria-label="Delete routine">×</button></div>`;
+      }).join("") : `<div class="mem-empty">No routines yet. Save a task above to run it on demand or on a schedule.</div>`;
+      $("rtn-list").querySelectorAll("[data-run]").forEach((b) => (b.onclick = () => runRoutineNow(b.dataset.run)));
+      $("rtn-list").querySelectorAll("[data-rmrtn]").forEach((b) => (b.onclick = () => removeRoutine(b.dataset.rmrtn)));
+    } catch (e) { $("rtn-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addRoutine() {
+    const name = $("rtn-name").value.trim(), task = $("rtn-task").value.trim();
+    if (!name || !task) { $(name ? "rtn-task" : "rtn-name").focus(); return; }
+    try {
+      await api("/v1/routines", { method: "POST", body: JSON.stringify({ name, task, agent: $("rtn-agent").value || undefined, everyMinutes: Number($("rtn-every").value) || 0 }) });
+      $("rtn-name").value = ""; $("rtn-task").value = ""; await loadRoutines();
+    } catch (e) { alert(e.message); }
+  }
+  async function runRoutineNow(id) {
+    try { const run = await api("/v1/routines/run", { method: "POST", body: JSON.stringify({ id }) });
+      if (run?.id) { runs.unshift(run); byId.set(run.id, run); session = run.id; setView("build"); setHash(); drawSessions(); await drawSession(true); }
+    } catch (e) { alert(e.message); }
+  }
+  async function removeRoutine(id) {
+    try { await api("/v1/routines/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadRoutines(); }
+    catch (e) { alert(e.message); }
   }
   // ---- Activity / audit trail ----
   let actReady = false;
