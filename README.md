@@ -205,8 +205,9 @@ a one-screen app with four views, in the Infinitum house style:
   jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K
   rewrites the open file or a selection), a **Composer** that changes several files at once, and a
   **Terminal** tied to the workspace (build, test, git). Every AI edit returns a **diff you Accept or
-  Reject** — nothing is written until you accept. Endpoints:
-  `/v1/code/{tree,file,search,edit,compose,apply}` plus `/v1/shell` for the terminal.
+  Reject** — nothing is written until you accept, and a **Diff** button shows a file's own changes
+  since the last commit (Source-Control style). Endpoints:
+  `/v1/code/{tree,file,diff,search,edit,compose,apply}` plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`).
 - **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
