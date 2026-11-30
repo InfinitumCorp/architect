@@ -327,6 +327,12 @@
   .ide-side-tab { border:0; background:none; padding:10px; color:var(--muted); font-size:14px; border-bottom:1px solid transparent; margin-bottom:-1px; border-radius:0; }
   .ide-side-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
   .ide-side-body { flex:1; overflow:auto; padding:14px 16px 24px; }
+  .gitdiff { margin:0; font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; }
+  .gitdiff span { display:block; }
+  .gitdiff .dadd { color:var(--accent); }
+  .gitdiff .ddel { color:var(--muted); }
+  .gitdiff .dhunk { color:var(--ink); font-weight:600; margin-top:6px; }
+  .gitdiff .dh { color:var(--muted); font-style:italic; }
   .ide-ctx { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   .ide-ctx .chip-x { border:1px solid var(--line); padding:2px 8px; font:12px var(--mono); display:inline-flex; gap:6px; align-items:center; }
   .ide-ctx .chip-x button { border:0; background:none; padding:0; color:var(--muted); }
@@ -511,6 +517,7 @@
       <div class="ide-bar">
         <span class="ide-path" id="ide-path">No file open</span>
         <span class="grow"></span>
+        <button type="button" class="quiet" id="ide-diff-btn" hidden title="Show this file's changes since the last commit">&#9707; Diff</button>
         <button type="button" class="quiet" id="ide-save" hidden title="Save (Ctrl S)">Save</button>
         <button type="button" class="quiet" id="ide-k" hidden title="Inline edit (Ctrl K)">&#9998; Edit</button>
       </div>
@@ -1569,7 +1576,7 @@
       ide.path = d.path; ide.eol = d.eol;
       ide.pathLabel = d.path + (d.truncated ? " · (truncated)" : "");
       const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter(); drawHl();
-      $("ide-save").hidden = false; $("ide-k").hidden = false; setDirty(false);
+      $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-diff-btn").hidden = false; setDirty(false);
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
       if (line) jumpToLine(line);
     } catch (e) { alert(e.message); }
@@ -1686,6 +1693,28 @@
     } catch (e) { alert(e.message); }
   }
   $("ide-save").onclick = saveFile;
+  // Source-control diff: this file's changes since the last commit, shown in the Review pane.
+  function renderGitDiff(text) {
+    if (!text || !text.trim()) return `<p class="empty">No changes since the last commit.</p>`;
+    const rows = text.split("\n").map((ln) => {
+      let cls = "";
+      if (/^(diff |index |--- |\+\+\+ |new file|deleted file|rename )/.test(ln)) cls = "dh";
+      else if (ln.startsWith("@@")) cls = "dhunk";
+      else if (ln.startsWith("+")) cls = "dadd";
+      else if (ln.startsWith("-")) cls = "ddel";
+      return `<span class="${cls}">${esc(ln) || " "}</span>`;
+    }).join("");
+    return `<pre class="gitdiff">${rows}</pre>`;
+  }
+  $("ide-diff-btn").onclick = async () => {
+    if (!ide.path) return;
+    setIdeTab("diff");
+    $("ide-diff-body").innerHTML = `<p class="empty">Loading diff…</p>`;
+    try {
+      const d = await api(`/v1/code/diff?path=${encodeURIComponent(ide.path)}`);
+      $("ide-diff-body").innerHTML = d.git ? renderGitDiff(d.diff) : `<p class="empty">No git history for this project.</p>`;
+    } catch (e) { $("ide-diff-body").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  };
   // Inline edit (Cmd/Ctrl-K)
   $("ide-k").onclick = () => showKbar(true);
   $("ide-k-cancel").onclick = () => showKbar(false);

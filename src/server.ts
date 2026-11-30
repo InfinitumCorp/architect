@@ -278,6 +278,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
             if (!p) throw new HttpError(400, "path is required");
             return json(res, 200, await codebase.read(p));
           }
+          if (id === "diff" && req.method === "GET") {
+            const p = url.searchParams.get("path");
+            return json(res, 200, await codebase.diff(p ? String(p) : undefined));
+          }
           if (id === "search" && req.method === "GET") {
             const q = String(url.searchParams.get("q") ?? "");
             if (!q) return json(res, 200, { hits: [] });

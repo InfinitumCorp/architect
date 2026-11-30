@@ -7,6 +7,7 @@
  * Nothing here writes until a person accepts: `proposeEdit` and `proposeComposer` return the
  * before/after and a diff; the web app shows the diff and only then calls back to write.
  */
+import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Brain } from "./brain.js";
@@ -114,6 +115,24 @@ export class CodebaseService {
 
   rel(full: string): string {
     return path.relative(this.root, full).replace(/\\/g, "/");
+  }
+
+  /**
+   * The working-tree changes versus the last commit (HEAD), as a unified diff — for a single
+   * path, or the whole project when no path is given. Read-only (it calls `git diff HEAD` via
+   * execFile, never a shell). Returns `git: false` with an empty diff when the folder is not a
+   * git repository or has no commits yet, so the UI can say "no git history" instead of erroring.
+   */
+  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
+    const target = relPath ? this.rel(await this.resolve(relPath)) : null;
+    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    if (target) args.push("--", target);
+    return await new Promise((resolve) => {
+      execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
+        if (err && !stdout) { resolve({ diff: "", path: target, git: false }); return; }
+        resolve({ diff: String(stdout || ""), path: target, git: true });
+      });
+    });
   }
 
   /** The file/folder tree under a path, folders first, dependency and build dirs skipped. */
