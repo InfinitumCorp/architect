@@ -1562,10 +1562,10 @@
     if (ide.dirty && !confirm("Discard unsaved changes to the open file?")) return;
     try {
       const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
-      ide.path = d.path; ide.eol = d.eol; ide.dirty = false;
+      ide.path = d.path; ide.eol = d.eol;
+      ide.pathLabel = d.path + (d.truncated ? " · (truncated)" : "");
       const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter(); drawHl();
-      $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
-      $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
+      $("ide-save").hidden = false; $("ide-k").hidden = false; setDirty(false);
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
       if (line) jumpToLine(line);
     } catch (e) { alert(e.message); }
@@ -1640,8 +1640,10 @@
     syncHl();
   }
   function syncHl() { $("ide-hl-code").style.transform = `translate(${-$("ide-editor").scrollLeft}px, ${-$("ide-editor").scrollTop}px)`; }
+  // Single source of truth for unsaved state: the Save button and a dot on the file path.
+  function setDirty(b) { ide.dirty = b; $("ide-save").disabled = !b; $("ide-path").textContent = (b ? "● " : "") + (ide.pathLabel || ""); }
   $("ide-editor").addEventListener("scroll", () => { syncGutter(); syncHl(); });
-  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; drawGutter(); drawHl(); });
+  $("ide-editor").addEventListener("input", () => { setDirty(true); drawGutter(); drawHl(); });
   // Tab inserts two spaces (or indents/outdents selected lines); it doesn't move focus, like a real editor.
   $("ide-editor").addEventListener("keydown", (e) => {
     // Auto-indent: a new line keeps the current line's leading whitespace (and adds one level after {([).
@@ -1654,7 +1656,7 @@
       const add = openers ? "  " : "";
       e.preventDefault();
       ed.setRangeText("\n" + indent + add, s, s, "end");
-      ide.dirty = true; $("ide-save").disabled = false; drawGutter(); drawHl();
+      setDirty(true); drawGutter(); drawHl();
       return;
     }
     if (e.key !== "Tab") return;
@@ -1670,13 +1672,13 @@
       ed.setRangeText(next, ls, en, "select");
       ed.selectionStart = ls;
     }
-    ide.dirty = true; $("ide-save").disabled = false; drawGutter();
+    setDirty(true); drawGutter(); drawHl();
   });
   async function saveFile() {
     if (!ide.path) return;
     try {
       await api("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: ide.path, content: $("ide-editor").value }) });
-      ide.dirty = false; $("ide-save").disabled = true;
+      setDirty(false);
     } catch (e) { alert(e.message); }
   }
   $("ide-save").onclick = saveFile;
