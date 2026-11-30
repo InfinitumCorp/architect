@@ -411,7 +411,12 @@
   .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
-  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task, .team-builder #bot-name, .team-builder #bot-job { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-fact .bot-role { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
+  .mem-fact .bot-pin { border:0; background:none; cursor:pointer; color:var(--muted); font-size:14px; }
+  .mem-fact .bot-pin.on { color:var(--accent); }
+  .mem-fact .bot-run { border:1px solid var(--ink); background:none; color:var(--ink); cursor:pointer; font-size:12px; padding:2px 8px; border-radius:2px; margin-left:8px; }
+  .mem-fact .bot-run:hover { background:var(--ink); color:var(--paper); }
   .mem-fact .rtn-meta { font:12px var(--mono); color:var(--muted); margin-left:8px; white-space:nowrap; }
   .mem-fact .rtn-run { border:1px solid var(--ink); background:none; color:var(--ink); cursor:pointer; font-size:12px; padding:2px 8px; border-radius:2px; margin-left:8px; }
   .mem-fact .rtn-run:hover { background:var(--ink); color:var(--paper); }
@@ -606,11 +611,22 @@
   <div class="agents">
     <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
     <div class="cfg-tabs" id="cfg-tabs" role="tablist">
+      <button type="button" class="cfg-tab" data-cfg="bots" hidden>Bots</button>
       <button type="button" class="cfg-tab" data-cfg="team" aria-selected="true">Team</button>
       <button type="button" class="cfg-tab" data-cfg="memory" hidden>Memory</button>
       <button type="button" class="cfg-tab" data-cfg="skills" hidden>Skills</button>
       <button type="button" class="cfg-tab" data-cfg="routines" hidden>Routines</button>
       <button type="button" class="cfg-tab" data-cfg="activity" hidden>Activity</button>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-bots" data-cfg-panel="bots" hidden>
+      <div class="tb-h"><strong>Bots</strong> — named teammates with a job, built on a role. Staff a run with one and it carries its job, instructions, model and memory.</div>
+      <div class="tb-row">
+        <input id="bot-name" placeholder="Name (e.g. Expense assistant)" aria-label="Bot name" style="max-width:190px" />
+        <select id="bot-role" aria-label="Base role"></select>
+        <input id="bot-job" placeholder="Its job (e.g. review receipts, prepare a report)" aria-label="Bot job" />
+        <button type="button" class="primary" id="bot-add">Create bot</button>
+      </div>
+      <div id="bot-list" class="mem-list"></div>
     </div>
     <div class="team-builder cfg-panel" id="team-builder" data-cfg-panel="team">
       <div class="tb-h"><strong>Team</strong> — run agents in sequence, each building on the last.</div>
@@ -1987,6 +2003,7 @@
       if (!teamSteps.length) teamSteps = ["researcher", "writer"].filter((id) => teamAgents.some((a) => a.id === id));
       if (teamSteps.length < 2 && teamAgents.length) teamSteps = teamAgents.slice(0, 2).map((a) => a.id);
       renderTeamSteps();
+      setupBots();
       setupMemory();
       setupSkills();
       setupActivity();
@@ -2005,6 +2022,61 @@
     document.querySelectorAll(".cfg-panel").forEach((p) => (p.hidden = p.dataset.cfgPanel !== t));
   }
   document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => (b.onclick = () => setCfgTab(b.dataset.cfg)));
+  // ---- Bots: named SCALVS teammates (role + job + optional model/instructions) ----
+  let botsReady = false;
+  function setupBots() {
+    cfgTabVisible("bots", caps.bots);
+    if (!caps.bots) return;
+    $("bot-role").innerHTML = teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+    if (!botsReady) {
+      botsReady = true;
+      $("bot-add").onclick = addBot;
+      $("bot-job").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addBot(); } });
+    }
+    loadBots();
+  }
+  async function loadBots() {
+    $("bot-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/bots");
+      const bots = d.bots || [];
+      $("bot-list").innerHTML = bots.length ? bots.map((b) => {
+        const role = teamAgents.find((a) => a.id === b.role)?.name || b.role;
+        return `<div class="mem-fact"><button type="button" class="bot-pin ${b.pinned ? "on" : ""}" data-pin="${esc(b.id)}" title="${b.pinned ? "Unpin" : "Pin"}" aria-label="Pin bot">${b.pinned ? "★" : "☆"}</button>` +
+          `<span class="mf-t"><strong>${esc(b.name)}</strong>${b.roleDescription ? ` — ${esc(b.roleDescription)}` : ""}</span>` +
+          `<span class="bot-role">${esc(role)}</span>` +
+          `<button type="button" class="bot-run" data-botrun="${esc(b.id)}">Run</button>` +
+          `<button type="button" class="mf-x" data-botdel="${esc(b.id)}" title="Delete bot" aria-label="Delete bot">×</button></div>`;
+      }).join("") : `<div class="mem-empty">No bots yet. Create one above — a name, a base role and its job.</div>`;
+      $("bot-list").querySelectorAll("[data-pin]").forEach((x) => (x.onclick = () => pinBot(x.dataset.pin, !bots.find((b) => b.id === x.dataset.pin)?.pinned)));
+      $("bot-list").querySelectorAll("[data-botrun]").forEach((x) => (x.onclick = () => runBot(x.dataset.botrun)));
+      $("bot-list").querySelectorAll("[data-botdel]").forEach((x) => (x.onclick = () => deleteBot(x.dataset.botdel)));
+    } catch (e) { $("bot-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addBot() {
+    const name = $("bot-name").value.trim(), role = $("bot-role").value, job = $("bot-job").value.trim();
+    if (!name) { $("bot-name").focus(); return; }
+    try {
+      await api("/v1/bots", { method: "POST", body: JSON.stringify({ name, role, roleDescription: job }) });
+      $("bot-name").value = ""; $("bot-job").value = ""; await loadBots();
+    } catch (e) { alert(e.message); }
+  }
+  async function pinBot(id, pinned) {
+    try { await api("/v1/bots/update", { method: "POST", body: JSON.stringify({ id, pinned }) }); await loadBots(); }
+    catch (e) { alert(e.message); }
+  }
+  async function deleteBot(id) {
+    try { await api("/v1/bots/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadBots(); }
+    catch (e) { alert(e.message); }
+  }
+  async function runBot(id) {
+    const task = prompt("What should this bot do?");
+    if (!task || !task.trim()) return;
+    try {
+      const run = await api("/v1/runs", { method: "POST", body: JSON.stringify({ goal: task.trim(), bot: id, autonomy: mode.autonomy, review: mode.review }) });
+      if (run?.id) { runs.unshift(run); byId.set(run.id, run); session = run.id; setView("build"); setHash(); drawSessions(); await drawSession(true); }
+    } catch (e) { alert(e.message); }
+  }
   // ---- Routines: a saved task run on a schedule or on demand ----
   let rtnReady = false;
   const RTN_EVERY = { 0: "on demand", 15: "every 15m", 60: "hourly", 1440: "daily" };
