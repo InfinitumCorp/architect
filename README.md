@@ -218,7 +218,9 @@ a one-screen app with four views, in the Infinitum house style:
   picker. Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs`.
   Agents carry **persistent memory** — **shared user facts** and **per-agent facts** (`/v1/memory`)
   that are recalled into a staffed run, so a bot remembers what it learned between jobs; a Memory panel
-  in the Agents view adds, lists and forgets them, keyed to your Cumulus://ID.
+  in the Agents view adds, lists and forgets them, keyed to your Cumulus://ID. **Reusable skills**
+  (`/v1/skills`) save an instruction once and run it in any task with a slash command — type `/standup`
+  and the saved instruction expands into the task (plus anything you add after it).
 
 ### Your data — the [HRVST] collector
 
