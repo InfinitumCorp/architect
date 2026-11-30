@@ -367,6 +367,7 @@
   .veil-src .n { font:12px var(--mono); color:var(--accent); min-width:20px; }
   .veil-src .st { font-size:14px; letter-spacing:-.01em; }
   .veil-src .su { font-size:12px; color:var(--muted); word-break:break-all; }
+  .veil-src .ss { display:block; font-size:12px; color:var(--muted); margin-top:3px; line-height:1.45; }
   .veil-working { color:var(--muted); font-size:14px; margin:10px 0; }
   .veil-working::before { content:"\2733  "; color:var(--accent); display:inline-block; animation:pulse 1.4s infinite; }
   .veil-ask { display:flex; gap:8px; padding:12px 24px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); max-width:860px; }
@@ -1856,7 +1857,7 @@
       const sources = (d.sources || []);
       const answer = (d.answer || "No written answer was returned.").replace(/\[(\d+)\]/g, '<sup data-src="$1">[$1]</sup>');
       block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-a">${answer}</div>` +
-        (sources.length ? `<div class="veil-sources"><div class="sh">Sources</div>${sources.map((s) => `<a class="veil-src" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="n">${esc(String(s.n))}</span><span><span class="st">${esc(s.title || s.url)}</span><br><span class="su">${esc(s.url)}</span></span></a>`).join("")}</div>` : "");
+        (sources.length ? `<div class="veil-sources"><div class="sh">Sources</div>${sources.map((s) => `<a class="veil-src" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="n">${esc(String(s.n))}</span><span><span class="st">${esc(s.title || s.url)}</span><br><span class="su">${esc(s.url)}</span>${s.snippet ? `<span class="ss">${esc(String(s.snippet).slice(0, 200))}</span>` : ""}</span></a>`).join("")}</div>` : "");
     } catch (err) {
       block.querySelector("#veil-w").textContent = err.message;
       block.querySelector("#veil-w").classList.remove("veil-working");
