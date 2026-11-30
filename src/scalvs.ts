@@ -11,6 +11,9 @@
  * job with "a Researcher" or "a Coder" the way they would on SCALVS.
  *
  * This is not a new product: the templates mirror the SCALVS Agent Studio catalogue.
+ *
+ * SCALVS agents also carry persistent memory (src/memory.ts): shared user facts and per-agent facts,
+ * recalled into a run when the agent is staffed, so a bot remembers what it learned between jobs.
  */
 import type { Autonomy, Permission } from "./types.js";
 

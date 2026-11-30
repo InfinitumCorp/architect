@@ -216,6 +216,9 @@ a one-screen app with four views, in the Infinitum house style:
   /CNDCTR/-style), each building on the previous output: `POST /v1/runs { team: [ids] }` starts the
   first agent and the rest follow as the previous one succeeds. The Chrome extension has the same agent
   picker. Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs`.
+  Agents carry **persistent memory** — **shared user facts** and **per-agent facts** (`/v1/memory`)
+  that are recalled into a staffed run, so a bot remembers what it learned between jobs; a Memory panel
+  in the Agents view adds, lists and forgets them, keyed to your Cumulus://ID.
 
 ### Your data — the [HRVST] collector
 
