@@ -393,6 +393,11 @@
   .agent-card .at { color:var(--muted); font-size:14px; flex:1; }
   .agent-card .ameta { font:12px var(--mono); color:var(--muted); }
   .agent-card .choices { display:flex; gap:8px; }
+  .cfg-tabs { max-width:900px; margin:10px auto 0; padding:0 24px; display:flex; gap:2px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .cfg-tab { border:0; background:none; padding:9px 14px; color:var(--muted); font-size:14px; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; border-radius:0; }
+  .cfg-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
+  .cfg-tab:hover { color:var(--ink); }
+  .cfg-panel { padding-top:14px; }
   .team-builder { max-width:900px; margin:0 auto; padding:0 24px 6px; }
   .team-builder .tb-h { color:var(--muted); font-size:14px; margin-bottom:8px; }
   .team-builder .tb-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); padding:12px; }
@@ -600,7 +605,14 @@
 <section class="view" id="view-agents" aria-label="SCALVS agents">
   <div class="agents">
     <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
-    <div class="team-builder" id="team-builder">
+    <div class="cfg-tabs" id="cfg-tabs" role="tablist">
+      <button type="button" class="cfg-tab" data-cfg="team" aria-selected="true">Team</button>
+      <button type="button" class="cfg-tab" data-cfg="memory" hidden>Memory</button>
+      <button type="button" class="cfg-tab" data-cfg="skills" hidden>Skills</button>
+      <button type="button" class="cfg-tab" data-cfg="routines" hidden>Routines</button>
+      <button type="button" class="cfg-tab" data-cfg="activity" hidden>Activity</button>
+    </div>
+    <div class="team-builder cfg-panel" id="team-builder" data-cfg-panel="team">
       <div class="tb-h"><strong>Team</strong> — run agents in sequence, each building on the last.</div>
       <div class="tb-row">
         <div class="tb-steps" id="team-steps"></div>
@@ -609,7 +621,7 @@
         <button type="button" class="primary" id="team-run">Run team</button>
       </div>
     </div>
-    <div class="team-builder" id="agent-memory" hidden>
+    <div class="team-builder cfg-panel" id="agent-memory" data-cfg-panel="memory" hidden>
       <div class="tb-h"><strong>Memory</strong> — facts your agents keep between runs. Shared facts reach every agent; pick an agent for facts only it sees.</div>
       <div class="tb-row">
         <select id="mem-scope" aria-label="Memory scope"></select>
@@ -618,7 +630,7 @@
       </div>
       <div id="mem-list" class="mem-list"></div>
     </div>
-    <div class="team-builder" id="agent-skills" hidden>
+    <div class="team-builder cfg-panel" id="agent-skills" data-cfg-panel="skills" hidden>
       <div class="tb-h"><strong>Skills</strong> — save an instruction once, run it in any task with its slash command (e.g. <code>/standup</code>).</div>
       <div class="tb-row">
         <input id="skill-name" placeholder="Name (e.g. standup)" aria-label="Skill name" style="max-width:200px" />
@@ -627,14 +639,14 @@
       </div>
       <div id="skill-list" class="mem-list"></div>
     </div>
-    <div class="team-builder" id="agent-activity" hidden>
+    <div class="team-builder cfg-panel" id="agent-activity" data-cfg-panel="activity" hidden>
       <div class="tb-h" style="display:flex;justify-content:space-between;align-items:center">
         <span><strong>Activity</strong> — a record of runs started and memory or skills changed.</span>
         <button type="button" class="quiet" id="act-clear" title="Clear your activity trail">Clear</button>
       </div>
       <div id="act-list" class="mem-list"></div>
     </div>
-    <div class="team-builder" id="agent-routines" hidden>
+    <div class="team-builder cfg-panel" id="agent-routines" data-cfg-panel="routines" hidden>
       <div class="tb-h"><strong>Routines</strong> — a saved task an agent runs on a schedule or on demand. <span id="rtn-tick" class="muted"></span></div>
       <div class="tb-row">
         <input id="rtn-name" placeholder="Name" aria-label="Routine name" style="max-width:150px" />
@@ -1979,13 +1991,25 @@
       setupSkills();
       setupActivity();
       setupRoutines();
+      setCfgTab(cfgTab);
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
+  // Agents view sub-tabs: Team / Memory / Skills / Routines / Activity (one panel at a time).
+  let cfgTab = "team";
+  function cfgTabVisible(name, on) { const b = $("cfg-tabs").querySelector(`[data-cfg="${name}"]`); if (b) b.hidden = !on; }
+  function setCfgTab(t) {
+    const btn = $("cfg-tabs").querySelector(`[data-cfg="${t}"]`);
+    if (!btn || btn.hidden) t = "team";
+    cfgTab = t;
+    document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cfg === t)));
+    document.querySelectorAll(".cfg-panel").forEach((p) => (p.hidden = p.dataset.cfgPanel !== t));
+  }
+  document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => (b.onclick = () => setCfgTab(b.dataset.cfg)));
   // ---- Routines: a saved task run on a schedule or on demand ----
   let rtnReady = false;
   const RTN_EVERY = { 0: "on demand", 15: "every 15m", 60: "hourly", 1440: "daily" };
   function setupRoutines() {
-    $("agent-routines").hidden = !caps.routines;
+    cfgTabVisible("routines", caps.routines);
     if (!caps.routines) return;
     $("rtn-agent").innerHTML = `<option value="">No agent</option>` + teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
     if (!rtnReady) {
@@ -2033,7 +2057,7 @@
   // ---- Activity / audit trail ----
   let actReady = false;
   function setupActivity() {
-    $("agent-activity").hidden = !caps.activity;
+    cfgTabVisible("activity", caps.activity);
     if (!caps.activity) return;
     if (!actReady) { actReady = true; $("act-clear").onclick = clearActivity; }
     loadActivity();
@@ -2063,7 +2087,7 @@
   // ---- Reusable SCALVS skills: save an instruction, invoke with /name ----
   let skillsReady = false;
   function setupSkills() {
-    $("agent-skills").hidden = !caps.skills;
+    cfgTabVisible("skills", caps.skills);
     if (!caps.skills) return;
     if (!skillsReady) {
       skillsReady = true;
@@ -2098,7 +2122,7 @@
   // ---- SCALVS agent memory: shared user facts + per-agent facts ----
   let memReady = false;
   function setupMemory() {
-    $("agent-memory").hidden = !caps.memory;
+    cfgTabVisible("memory", caps.memory);
     if (!caps.memory) return;
     $("mem-scope").innerHTML = `<option value="user">Shared (all agents)</option>` +
       teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} only</option>`).join("");
