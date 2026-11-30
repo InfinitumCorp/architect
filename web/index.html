@@ -391,6 +391,13 @@
   .team-builder .tb-h { color:var(--muted); font-size:14px; margin-bottom:8px; }
   .team-builder .tb-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); padding:12px; }
   .team-builder select { border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder .tb-steps { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .team-builder .tb-step { display:inline-flex; align-items:center; gap:4px; }
+  .team-builder .tb-del { border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; padding:0 2px; }
+  .team-builder .tb-del:hover { color:var(--ink); }
+  .team-builder .tb-add { border:1px dashed var(--line); background:none; color:var(--muted); cursor:pointer; padding:5px 10px; font-size:13px; border-radius:2px; }
+  .team-builder .tb-add:hover { color:var(--ink); border-color:var(--ink); }
+  .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
   /* Medium desktops: shrink the IDE's side columns so the editor keeps real width. */
@@ -573,11 +580,8 @@
     <div class="team-builder" id="team-builder">
       <div class="tb-h"><strong>Team</strong> — run agents in sequence, each building on the last.</div>
       <div class="tb-row">
-        <select id="team-a" aria-label="First agent"></select>
-        <span class="tb-arrow">&rarr;</span>
-        <select id="team-b" aria-label="Second agent"></select>
-        <span class="tb-arrow">&rarr;</span>
-        <select id="team-c" aria-label="Third agent (optional)"></select>
+        <div class="tb-steps" id="team-steps"></div>
+        <button type="button" class="tb-add" id="team-add" title="Add a step to the sequence">+ Add step</button>
         <input id="team-task" placeholder="Task for the team…" aria-label="Team task" />
         <button type="button" class="primary" id="team-run">Run team</button>
       </div>
@@ -1880,15 +1884,28 @@
         <div class="choices"><button type="button" class="primary" data-agent-run="${esc(a.id)}">Run</button></div>
       </div>`).join("");
       $("agents-grid").querySelectorAll("[data-agent-run]").forEach((b) => (b.onclick = () => runAgent(b.dataset.agentRun)));
-      // Team builder selects.
-      const opts = (d.agents || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
-      $("team-a").innerHTML = opts; $("team-b").innerHTML = opts;
-      $("team-c").innerHTML = `<option value="">(none)</option>` + opts;
-      $("team-a").value = "researcher"; $("team-b").value = "writer";
+      // Team builder: an ordered pipeline of any SCALVS agents (min 2), each building on the last.
+      teamAgents = d.agents || [];
+      if (!teamSteps.length) teamSteps = ["researcher", "writer"].filter((id) => teamAgents.some((a) => a.id === id));
+      if (teamSteps.length < 2 && teamAgents.length) teamSteps = teamAgents.slice(0, 2).map((a) => a.id);
+      renderTeamSteps();
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
+  // ---- SCALVS team pipeline (dynamic steps) ----
+  let teamAgents = [], teamSteps = [];
+  const TEAM_MAX = 6;
+  function teamStepOptions(sel) { return teamAgents.map((a) => `<option value="${esc(a.id)}"${a.id === sel ? " selected" : ""}>${esc(a.name)}</option>`).join(""); }
+  function renderTeamSteps() {
+    const wrap = $("team-steps");
+    wrap.innerHTML = teamSteps.map((s, i) =>
+      `${i ? '<span class="tb-arrow">&rarr;</span>' : ""}<span class="tb-step"><select data-step="${i}" aria-label="Agent ${i + 1}">${teamStepOptions(s)}</select>${teamSteps.length > 2 ? `<button type="button" class="tb-del" data-del="${i}" title="Remove this step" aria-label="Remove agent ${i + 1}">×</button>` : ""}</span>`).join("");
+    wrap.querySelectorAll("select[data-step]").forEach((sel) => (sel.onchange = () => { teamSteps[+sel.dataset.step] = sel.value; }));
+    wrap.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { teamSteps.splice(+b.dataset.del, 1); renderTeamSteps(); }));
+    $("team-add").disabled = teamSteps.length >= TEAM_MAX;
+  }
+  $("team-add").onclick = () => { if (teamSteps.length < TEAM_MAX && teamAgents.length) { teamSteps.push(teamAgents[0].id); renderTeamSteps(); } };
   $("team-run").onclick = async () => {
-    const team = [$("team-a").value, $("team-b").value, $("team-c").value].filter(Boolean);
+    const team = teamSteps.slice();
     const task = $("team-task").value.trim();
     if (team.length < 2) { alert("Pick at least two agents for a team."); return; }
     if (!task) { $("team-task").focus(); return; }
