@@ -304,8 +304,17 @@
   .ide-editor-wrap { flex:1; min-height:0; display:flex; overflow:hidden; }
   .ide-gutter { flex:none; padding:16px 8px 0 10px; font:13px/1.6 var(--mono); color:var(--line); text-align:right; background:var(--paper); border-right:1px solid var(--wash); overflow:hidden; white-space:pre; user-select:none; min-width:40px; }
   #ide-gutter-inner { will-change:transform; }
-  #ide-editor { flex:1; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:var(--paper); color:var(--ink); white-space:pre; overflow:auto; }
-  #ide-editor:disabled { background:var(--wash); color:var(--muted); }
+  .ide-code { position:relative; flex:1; min-width:0; }
+  .ide-hl { position:absolute; inset:0; margin:0; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; white-space:pre; overflow:hidden; pointer-events:none; background:var(--paper); }
+  #ide-hl-code { display:block; will-change:transform; color:var(--ink); }
+  #ide-editor { position:absolute; inset:0; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:transparent; color:transparent; caret-color:var(--ink); white-space:pre; overflow:auto; }
+  #ide-editor::placeholder { color:var(--muted); }
+  #ide-editor:disabled { background:var(--wash); }
+  /* Syntax tokens — within the Infinitum palette (ink / muted / accent) */
+  .t-c { color:var(--muted); font-style:italic; }
+  .t-s { color:var(--accent); }
+  .t-k { color:var(--ink); font-weight:600; }
+  .t-n { color:var(--accent); }
   .ide-quickopen { position:absolute; left:50%; transform:translateX(-50%); top:14px; width:min(560px,92%); background:var(--paper); border:1px solid var(--ink); box-shadow:0 10px 40px rgba(17,24,32,.18); z-index:6; }
   .ide-quickopen input { width:100%; border:0; border-bottom:1px solid var(--line); padding:12px 14px; font:13px var(--mono); outline:none; }
   .ide-qo-list { max-height:50vh; overflow:auto; }
@@ -499,7 +508,10 @@
       </div>
       <div class="ide-editor-wrap">
         <div class="ide-gutter" id="ide-gutter" aria-hidden="true"><div id="ide-gutter-inner"></div></div>
-        <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
+        <div class="ide-code" id="ide-code">
+          <pre class="ide-hl" id="ide-hl" aria-hidden="true"><code id="ide-hl-code"></code></pre>
+          <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
+        </div>
       </div>
       <div class="ide-quickopen" id="ide-quickopen" hidden>
         <input id="ide-qo-input" placeholder="Go to file… (type part of a path)" aria-label="Quick open file" autocomplete="off" />
@@ -1550,7 +1562,7 @@
     try {
       const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
       ide.path = d.path; ide.eol = d.eol; ide.dirty = false;
-      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter();
+      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter(); drawHl();
       $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
       $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
@@ -1595,8 +1607,40 @@
     syncGutter();
   }
   function syncGutter() { $("ide-gutter-inner").style.transform = `translateY(${-$("ide-editor").scrollTop}px)`; }
-  $("ide-editor").addEventListener("scroll", syncGutter);
-  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; drawGutter(); });
+  // ── Syntax highlighting: a transparent textarea over a highlighted overlay ──
+  const HASH_EXT = new Set(["py","rb","sh","bash","zsh","yaml","yml","toml","ini","cfg","conf","dockerfile","env","gitignore","makefile","mk"]);
+  const CLIKE_EXT = new Set(["js","mjs","cjs","ts","tsx","jsx","c","h","cpp","hpp","cc","java","go","rs","cs","swift","kt","kts","json","jsonc","css","scss","less","php","scala","dart"]);
+  const KW = "const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|new|class|extends|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|delete|yield|void|this|super|static|get|set|true|false|null|undefined|def|lambda|pass|with|as|elif|None|True|False|and|or|not|is|in|of|interface|enum|type|public|private|protected|readonly|implements|package|func|struct|impl|fn|mut|pub|use|match|namespace|abstract|override";
+  const famOf = (ext) => HASH_EXT.has(ext) ? "hash" : CLIKE_EXT.has(ext) ? "clike" : "plain";
+  function highlight(code, ext) {
+    const fam = famOf(ext);
+    if (fam === "plain" || code.length > 120000) return esc(code);
+    const re = fam === "hash"
+      ? /(#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\b\d[\d._]*\b)|(\b(?:KW)\b)/g
+      : /(\/\/[^\n]*)|(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b\d[\d._]*(?:[eE][+-]?\d+)?\b)|(\b(?:KW)\b)/g;
+    const rx = new RegExp(re.source.replace("KW", KW), "g");
+    let out = "", last = 0, m;
+    while ((m = rx.exec(code))) {
+      if (m.index < last) { rx.lastIndex = last; continue; }
+      out += esc(code.slice(last, m.index));
+      const cls = fam === "hash" ? (m[1] ? "c" : m[2] ? "s" : m[3] ? "n" : "k")
+                                 : ((m[1] || m[2]) ? "c" : m[3] ? "s" : m[4] ? "n" : "k");
+      out += `<span class="t-${cls}">${esc(m[0])}</span>`;
+      last = rx.lastIndex;
+      if (rx.lastIndex === m.index) rx.lastIndex++; // guard against zero-width
+    }
+    out += esc(code.slice(last));
+    return out;
+  }
+  function drawHl() {
+    const ed = $("ide-editor");
+    const ext = (ide.path || "").split(".").pop().toLowerCase();
+    $("ide-hl-code").innerHTML = highlight(ed.value, ext);
+    syncHl();
+  }
+  function syncHl() { $("ide-hl-code").style.transform = `translate(${-$("ide-editor").scrollLeft}px, ${-$("ide-editor").scrollTop}px)`; }
+  $("ide-editor").addEventListener("scroll", () => { syncGutter(); syncHl(); });
+  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; drawGutter(); drawHl(); });
   // Tab inserts two spaces (or indents/outdents selected lines); it doesn't move focus, like a real editor.
   $("ide-editor").addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
