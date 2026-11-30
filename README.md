@@ -200,12 +200,13 @@ a one-screen app with four views, in the Infinitum house style:
 - **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
   message; `!command` runs one command in the project; images can be attached.
-- **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree**, a **code
-  editor**, **inline edit** (Cmd/Ctrl-K rewrites the open file or a selection), a **Composer** that
-  changes several files at once, and a **Terminal** tied to the workspace (build, test, git). Every AI
-  edit returns a **diff you Accept or Reject** — nothing is written until you accept. Endpoints:
-  `/v1/code/{tree,file,search,edit,compose,apply}` plus `/v1/shell` for the terminal. **Find in files**
-  searches the whole project and jumps to the matching line.
+- **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
+  file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
+  jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K
+  rewrites the open file or a selection), a **Composer** that changes several files at once, and a
+  **Terminal** tied to the workspace (build, test, git). Every AI edit returns a **diff you Accept or
+  Reject** — nothing is written until you accept. Endpoints:
+  `/v1/code/{tree,file,search,edit,compose,apply}` plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`).
 - **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
