@@ -220,7 +220,8 @@ a one-screen app with four views, in the Infinitum house style:
   that are recalled into a staffed run, so a bot remembers what it learned between jobs; a Memory panel
   in the Agents view adds, lists and forgets them, keyed to your Cumulus://ID. **Reusable skills**
   (`/v1/skills`) save an instruction once and run it in any task with a slash command — type `/standup`
-  and the saved instruction expands into the task (plus anything you add after it).
+  and the saved instruction expands into the task (plus anything you add after it). An **activity trail**
+  (`/v1/activity`) records runs started and memory/skill changes, shown newest-first in the Agents view.
 
 ### Your data — the [HRVST] collector
 
