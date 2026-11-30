@@ -12,6 +12,7 @@ import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js"
 import { expandMentions, findFiles, runShell } from "./mentions.js";
 import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
+import { withMemory } from "./memory.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -243,6 +244,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           // SCALVS agents and the always-on [HRVST] collector.
           scalvs: true,
           hrvst: Boolean(architect.hrvst),
+          memory: Boolean(architect.memory),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -347,6 +349,36 @@ export function createArchitectServer(opts: ServerOptions): Server {
         return json(res, 200, { agents: scalvsCatalogue() });
       }
 
+      // ── SCALVS agent memory: the owner's shared facts + per-agent facts (remember / forget) ──
+      if (resource === "memory") {
+        if (!architect.memory) throw new HttpError(404, "memory is not available on this server");
+        const mem = architect.memory;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        if (!id && req.method === "GET") {
+          const agent = url.searchParams.get("agent") || undefined;
+          if (all) return json(res, 200, { facts: await mem.allOwners(), admin: true });
+          return json(res, 200, { ...(await mem.view(owner, agent)), admin });
+        }
+        if (!id && req.method === "POST") {
+          const b = await body(req, 200_000);
+          const scope = typeof b.scope === "string" && b.scope !== "user" ? String(b.scope) : "user";
+          if (scope !== "user" && !scalvsAgent(scope)) throw new HttpError(400, `unknown memory scope "${scope}"`);
+          if (typeof b.text !== "string" || !b.text.trim()) throw new HttpError(400, "text is required");
+          return json(res, 200, await mem.remember({ owner, scope, text: String(b.text) }));
+        }
+        if (id === "forget" && req.method === "POST") {
+          const b = await body(req, 100_000);
+          if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
+          return json(res, 200, await mem.forget(owner, String(b.id)));
+        }
+        if (id === "erase" && req.method === "POST") {
+          return json(res, 200, all ? await mem.eraseAll() : await mem.erase(owner));
+        }
+        throw new HttpError(404, "no such memory route");
+      }
+
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
@@ -395,7 +427,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const agent = team.length ? scalvsAgent(team[0]!) : typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
           if (b.agent && !team.length && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
           // A SCALVS persona prepends its standing instructions to the task before @mentions expand.
-          const shaped = agent ? scalvsGoal(agent, parsed.goal) : parsed.goal;
+          // Persistent memory is recalled here too: the owner's shared facts plus the agent's own facts.
+          const memOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+          const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
+          const shaped = agent ? withMemory(scalvsGoal(agent, parsed.goal), recalled) : parsed.goal;
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
           const goal = project ? await expandMentions(shaped, project) : shaped;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;

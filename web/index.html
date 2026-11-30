@@ -406,6 +406,14 @@
   .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
   .team-builder .tb-arrow { color:var(--muted); }
   .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
+  .team-builder #mem-text { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-list { max-width:900px; margin:8px auto 0; padding:0 24px; }
+  .mem-fact { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
+  .mem-fact:first-child { border-top:0; }
+  .mem-fact .mf-x { border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; }
+  .mem-fact .mf-x:hover { color:var(--ink); }
+  .mem-fact .mf-t { flex:1; }
+  .mem-empty { color:var(--muted); font-size:13px; padding:8px 0; }
   /* Medium desktops: shrink the IDE's side columns so the editor keeps real width. */
   @media (max-width:1180px){ .ide { grid-template-columns:200px minmax(0,1fr) 300px; } }
   @media (max-width:900px){
@@ -592,6 +600,15 @@
         <input id="team-task" placeholder="Task for the team…" aria-label="Team task" />
         <button type="button" class="primary" id="team-run">Run team</button>
       </div>
+    </div>
+    <div class="team-builder" id="agent-memory" hidden>
+      <div class="tb-h"><strong>Memory</strong> — facts your agents keep between runs. Shared facts reach every agent; pick an agent for facts only it sees.</div>
+      <div class="tb-row">
+        <select id="mem-scope" aria-label="Memory scope"></select>
+        <input id="mem-text" placeholder="Remember a fact…" aria-label="New fact" />
+        <button type="button" class="primary" id="mem-add">Remember</button>
+      </div>
+      <div id="mem-list" class="mem-list"></div>
     </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
@@ -1918,7 +1935,46 @@
       if (!teamSteps.length) teamSteps = ["researcher", "writer"].filter((id) => teamAgents.some((a) => a.id === id));
       if (teamSteps.length < 2 && teamAgents.length) teamSteps = teamAgents.slice(0, 2).map((a) => a.id);
       renderTeamSteps();
+      setupMemory();
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  // ---- SCALVS agent memory: shared user facts + per-agent facts ----
+  let memReady = false;
+  function setupMemory() {
+    $("agent-memory").hidden = !caps.memory;
+    if (!caps.memory) return;
+    $("mem-scope").innerHTML = `<option value="user">Shared (all agents)</option>` +
+      teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} only</option>`).join("");
+    if (!memReady) {
+      memReady = true;
+      $("mem-scope").onchange = loadMemory;
+      $("mem-add").onclick = addFact;
+      $("mem-text").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addFact(); } });
+    }
+    loadMemory();
+  }
+  async function loadMemory() {
+    const scope = $("mem-scope").value;
+    $("mem-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/memory" + (scope !== "user" ? `?agent=${encodeURIComponent(scope)}` : ""));
+      const facts = scope === "user" ? (d.shared || []) : (d.agent || []);
+      $("mem-list").innerHTML = facts.length
+        ? facts.map((f) => `<div class="mem-fact"><span class="mf-t">${esc(f.text)}</span><button type="button" class="mf-x" data-forget="${esc(f.id)}" title="Forget" aria-label="Forget this fact">×</button></div>`).join("")
+        : `<div class="mem-empty">No ${scope === "user" ? "shared" : "agent"} facts yet. Add one above.</div>`;
+      $("mem-list").querySelectorAll("[data-forget]").forEach((b) => (b.onclick = () => forgetFact(b.dataset.forget)));
+    } catch (e) { $("mem-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addFact() {
+    const text = $("mem-text").value.trim(); if (!text) return;
+    try {
+      await api("/v1/memory", { method: "POST", body: JSON.stringify({ scope: $("mem-scope").value, text }) });
+      $("mem-text").value = ""; await loadMemory();
+    } catch (e) { alert(e.message); }
+  }
+  async function forgetFact(id) {
+    try { await api("/v1/memory/forget", { method: "POST", body: JSON.stringify({ id }) }); await loadMemory(); }
+    catch (e) { alert(e.message); }
   }
   // ---- SCALVS team pipeline (dynamic steps) ----
   let teamAgents = [], teamSteps = [];

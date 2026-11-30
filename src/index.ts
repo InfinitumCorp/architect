@@ -7,6 +7,7 @@ import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { HrvstCollector } from "./hrvst/index.js";
+import { MemoryStore } from "./memory.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
 import { SafetyInstrument } from "./instruments/safety.js";
@@ -63,6 +64,8 @@ export type { TreeNode, FileContents, EditProposal, CodebaseOptions } from "./co
 export { SCALVS_AGENTS, scalvsAgent, scalvsGoal, scalvsCatalogue, type ScalvsAgent } from "./scalvs.js";
 export { HrvstCollector, HrvstRuleError, privacyFilter, RESTRICTED, placeOfRun, noteOfRun } from "./hrvst/index.js";
 export type { Observation, ObservationExport, ObserveInput, PlaceClass } from "./hrvst/index.js";
+export { MemoryStore, withMemory } from "./memory.js";
+export type { MemoryFact, MemoryScope, MemoryView } from "./memory.js";
 
 export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
   brain?: Brain;
@@ -106,6 +109,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
     instruments,
     // The [HRVST] collector is always on: no flag turns it off.
     hrvst: opts.hrvst ?? new HrvstCollector(dataDir),
+    memory: opts.memory ?? new MemoryStore(dataDir),
   });
 }
 
