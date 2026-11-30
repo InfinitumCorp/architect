@@ -1643,6 +1643,19 @@
   $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; drawGutter(); drawHl(); });
   // Tab inserts two spaces (or indents/outdents selected lines); it doesn't move focus, like a real editor.
   $("ide-editor").addEventListener("keydown", (e) => {
+    // Auto-indent: a new line keeps the current line's leading whitespace (and adds one level after {([).
+    if (e.key === "Enter" && !e.shiftKey) {
+      const ed = e.target, s = ed.selectionStart, v = ed.value;
+      if (s !== ed.selectionEnd) return; // only for a plain caret
+      const ls = v.lastIndexOf("\n", s - 1) + 1;
+      const indent = (v.slice(ls, s).match(/^[ \t]*/) || [""])[0];
+      const openers = /[{([]\s*$/.test(v.slice(ls, s));
+      const add = openers ? "  " : "";
+      e.preventDefault();
+      ed.setRangeText("\n" + indent + add, s, s, "end");
+      ide.dirty = true; $("ide-save").disabled = false; drawGutter(); drawHl();
+      return;
+    }
     if (e.key !== "Tab") return;
     e.preventDefault();
     const ed = e.target, s = ed.selectionStart, en = ed.selectionEnd, v = ed.value;
