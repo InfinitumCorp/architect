@@ -247,6 +247,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           hrvst: Boolean(architect.hrvst),
           memory: Boolean(architect.memory),
           skills: Boolean(architect.skills),
+          activity: Boolean(architect.activity),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -368,15 +369,21 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const scope = typeof b.scope === "string" && b.scope !== "user" ? String(b.scope) : "user";
           if (scope !== "user" && !scalvsAgent(scope)) throw new HttpError(400, `unknown memory scope "${scope}"`);
           if (typeof b.text !== "string" || !b.text.trim()) throw new HttpError(400, "text is required");
-          return json(res, 200, await mem.remember({ owner, scope, text: String(b.text) }));
+          const fact = await mem.remember({ owner, scope, text: String(b.text) });
+          void architect.activity?.record({ owner, kind: "memory.remembered", agent: scope !== "user" ? scope : undefined, text: `Remembered: ${fact.text}` });
+          return json(res, 200, fact);
         }
         if (id === "forget" && req.method === "POST") {
           const b = await body(req, 100_000);
           if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
-          return json(res, 200, await mem.forget(owner, String(b.id)));
+          const r = await mem.forget(owner, String(b.id));
+          if (r.forgotten) void architect.activity?.record({ owner, kind: "memory.forgotten", text: "Forgot a fact" });
+          return json(res, 200, r);
         }
         if (id === "erase" && req.method === "POST") {
-          return json(res, 200, all ? await mem.eraseAll() : await mem.erase(owner));
+          const r = all ? await mem.eraseAll() : await mem.erase(owner);
+          void architect.activity?.record({ owner, kind: "memory.erased", text: `Erased ${r.erased} fact(s)` });
+          return json(res, 200, r);
         }
         throw new HttpError(404, "no such memory route");
       }
@@ -395,15 +402,31 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (RESERVED_SLUGS.has(slugify(b.name))) throw new HttpError(400, `"/${slugify(b.name)}" is a built-in command — pick another name`);
           if (typeof b.body !== "string" || !b.body.trim()) throw new HttpError(400, "body is required");
           try {
-            return json(res, 200, await store.save({ owner, name: String(b.name), title: typeof b.title === "string" ? b.title : undefined, body: String(b.body) }));
+            const skill = await store.save({ owner, name: String(b.name), title: typeof b.title === "string" ? b.title : undefined, body: String(b.body) });
+            void architect.activity?.record({ owner, kind: "skill.saved", text: `Saved skill /${skill.name}` });
+            return json(res, 200, skill);
           } catch (e) { throw new HttpError(400, (e as Error).message); }
         }
         if (id === "remove" && req.method === "POST") {
           const b = await body(req, 100_000);
           if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
-          return json(res, 200, await store.remove(owner, String(b.id)));
+          const r = await store.remove(owner, String(b.id));
+          if (r.removed) void architect.activity?.record({ owner, kind: "skill.removed", text: "Removed a skill" });
+          return json(res, 200, r);
         }
         throw new HttpError(404, "no such skills route");
+      }
+
+      // ── Activity / audit trail: runs started and memory/skill changes, newest first ──
+      if (resource === "activity") {
+        if (!architect.activity) throw new HttpError(404, "the activity trail is not available on this server");
+        const log = architect.activity;
+        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const admin = allowed.by === "cid" && Boolean(allowed.admin);
+        const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
+        if (!id && req.method === "GET") return json(res, 200, { activity: all ? await log.listAll() : await log.list(owner), admin });
+        if (id === "clear" && req.method === "POST") return json(res, 200, await log.clear(owner));
+        throw new HttpError(404, "no such activity route");
       }
 
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
@@ -497,6 +520,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
           });
           // Register the rest of the team so it chains when this run succeeds.
           if (team.length > 1) teams.set(run.id, { task, rest: team.slice(1) });
+          // Activity trail: note the run was started, and how it was staffed.
+          void architect.activity?.record({
+            owner: memOwner, kind: "run.started", runId: run.id, agent: agent?.id,
+            text: team.length ? `Team run started: ${team.join(" → ")}` : agent ? `${agent.name} run started` : "Run started",
+          });
           if (!b.composeOnly && !architect.awaitingPlanReview(run)) background(architect.perform(run));
           return json(res, 202, run);
         }

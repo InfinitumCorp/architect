@@ -140,6 +140,7 @@ describe("composer endpoints", () => {
       hrvst: false,
       memory: false,
       skills: false,
+      activity: false,
       labyrinth: false,
     });
     expect(await (await call("/v1/files?q=ind")).json()).toEqual({ files: ["index.html"] });

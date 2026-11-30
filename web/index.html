@@ -409,6 +409,8 @@
   .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body { flex:1; min-width:140px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
   .mem-fact code, .tb-h code { font:12px var(--mono); background:var(--wash); padding:1px 5px; border-radius:3px; }
   .mem-fact .mf-cmd { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
+  .mem-fact .act-when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; padding-left:12px; }
+  #act-clear { font-size:13px; }
   .mem-list { max-width:900px; margin:8px auto 0; padding:0 24px; }
   .mem-fact { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
   .mem-fact:first-child { border-top:0; }
@@ -620,6 +622,13 @@
         <button type="button" class="primary" id="skill-add">Save skill</button>
       </div>
       <div id="skill-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder" id="agent-activity" hidden>
+      <div class="tb-h" style="display:flex;justify-content:space-between;align-items:center">
+        <span><strong>Activity</strong> — a record of runs started and memory or skills changed.</span>
+        <button type="button" class="quiet" id="act-clear" title="Clear your activity trail">Clear</button>
+      </div>
+      <div id="act-list" class="mem-list"></div>
     </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
@@ -1948,7 +1957,38 @@
       renderTeamSteps();
       setupMemory();
       setupSkills();
+      setupActivity();
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  // ---- Activity / audit trail ----
+  let actReady = false;
+  function setupActivity() {
+    $("agent-activity").hidden = !caps.activity;
+    if (!caps.activity) return;
+    if (!actReady) { actReady = true; $("act-clear").onclick = clearActivity; }
+    loadActivity();
+  }
+  function relTime(iso) {
+    const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.round(s / 60)}m ago`;
+    if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+    return new Date(iso).toLocaleDateString();
+  }
+  async function loadActivity() {
+    $("act-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/activity");
+      const items = d.activity || [];
+      $("act-list").innerHTML = items.length
+        ? items.map((e) => `<div class="mem-fact"><span class="mf-t">${esc(e.text)}</span><span class="act-when">${esc(relTime(e.at))}</span></div>`).join("")
+        : `<div class="mem-empty">Nothing yet. Start a run or save a fact or skill and it will appear here.</div>`;
+    } catch (e) { $("act-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function clearActivity() {
+    if (!confirm("Clear your activity trail?")) return;
+    try { await api("/v1/activity/clear", { method: "POST", body: "{}" }); await loadActivity(); }
+    catch (e) { alert(e.message); }
   }
   // ---- Reusable SCALVS skills: save an instruction, invoke with /name ----
   let skillsReady = false;
