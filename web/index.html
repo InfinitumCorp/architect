@@ -1481,6 +1481,8 @@
   // ════════════════════════ Views: Build · Code · VEIL · Agents ════════════════════════
   let currentView = "build";
   function setView(v) {
+    // Guard against losing unsaved editor changes when leaving the Code view.
+    if (currentView === "code" && v !== "code" && typeof ide !== "undefined" && ide.dirty && !confirm("You have unsaved changes in the editor. Leave anyway?")) return;
     currentView = v;
     document.body.dataset.view = v;
     document.querySelectorAll(".view-tab").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === v)));
