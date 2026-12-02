@@ -731,3 +731,31 @@ export async function projectOverview(code: CodebaseService, brain: Brain): Prom
   if (!overview) throw new Error("the model did not return an overview");
   return { overview, files };
 }
+
+// ───────────────────────────── TODO / FIXME scan ─────────────────────────────
+
+export interface TodoItem { path: string; line: number; tag: string; text: string }
+
+const TODO_TAGS = ["TODO", "FIXME", "HACK", "XXX", "BUG"] as const;
+const TODO_RE = /(?:\/\/|#|\/\*|<!--|--|;|\*)\s*(TODO|FIXME|HACK|XXX|BUG)\b[\s:(]*(.*)$/;
+
+/** Parse one search hit's line into a tagged item; undefined when the tag is not in a comment. */
+export function parseTodo(line: string): { tag: string; text: string } | undefined {
+  const m = TODO_RE.exec(line);
+  if (!m) return undefined;
+  return { tag: m[1]!, text: m[2]!.replace(/\s*(?:\*\/|-->)\s*$/, "").trim().slice(0, 200) };
+}
+
+/** Project-wide TODO/FIXME/HACK/XXX/BUG comments (Cursor's TODO tree). Read-only; AI-ignored files left out. */
+export async function findTodos(code: CodebaseService, max = 200): Promise<{ todos: TodoItem[]; counts: Record<string, number> }> {
+  const hits = await code.search(String.raw`(?:${TODO_TAGS.join("|")})\b`,{ regex: true, ignoreCase: false, max: 1000 });
+  const todos: TodoItem[] = [];
+  const counts: Record<string, number> = {};
+  for (const h of hits) {
+    const p = parseTodo(h.text);
+    if (!p) continue;
+    counts[p.tag] = (counts[p.tag] ?? 0) + 1;
+    if (todos.length < Math.min(Math.max(max, 1), 1000)) todos.push({ path: h.path, line: h.line, ...p });
+  }
+  return { todos, counts };
+}

@@ -30,3 +30,6 @@
 
 ## Working-tree diff (2026-12-03)
 - `GET /v1/code/git/diff?path=&staged=1` (loopback only): uncommitted changes as a read-only patch, AI-ignored files left out, path validated. Tests in test/code-git.test.ts. Gate: tsc clean, vitest 75 files / 411 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
+
+## TODO scan (2026-12-03)
+- `GET /v1/code/todos?max=` (loopback only): TODO/FIXME/HACK/XXX/BUG comments with per-tag counts, AI-ignored files left out. Tests: test/code-todos.test.ts. Gate: tsc clean, vitest 76 files / 413 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
