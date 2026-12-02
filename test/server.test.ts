@@ -8,6 +8,7 @@ import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { createArchitectServer } from "../src/server.js";
 import { ArchitectClient, ArchitectError } from "../src/sdk.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
+import { verifyReceipt, type Receipt } from "../src/receipts.js";
 
 let dir: string;
 let server: Server;
@@ -67,6 +68,14 @@ describe("HTTP API + SDK", () => {
     const done = await client.waitForRun(run.id, { intervalMs: 100, timeoutMs: 10_000 });
     expect(done.status).toBe("succeeded");
     expect(done.actions[0]?.approval?.approved).toBe(true);
+
+    // The receipt for the finished run is verified and checks out against the run.
+    const base = (client as unknown as { baseUrl: string }).baseUrl;
+    const res = await fetch(`${base}/v1/runs/${run.id}/receipt`, { headers: { authorization: "Bearer secret" } });
+    expect(res.status).toBe(200);
+    const receipt = (await res.json()) as Receipt;
+    expect(receipt.verified).toBe(true);
+    expect((await verifyReceipt(receipt, done, { key: "" })).valid).toBe(true);
   }, 30_000);
 
   it("accepts signals with no matching rule without starting a run", async () => {

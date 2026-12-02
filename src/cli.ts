@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createReceipt, verifyReceipt } from "./receipts.js";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import path from "node:path";
@@ -40,6 +41,7 @@ Usage
   architect encore <runId> -i k=v ... Rerun a plan with new inputs
   architect runs                      List recent runs
   architect show <runId>              Print a run as JSON
+  architect receipt <runId> [file]    Print a verified receipt, or check one saved in [file]
   architect serve [--port 7337]       Start the API, triggers, schedules and the app
   architect models                    Show the automatic model routing table and check each model
   architect mcp                       MCP server (stdio) for Claude Code, Cursor and other agents;
@@ -461,6 +463,19 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     case "show":
       console.log(JSON.stringify(await architect.store.load(required(rest[0], "runId")), null, 2));
       return;
+    case "receipt": {
+      const run = await architect.store.load(required(rest[0], "runId"));
+      await architect.dispose();
+      if (!rest[1]) {
+        console.log(JSON.stringify(await createReceipt(run, { store: architect.store }), null, 2));
+        return;
+      }
+      const check = await verifyReceipt(JSON.parse(await readFile(rest[1], "utf8")), run, { store: architect.store });
+      if (check.valid) console.log(`${C.green}receipt matches run ${run.id}${C.off}`);
+      else for (const p of check.problems) console.log(`${C.red}✗${C.off} ${p}`);
+      process.exitCode = check.valid ? 0 : 1;
+      return;
+    }
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 7337);
       const token = process.env.ARCHITECT_API_TOKEN;

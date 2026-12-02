@@ -50,6 +50,7 @@ export { RouterBrain, DEFAULT_POLICY, type Candidate, type RouterPolicy, type Ti
 export { brainFromEnv, loadModelsFile, modelsFromEnv, ModelsFileSchema } from "./brains/config.js";
 export type { Brain, ScoreDraft, TurnRequest, TurnResult } from "./brain.js";
 export { RunStore } from "./store.js";
+export { createReceipt, verifyReceipt, canonicalJson, RECEIPT_VERSION, type Receipt, type ReceiptEntry, type ReceiptCheck, type ReceiptOptions } from "./receipts.js";
 export { gate, annotateDecision, classifyByLabel, classifyCommand } from "./policy.js";
 export { checkAccess, createCidVerifier, cidOwners, cidIssuer, isCidOwner, isForeverAdmin, FOREVER_ADMIN, CID_CLIENT, DEFAULT_CID_ISSUER, type CidProfile, type CidVerifier, type Access } from "./cid.js";
 export { GeoHook, geoNote, targetsOf } from "./geo/hook.js";
