@@ -28,10 +28,15 @@ export const ScoreDraftSchema = z.object({
 });
 export type ScoreDraft = z.infer<typeof ScoreDraftSchema>;
 
+/** How hard the model should think. Brains that cannot set it ignore it. */
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
 export interface TurnRequest {
   system: string;
   messages: MessageParam[];
   tools: ToolDef[];
+  /** Reasoning effort for this call only (Think mode); unset: the brain's own default. */
+  effort?: Effort;
 }
 
 export interface TurnResult {
@@ -56,6 +61,23 @@ export interface Brain {
   turn(req: TurnRequest): Promise<TurnResult>;
 }
 
+/**
+ * Think mode, like Grok's Think: the same brain, asked for the given reasoning effort on every turn
+ * (a turn that already names an effort keeps it). Composing a Score is unchanged.
+ */
+export class EffortBrain implements Brain {
+  constructor(readonly inner: Brain, readonly effort: Effort) {}
+  get model(): string {
+    return this.inner.model;
+  }
+  compose(system: string, prompt: string): Promise<ComposeResult> {
+    return this.inner.compose(system, prompt);
+  }
+  turn(req: TurnRequest): Promise<TurnResult> {
+    return this.inner.turn({ ...req, effort: req.effort ?? this.effort });
+  }
+}
+
 function toUsage(u: {
   input_tokens: number;
   output_tokens: number;
@@ -72,7 +94,7 @@ function toUsage(u: {
 
 export interface AnthropicBrainOptions {
   model?: string;
-  effort?: "low" | "medium" | "high" | "xhigh" | "max";
+  effort?: Effort;
   /** Server-side refusal fallback ("default" routing). On by default; set false on Bedrock/Vertex/Foundry. */
   fallbacks?: boolean;
   client?: Anthropic;
@@ -117,7 +139,7 @@ export class AnthropicBrain implements Brain {
       model: this.model,
       max_tokens: 16_000,
       thinking: { type: "adaptive" },
-      output_config: { effort: this.effort },
+      output_config: { effort: req.effort ?? this.effort },
       system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
       tools: req.tools,
       messages: req.messages,

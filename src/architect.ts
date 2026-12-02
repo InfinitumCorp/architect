@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import type { Brain, ContentBlockParam, MessageParam, ToolDef, ToolResultBlockParam } from "./brain.js";
+import { EffortBrain } from "./brain.js";
 import { commentsMessage, followUpGoal, hostRefusal, knowledgePrompt, planReview, relatedKnowledge, validTarget } from "./agentic.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { ToolInputError, validateInput, type Instrument, type ToolContext, type ToolSpec } from "./instruments/types.js";
@@ -38,6 +39,9 @@ import {
   type Verdict,
   withImplied,
 } from "./types.js";
+
+/** The model choice for Think mode: the strong tier at maximum reasoning effort. */
+export const THINK = "think";
 
 export interface ArchitectOptions {
   brain: Brain;
@@ -315,13 +319,22 @@ export class Architect extends EventEmitter {
 
   /** The models a person can pick for a run. A single configured model offers just that one. */
   models(): { default: string; options: Array<{ id: string; label: string; tier?: string }> } {
-    if (this.brain instanceof RouterBrain) return { default: "auto", options: this.brain.choices() };
-    return { default: "auto", options: [{ id: "auto", label: this.brain.model }] };
+    const think = { id: THINK, label: "Think" };
+    if (this.brain instanceof RouterBrain) {
+      const options = this.brain.choices();
+      // After Auto and the tiers, before single models.
+      const at = options.findIndex((o, i) => i > 0 && !["fast", "balanced", "strong"].includes(o.id));
+      options.splice(at < 0 ? options.length : at, 0, think);
+      return { default: "auto", options };
+    }
+    return { default: "auto", options: [{ id: "auto", label: this.brain.model }, think] };
   }
 
   /** The brain for a person's model choice ("auto" or absent: automatic routing). Throws on an unknown choice. */
   private brainFor(choice?: string): Brain {
     if (!choice || choice === "auto") return this.brain;
+    // Think mode (Grok's Think): the strongest tier, asked for the most reasoning on every turn.
+    if (choice === THINK) return new EffortBrain(this.brain instanceof RouterBrain ? this.brain.pinned("strong") : this.brain, "max");
     if (this.brain instanceof RouterBrain) return this.brain.pinned(choice);
     if (choice === this.brain.model) return this.brain;
     throw new Error(`unknown model "${choice}"`);
