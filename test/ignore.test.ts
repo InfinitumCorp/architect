@@ -20,6 +20,14 @@ describe("ignore patterns", () => {
     ["deep/a/b/cert.pem", true],
     ["src/index.ts", false],
   ])("%s → %s", (p, want) => expect(isIgnored(rules, p)).toBe(want));
+  it("collapses repeated ** so hostile patterns stay fast", () => {
+    const hostile = parseIgnore(`${"**/".repeat(40)}x`);
+    const started = Date.now();
+    expect(isIgnored(hostile, `${"a/".repeat(2000)}y`)).toBe(false);
+    expect(isIgnored(hostile, "deep/er/x")).toBe(true);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   it("matches folder-only rules on the folder itself", () => {
     expect(isIgnored(rules, "secrets", true)).toBe(true);
     expect(isIgnored(rules, "secrets", false)).toBe(false);

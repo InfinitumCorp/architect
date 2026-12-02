@@ -44,7 +44,9 @@ export function parseIgnore(text: string): Rule[] {
     line = line.replace(/\/+$/, "");
     if (!line) continue;
     const anchored = line.startsWith("/") || line.slice(0, -1).includes("/");
-    line = line.replace(/^\/+/, "");
+    // Repeated ** segments match nothing more but would make the regular expression backtrack badly.
+    line = line.replace(/^\/+/, "").replace(/\*{3,}/g, "**").replace(/(?:\*\*\/)+/g, "**/").replace(/(?:\/\*\*)+$/, "/**");
+    if (line.length > 500) continue;
     const body = globToRegExp(line);
     // A match covers the path itself and everything under it.
     rules.push({ re: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}(?:/.*)?$`), negate, dirOnly });
