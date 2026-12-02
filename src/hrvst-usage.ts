@@ -60,7 +60,10 @@ export function hrvstBoot(env: UsageEnv): string {
   var usage = window.HRVSTUsage.init({
     app: "architect",
     endpoint: ${JSON.stringify(USAGE_RELAY)},
-    token: function () { return (window.CumulusID && window.CumulusID.token()) || null; }
+    token: function () { return (window.CumulusID && window.CumulusID.token()) || null; },
+    // Unsent events wait on this device only under the signed-in person's Cumulus ID, and go out
+    // when that same person is signed in again (the official client drops them otherwise).
+    owner: function () { var p = window.CumulusID && window.CumulusID.profile(); return (p && (p.cid || p.sub)) || null; }
   });
   window.ArchitectUsage = usage;
   var ua = navigator.userAgent;

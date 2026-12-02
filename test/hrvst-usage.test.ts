@@ -30,6 +30,14 @@ describe("HRVST usage endpoint", () => {
     expect(() => new Function(js)).not.toThrow();
   });
 
+  it("keeps unsent events on the device only under the signed-in Cumulus ID", () => {
+    const js = hrvstBoot({ HRVST_USAGE_ENDPOINT: ENDPOINT });
+    expect(js).toContain("owner: function ()");
+    expect(js).toContain("CumulusID.profile()");
+    const client = readFileSync(new URL("../web/hrvst-usage.js", import.meta.url), "utf8");
+    expect(client).toContain("hrvst-usage:q:");
+  });
+
   it("ships the official HRVST client verbatim", () => {
     const js = readFileSync(new URL("../web/hrvst-usage.js", import.meta.url), "utf8");
     expect(js).toContain("window.HRVSTUsage = { init }");
