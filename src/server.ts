@@ -14,6 +14,7 @@ import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
 import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
+import { expandCommand, listCommands, readCommand } from "./project-commands.js";
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
 import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
@@ -204,6 +205,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       const slug = leadingSlug(task);
       if (slug) { const skill = await architect.skills.get(owner, slug); if (skill) task = expandSkill(task, skill); }
     }
+    task = await withProjectCommand(task, opts.workspace ?? architect.workspaceRoot);
     const agent = routine.agent ? scalvsAgent(routine.agent) : undefined;
     const recalled = agent && architect.memory ? await architect.memory.recall(owner, agent.id) : [];
     const rules = (await architect.userRules?.get(owner))?.text;
@@ -261,6 +263,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local");
   /** The person's user rules text, if any. */
   const rulesOf = async (allowed: Allowed): Promise<string | undefined> => (await architect.userRules?.get(ownerOf(allowed)))?.text;
+  /** A task that still starts with /slug expands with the project's command of that name, if any. */
+  const withProjectCommand = async (task: string, root: string | undefined): Promise<string> => {
+    const slug = root ? leadingSlug(task) : null;
+    if (!slug || !root) return task;
+    const body = await readCommand(root, slug).catch(() => undefined);
+    return body ? expandCommand(task, slug, body) : task;
+  };
 
   // A bad HRVST_USAGE_ENDPOINT stops the server at start rather than sending tokens somewhere unsafe.
   usageEndpoint(process.env);
@@ -569,6 +578,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
               return json(res, 200, { deleted: true });
             }
           }
+          // Project slash commands (.architect/commands, .cursor/commands): what /name expands to.
+          if (id === "commands" && !action && req.method === "GET") return json(res, 200, { commands: await listCommands(codebase.root) });
           // Docs (Cursor's @Docs): named documentation URLs brought in with @docs:name.
           if (id === "docs") {
             if (!action && req.method === "GET") return json(res, 200, { docs: await listDocs(codebase.root) });
@@ -878,6 +889,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
               if (skill) task = expandSkill(task, skill);
             }
           }
+          // Otherwise a project command (.architect/commands or .cursor/commands, Cursor-style) by that name.
+          task = await withProjectCommand(task, project);
           // A SCALVS persona prepends its standing instructions; a Bot adds its name, job and instructions.
           // Persistent memory is recalled too: the owner's shared facts plus the agent's own facts.
           const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
