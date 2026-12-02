@@ -24,6 +24,7 @@ import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteH
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
+import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { complete as completeCode, reviewChanges } from "./code-assist.js";
@@ -228,6 +229,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const openclaw: OpenClawRouteHandler = opts.openclaw ?? openClawRoutesFromEnv(process.env, { prefix: "/v1/openclaw", product: "architect" });
   // @search: POST /v1/search searches the web and answers with numbered citations (off until a search engine is set).
   const search: SearchRoutes = opts.search ?? searchRoutesFromEnv(process.env, { prefix: "/v1/search" });
+  // DeepSearch (Grok-style): several planned searches, merged sources, one cited answer.
+  const deep = deepSearchRoute(process.env);
 
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
@@ -677,6 +680,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
       }
       if (resource === "openclaw" && !id) {
         const handled = await openclaw(await toWebRequest(req), { user: "operator" });
+        if (handled) return void (await sendWebResponse(res, handled));
+      }
+      if (resource === "search" && id === "deep" && !action) {
+        const handled = await deep(await toWebRequest(req));
         if (handled) return void (await sendWebResponse(res, handled));
       }
       if (resource === "search" && !id) {

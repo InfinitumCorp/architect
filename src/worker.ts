@@ -25,6 +25,7 @@ import { DurableRunStore } from "./stores/durable.js";
 import { conjureRoutesFromEnv } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv } from "./search/search.mjs";
+import { deepSearchRoute } from "./deep-search.js";
 import { BrowserInstrument } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
@@ -104,6 +105,9 @@ async function sameToken(given: string, token: string): Promise<boolean> {
   return (crypto.subtle as unknown as { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean }).timingSafeEqual(a, b);
 }
 
+// One DeepSearch route (and its rate limit) per isolate.
+let deepRoute: ReturnType<typeof deepSearchRoute> | undefined;
+
 // One verifier per isolate, so its short cache is shared across requests.
 let verifier: { issuer: string; verify: CidVerifier } | undefined;
 const cidVerifier = (env: Env): CidVerifier => {
@@ -157,6 +161,12 @@ export default {
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
       const claw = await openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" })(req, { user: "operator" });
       if (claw) return claw;
+      // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
+      if (url.pathname === "/v1/search/deep") {
+        deepRoute ??= deepSearchRoute(env as unknown as Record<string, string | undefined>);
+        const deep = await deepRoute(req);
+        if (deep) return deep;
+      }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
       const found = await searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" })(req, { user: "operator" });
       if (found) return found;
