@@ -9,3 +9,6 @@
 
 ## Refactor proposals (2026-12-03)
 - `POST /v1/code/refactor` {path, kind: extract-function|simplify|translate|add-types|add-error-handling, ...}: reviewable proposal via /v1/code/apply, like inline edit. Tests added. Gate re-run: tsc clean, vitest pass, Android assembleDebug + testDebugUnitTest OK.
+
+## Release notes (2026-12-03)
+- `POST /v1/code/changelog` {from?, to?}: release notes from commit subjects since the latest tag (git read-only), with tests. Gate: tsc clean, vitest 72 files / 397 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 8s, 0 FATAL EXCEPTION.

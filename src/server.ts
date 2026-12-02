@@ -34,7 +34,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, refactorInstruction, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -538,6 +538,12 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Text only: nothing is pushed and no pull request is opened.
             return json(res, 200, await prDescription(codebase, brain, { base: typeof b.base === "string" ? b.base : undefined }));
+          }
+          if (id === "changelog" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await releaseNotes(codebase, brain, { from: typeof b.from === "string" ? b.from : undefined, to: typeof b.to === "string" ? b.to : undefined }));
           }
           if (id === "references" && req.method === "GET") {
             needLocal();
