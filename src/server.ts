@@ -28,7 +28,7 @@ import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
-import { complete as completeCode, reviewChanges } from "./code-assist.js";
+import { commitMessage, complete as completeCode, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -488,6 +488,32 @@ export function createArchitectServer(opts: ServerOptions): Server {
             if (typeof b.path !== "string" || typeof b.offset !== "number") throw new HttpError(400, "path and offset are required");
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await completeCode(codebase, brain, { path: b.path, offset: b.offset }));
+          }
+          if (id === "commit-message" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await commitMessage(codebase, brain, { staged: typeof b.staged === "boolean" ? b.staged : undefined }));
+          }
+          if (id === "terminal" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.request !== "string" || !b.request.trim()) throw new HttpError(400, "request is required");
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            // Proposed only: the person reads it (risky commands are flagged) and runs it with ! themselves.
+            return json(res, 200, await terminalCommand(brain, { request: b.request, shell: typeof b.shell === "string" ? b.shell : undefined }));
+          }
+          if (id === "explain" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.path !== "string") throw new HttpError(400, "path is required");
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await explainCode(codebase, brain, {
+              path: b.path,
+              start: typeof b.start === "number" ? b.start : undefined,
+              end: typeof b.end === "number" ? b.end : undefined,
+              question: typeof b.question === "string" ? b.question : undefined,
+            }));
           }
         } catch (err) {
           if (err instanceof HttpError) throw err;

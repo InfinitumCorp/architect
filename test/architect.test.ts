@@ -24,7 +24,7 @@ beforeEach(async () => {
   ws = new WorkspaceInstrument(path.join(dir, "ws"));
   await import("node:fs/promises").then((fs) => fs.mkdir(ws.root, { recursive: true }));
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("Architect end to end", () => {
   it("composes, performs, verifies and records evidence", async () => {

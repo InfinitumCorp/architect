@@ -150,7 +150,7 @@ describe("architect serve with Cumulus ID owners", () => {
   });
   afterAll(async () => {
     server.close();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   const get = (token?: string) => fetch(`${base}/v1/runs`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -188,7 +188,7 @@ describe("forever admin and per-person HRVST", () => {
   });
   afterAll(async () => {
     server.close();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const h = (t: string) => ({ authorization: `Bearer ${t}` });
 

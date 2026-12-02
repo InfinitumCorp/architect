@@ -24,7 +24,7 @@ describe("codebase search (@codebase)", () => {
     await writeFile(path.join(dir, ".architectignore"), "secret/\n");
     await writeFile(path.join(dir, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0]));
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("splits identifiers into words and keeps the whole name", () => {
     expect(tokenize("parseUserToken parse_user_token HTTPServer")).toEqual(

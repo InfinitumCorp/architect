@@ -39,7 +39,7 @@ describe("rules in prompts", () => {
     await writeFile(path.join(dir, ".architect", "rules", "release.md"), lines("---", "description: How to cut a release", "---", "RULE-RELEASE"));
     await writeFile(path.join(dir, "AGENTS.md"), "RULE-AGENTS");
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("includes always and matching rules in full and lists the rest", async () => {
     const rules = await loadRules(dir);

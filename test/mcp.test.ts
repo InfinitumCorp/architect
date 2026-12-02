@@ -51,7 +51,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await agent.close();
   server.close();
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const parse = (r: Awaited<ReturnType<Client["callTool"]>>) =>

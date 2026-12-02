@@ -21,7 +21,7 @@ beforeEach(async () => {
   await writeFile(path.join(dir, "AGENTS.md"), "Use tabs. Run npm test before finishing.\n");
   evidence.length = 0;
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("coding tools", () => {
   it("edits by exact unique replacement and records a diff", async () => {

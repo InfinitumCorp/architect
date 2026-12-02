@@ -27,7 +27,7 @@ beforeAll(async () => {
   await mkdir(path.join(dir, "node_modules", "z"), { recursive: true });
   await writeFile(path.join(dir, "node_modules", "z", "i.js"), "function hidden() {}\n");
 });
-afterAll(async () => rm(dir, { recursive: true, force: true }));
+afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("symbols", () => {
   it("finds functions, classes and arrow consts by language", () => {

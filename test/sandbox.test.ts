@@ -82,7 +82,7 @@ describe("sandbox helpers", () => {
 
 describe("workspace commands", () => {
   let dir: string;
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("refuses a denied command before it runs, and runs others through the sandbox", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "architect-sbx-"));

@@ -31,7 +31,7 @@ beforeEach(async () => {
   ws = new WorkspaceInstrument(path.join(dir, "ws"));
   await mkdir(ws.root, { recursive: true });
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("usage and spending limits", () => {
   it("prices tokens and estimates a range", () => {

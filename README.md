@@ -218,7 +218,11 @@ a one-screen app with four views, in the Infinitum house style:
   (`/v1/code/codebase?q=`) returns the passages most relevant to a question, best first. **AI review**
   (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
   line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
-  suggests the text to insert at the cursor. **Project rules** come from the root rule files (`AGENTS.md`,
+  suggests the text to insert at the cursor. **Commit message** (`POST /v1/code/commit-message { staged? }`)
+  writes a message for the staged diff (or the working tree when nothing is staged) in the style of recent
+  subjects; **terminal command** (`POST /v1/code/terminal { request, shell? }`) turns a plain-language request
+  into one shell command, flags destructive ones as `risky`, and never runs it; **explain**
+  (`POST /v1/code/explain { path, start?, end?, question? }`) explains a file or a selected range. **Project rules** come from the root rule files (`AGENTS.md`,
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read

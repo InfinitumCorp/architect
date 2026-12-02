@@ -125,9 +125,10 @@ export class CodebaseService {
    * execFile, never a shell). Returns `git: false` with an empty diff when the folder is not a
    * git repository or has no commits yet, so the UI can say "no git history" instead of erroring.
    */
-  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
+  async diff(relPath?: string, opts: { staged?: boolean } = {}): Promise<{ diff: string; path: string | null; git: boolean }> {
     const target = relPath ? this.rel(await this.resolve(relPath)) : null;
-    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    // staged: only what `git commit` would record now (the index versus HEAD).
+    const args = opts.staged ? ["--no-pager", "diff", "--cached", "--no-color"] : ["--no-pager", "diff", "HEAD", "--no-color"];
     if (target) args.push("--", target);
     return await new Promise((resolve) => {
       execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {

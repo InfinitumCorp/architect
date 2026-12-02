@@ -42,7 +42,7 @@ describe("coding IDE HTTP endpoints", () => {
   });
   afterAll(async () => {
     await new Promise((r) => server.close(r));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("writes and reads a file over HTTP (PUT then GET)", async () => {
@@ -90,5 +90,13 @@ describe("coding IDE HTTP endpoints", () => {
   it("refuses a path outside the project", async () => {
     const r = await call("/v1/code/file?path=../escape.txt");
     expect(r.status).toBe(400);
+  });
+
+  it("checks the AI action routes' input: commit message, terminal command, explain", async () => {
+    const cm = await call("/v1/code/commit-message", { method: "POST", body: "{}" });
+    expect(cm.status).toBe(200);
+    expect(await cm.json()).toMatchObject({ git: false, empty: true, message: "" });
+    expect((await call("/v1/code/terminal", { method: "POST", body: JSON.stringify({ request: " " }) })).status).toBe(400);
+    expect((await call("/v1/code/explain", { method: "POST", body: "{}" })).status).toBe(400);
   });
 });

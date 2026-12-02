@@ -7,7 +7,7 @@ import { ActivityLog } from "../src/activity.js";
 describe("ActivityLog", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "act-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("records entries newest-first, scoped per owner, and persists", async () => {
     const a = new ActivityLog(dir);

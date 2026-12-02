@@ -43,7 +43,7 @@ describe("AI ignore across the IDE", () => {
     await writeFile(path.join(dir, "private", "keys.ts"), "export function secretKey() { return 'SECRET-123'; }\n");
     await writeFile(path.join(dir, "open.ts"), "export function openThing() { return 'SECRET-123'; }\n");
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("keeps ignored files out of search, symbols, mentions, inline edit and review diffs", async () => {
     const code = new CodebaseService(dir);
