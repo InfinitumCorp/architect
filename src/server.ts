@@ -1,3 +1,4 @@
+import { createReceipt } from "./receipts.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -149,6 +150,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   GET  /v1/runs/:id                   one run
  *   GET  /v1/runs/:id/events            server-sent events (replay + live)
  *   GET  /v1/runs/:id/evidence/:file    evidence file (screenshots)
+ *   GET  /v1/runs/:id/receipt           verified receipt: hash chain of intent, actions, evidence, verdict
  *   POST /v1/runs/:id/perform           perform a composed run
  *   POST /v1/runs/:id/recover           resume after a failure or handoff
  *   POST /v1/runs/:id/encore            rerun with new inputs  { inputs, autonomy? }
@@ -803,6 +805,9 @@ export function createArchitectServer(opts: ServerOptions): Server {
           res.writeHead(200, { "content-type": "text/markdown; charset=utf-8" });
           res.end(md);
           return;
+        }
+        if (req.method === "GET" && action === "receipt") {
+          return json(res, 200, await createReceipt(await architect.store.load(id), { store: architect.store }));
         }
         // Awaited so an unknown run is a 404 here, not an unhandled rejection that stops the server.
         if (req.method === "GET" && action === "events") return await streamEvents(req, res, architect, id);
