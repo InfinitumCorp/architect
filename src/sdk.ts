@@ -153,6 +153,10 @@ export class ArchitectClient {
       { path },
     );
   }
+  /** Generate rules (Cursor's /Generate Cursor Rules): a proposed .mdc rule file as a diff; nothing is written. */
+  generateRules(instruction?: string) {
+    return this.req<{ path: string; before: string; after: string; diff: string; note: string }>("POST", "/v1/code/rules/generate", { instruction });
+  }
   /** Checkpoints saved before accepted AI changes, newest first. */
   codeCheckpoints() {
     return this.req<{ checkpoints: Array<{ id: string; at: string; label: string; paths: string[] }> }>("GET", "/v1/code/checkpoints");

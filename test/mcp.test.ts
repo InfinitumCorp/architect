@@ -62,7 +62,7 @@ describe("MCP server", () => {
     const { tools } = await agent.listTools();
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(["architect_run", "architect_get_run", "architect_list_runs", "architect_pending_approvals", "architect_recover", "architect_cancel", "architect_deep_search", "architect_code_symbols", "architect_code_review"]),
+      expect.arrayContaining(["architect_run", "architect_get_run", "architect_list_runs", "architect_pending_approvals", "architect_recover", "architect_cancel", "architect_deep_search", "architect_code_symbols", "architect_code_review", "architect_generate_rules", "architect_user_rules"]),
     );
     expect(names.some((n) => /approve|decide/.test(n))).toBe(false);
   });
