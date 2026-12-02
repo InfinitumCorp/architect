@@ -12,6 +12,7 @@ import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
 import { mentionedNotepads, readNotepad } from "./notepads.js";
+import { getDocs, mentionedDocs } from "./docs.js";
 import { problemsContext, runDiagnostics, type DiagnosticsResult } from "./diagnostics.js";
 import { searchFromEnv } from "./search/search.mjs";
 
@@ -247,6 +248,24 @@ export async function expandMentions(
     const fetcher = opts.link || fetchLink;
     const room = Math.floor(TOTAL / 2 / links.length);
     for (const ctx of await Promise.all(links.map((u) => linkContext(u, fetcher, room)))) {
+      parts.push(ctx);
+      total += ctx.length;
+    }
+  }
+  // @docs:name (Cursor's @Docs): the project's saved documentation pages, read like @links.
+  const docsNames = opts.link === false ? [] : mentionedDocs(goal);
+  if (docsNames.length) {
+    const fetcher = opts.link || fetchLink;
+    for (const name of docsNames) {
+      const entry = await getDocs(root, name).catch(() => undefined);
+      if (!entry) {
+        parts.push(`@docs:${name}: no docs saved by that name (add one at /v1/code/docs/${name}).`);
+        continue;
+      }
+      const urls = [entry.url, ...entry.pages];
+      const room = Math.floor(Math.max(0, TOTAL / 2 - total) / urls.length / docsNames.length);
+      const pages = await Promise.all(urls.map((u) => linkContext(u, fetcher, room)));
+      const ctx = `@docs:${entry.name} (documentation):\n${pages.join("\n\n")}`;
       parts.push(ctx);
       total += ctx.length;
     }

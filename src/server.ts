@@ -31,6 +31,7 @@ import { searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
+import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
 import { commitMessage, complete as completeCode, debugOutput, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -558,9 +559,29 @@ export function createArchitectServer(opts: ServerOptions): Server {
               return json(res, 200, { deleted: true });
             }
           }
+          // Docs (Cursor's @Docs): named documentation URLs brought in with @docs:name.
+          if (id === "docs") {
+            if (!action && req.method === "GET") return json(res, 200, { docs: await listDocs(codebase.root) });
+            if (action && req.method === "GET") {
+              const entry = await getDocs(codebase.root, docsName(decodeURIComponent(action)));
+              if (!entry) throw new HttpError(404, "no docs by that name");
+              return json(res, 200, entry);
+            }
+            if (action && req.method === "PUT") {
+              needLocal();
+              const b = await body(req, 20_000);
+              return json(res, 200, await saveDocs(codebase.root, decodeURIComponent(action), { url: b.url, pages: b.pages }));
+            }
+            if (action && req.method === "DELETE") {
+              needLocal();
+              if (!(await deleteDocs(codebase.root, decodeURIComponent(action)))) throw new HttpError(404, "no docs by that name");
+              return json(res, 200, { deleted: true });
+            }
+          }
         } catch (err) {
           if (err instanceof HttpError) throw err;
           if (err instanceof NotepadError) throw new HttpError(err.status, err.message);
+          if (err instanceof DocsError) throw new HttpError(err.status, err.message);
           const msg = err instanceof Error ? err.message : String(err);
           if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no|excluded from AI/.test(msg)) {
             throw new HttpError(400, msg);
