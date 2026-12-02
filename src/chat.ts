@@ -14,7 +14,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Architect, PerformOptions } from "./architect.js";
-import { expandMentions, runShell } from "./mentions.js";
+import { expandMentions, runShell, webLookupFromEnv } from "./mentions.js";
 import { SCALVS_AGENTS, scalvsAgent, scalvsGoal, type ScalvsAgent } from "./scalvs.js";
 import type { Run } from "./types.js";
 
@@ -58,6 +58,7 @@ export async function ignoreDataDir(dataDir: string): Promise<void> {
 export async function chat(opts: ChatOptions): Promise<void> {
   const { architect, folder } = opts;
   let mode: ModeKey = opts.mode ?? "ask";
+  const webLookup = webLookupFromEnv();
   let model = "auto";
   let agent: ScalvsAgent | undefined;
   let last: Run | undefined;
@@ -98,7 +99,7 @@ export async function chat(opts: ChatOptions): Promise<void> {
     const m = MODES[mode];
     // A SCALVS agent shapes the task with its persona before @mentions expand.
     const shaped = agent ? scalvsGoal(agent, text) : text;
-    const goal = await expandMentions(shaped, folder);
+    const goal = await expandMentions(shaped, folder, { web: webLookup });
     const startOpts: PerformOptions = {
       autonomy: m.autonomy,
       review: m.review,

@@ -9,7 +9,7 @@ import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
-import { expandMentions, findFiles, runShell } from "./mentions.js";
+import { expandMentions, findFiles, runShell, webLookupFromEnv } from "./mentions.js";
 import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
@@ -231,6 +231,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const search: SearchRoutes = opts.search ?? searchRoutesFromEnv(process.env, { prefix: "/v1/search" });
   // DeepSearch (Grok-style): several planned searches, merged sources, one cited answer.
   const deep = deepSearchRoute(process.env);
+  // @web in a goal searches with the same engines (none configured: @web stays plain text).
+  const webLookup = webLookupFromEnv(process.env);
 
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
@@ -729,7 +731,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
           const shapedWithConns = withConnections(shaped, conns);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(shapedWithConns, project) : shapedWithConns;
+          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
