@@ -33,3 +33,6 @@
 
 ## TODO scan (2026-12-03)
 - `GET /v1/code/todos?max=` (loopback only): TODO/FIXME/HACK/XXX/BUG comments with per-tag counts, AI-ignored files left out. Tests: test/code-todos.test.ts. Gate: tsc clean, vitest 76 files / 413 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Project stats (2026-12-03)
+- `GET /v1/code/stats?max=` (loopback only): lines, blank lines, files and bytes per language, AI-ignored files left out, file cap with a truncated flag. Tests: test/code-stats.test.ts. Gate: tsc clean, vitest 77 files / 415 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.

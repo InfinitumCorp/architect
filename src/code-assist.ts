@@ -759,3 +759,43 @@ export async function findTodos(code: CodebaseService, max = 200): Promise<{ tod
   }
   return { todos, counts };
 }
+
+// ───────────────────────────── Project statistics ─────────────────────────────
+
+export interface LangStat { language: string; files: number; lines: number; blank: number; bytes: number }
+
+const LANG_BY_EXT: Record<string, string> = {
+  ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
+  ".py": "Python", ".java": "Java", ".kt": "Kotlin", ".swift": "Swift", ".go": "Go", ".rs": "Rust", ".rb": "Ruby", ".php": "PHP",
+  ".c": "C", ".h": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".cs": "C#", ".html": "HTML", ".css": "CSS", ".scss": "CSS",
+  ".json": "JSON", ".md": "Markdown", ".yml": "YAML", ".yaml": "YAML", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell", ".xml": "XML", ".gradle": "Gradle",
+};
+
+/** Lines of code per language (Cursor's project insights / cloc). Read-only; AI-ignored and binary files left out. */
+export async function projectStats(code: CodebaseService, maxFiles = 5000): Promise<{ languages: LangStat[]; totals: { files: number; lines: number; blank: number; bytes: number }; truncated: boolean }> {
+  const ignored = await aiIgnored(code.root);
+  const by = new Map<string, LangStat>();
+  let seen = 0, truncated = false;
+  const walk = async (nodes: Awaited<ReturnType<CodebaseService["tree"]>>): Promise<void> => {
+    for (const n of nodes) {
+      if (truncated) return;
+      if (n.type === "dir") { if (!ignored(n.path, true)) await walk(n.children ?? []); continue; }
+      const ext = n.name.includes(".") ? n.name.slice(n.name.lastIndexOf(".")).toLowerCase() : "";
+      const language = LANG_BY_EXT[ext];
+      if (!language || ignored(n.path)) continue;
+      if (seen >= maxFiles) { truncated = true; return; }
+      let f;
+      try { f = await code.read(n.path); } catch { continue; }
+      seen++;
+      const lines = f.content.split("\n");
+      if (lines[lines.length - 1] === "") lines.pop();
+      const s = by.get(language) ?? { language, files: 0, lines: 0, blank: 0, bytes: 0 };
+      s.files++; s.lines += lines.length; s.blank += lines.filter((l) => l.trim() === "").length; s.bytes += f.bytes;
+      by.set(language, s);
+    }
+  };
+  await walk(await code.tree("", 12));
+  const languages = [...by.values()].sort((a, b) => b.lines - a.lines);
+  const totals = languages.reduce((t, s) => ({ files: t.files + s.files, lines: t.lines + s.lines, blank: t.blank + s.blank, bytes: t.bytes + s.bytes }), { files: 0, lines: 0, blank: 0, bytes: 0 });
+  return { languages, totals, truncated };
+}
