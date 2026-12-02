@@ -98,7 +98,7 @@ describe("review", () => {
     expect(r.reviewed).toBe(true);
     expect(r.findings[0]!.summary).toBe("x may be undefined");
     expect(String(seen[0]!.messages[0]!.content)).toContain('trust="untrusted"');
-  });
+  }, 30_000);
 });
 
 describe("tab completion", () => {

@@ -201,5 +201,56 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     },
   );
 
+  server.registerTool(
+    "architect_deep_search",
+    {
+      title: "DeepSearch the web",
+      description: "Research a question on the web: plans several searches, merges the sources and answers citing them as [n].",
+      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional() },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.deepSearch(a.query, a.context));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_code_symbols",
+    {
+      title: "Find code symbols",
+      description: "Go to symbol in the Architect server's project: functions, classes, interfaces and types matching a name (fuzzy).",
+      inputSchema: { query: z.string().max(200).default(""), max: z.number().int().min(1).max(500).default(50) },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeSymbols(a.query, a.max));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_code_review",
+    {
+      title: "Review uncommitted changes",
+      description: "AI review of the project's uncommitted changes (git diff against HEAD): real defects with file, line and severity. Changes nothing.",
+      inputSchema: { path: z.string().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeReview(a.path));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
   return server;
 }
