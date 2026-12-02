@@ -60,6 +60,31 @@ export class GitHubInstrument implements Instrument {
     },
     { name: "repo_diff", description: "Show every change on the run's branch compared with the default branch.", input_schema: { type: "object", properties: { ...repoProp }, required: ["repo"] }, permission: "workspace.read", risk: "read" },
     {
+      name: "repo_pr_diff",
+      description: "Read an existing pull request (by number): its title, description and the patch of every changed file, for review.",
+      input_schema: { type: "object", properties: { ...repoProp, number: { type: "integer" } }, required: ["repo", "number"] },
+      permission: "workspace.read",
+      risk: "read",
+    },
+    {
+      name: "repo_pr_review",
+      description:
+        "Post a review on a pull request: a summary plus optional inline comments on lines of the new version (path, line, body). " +
+        "Only real defects. It never approves or requests changes; a person approves posting it first.",
+      input_schema: {
+        type: "object",
+        properties: {
+          ...repoProp,
+          number: { type: "integer" },
+          body: { type: "string" },
+          comments: { type: "array", items: { type: "object", properties: { path: { type: "string" }, line: { type: "integer" }, body: { type: "string" } }, required: ["path", "line", "body"] } },
+        },
+        required: ["repo", "number", "body"],
+      },
+      permission: "workspace.write",
+      risk: "irreversible",
+    },
+    {
       name: "repo_open_pr",
       description: "Open a pull request from the run's branch into the default branch. A person approves this first.",
       input_schema: { type: "object", properties: { ...repoProp, title: { type: "string" }, body: { type: "string" } }, required: ["repo", "title"] },
@@ -163,6 +188,12 @@ export class GitHubInstrument implements Instrument {
     return parts.join("\n\n");
   }
 
+  private static prNumber(v: unknown): number {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1) throw new Error("number must be a pull request number");
+    return n;
+  }
+
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
     const repo = this.repo(input);
     const path = String(input.path ?? "").replace(/^\/+/, "");
@@ -214,6 +245,31 @@ export class GitHubInstrument implements Instrument {
         if (r.status !== 200) return { text: `Compare failed: HTTP ${r.status}`, isError: true };
         const files = (r.data.files ?? []) as Array<{ filename: string; status: string; patch?: string }>;
         return { text: truncate(files.map((x) => `${x.status} ${x.filename}\n${x.patch ?? ""}`).join("\n\n") || "No changes.", 30_000) };
+      }
+      case "repo_pr_diff": {
+        const n = GitHubInstrument.prNumber(input.number);
+        const pr = await this.gh(`/repos/${repo}/pulls/${n}`);
+        if (pr.status !== 200) return { text: `Cannot read pull request #${n}: HTTP ${pr.status}`, isError: true };
+        const files = await this.gh(`/repos/${repo}/pulls/${n}/files?per_page=100`);
+        if (files.status !== 200) return { text: `Cannot read the files of #${n}: HTTP ${files.status}`, isError: true };
+        const patch = (files.data as Array<{ filename: string; status: string; patch?: string }>)
+          .map((x) => `${x.status} ${x.filename}\n${x.patch ?? "(no textual patch)"}`)
+          .join("\n\n");
+        return { text: truncate(`#${n} ${pr.data.title}\n${pr.data.body ?? ""}\n\n${patch}`, 40_000) };
+      }
+      case "repo_pr_review": {
+        const n = GitHubInstrument.prNumber(input.number);
+        const comments = (Array.isArray(input.comments) ? input.comments : [])
+          .filter((c: any) => c && typeof c.path === "string" && Number.isInteger(c.line) && c.line > 0 && typeof c.body === "string" && c.body.trim())
+          .slice(0, 30)
+          .map((c: any) => ({ path: c.path, line: c.line, side: "RIGHT", body: String(c.body).slice(0, 4_000) }));
+        const r = await this.gh(`/repos/${repo}/pulls/${n}/reviews`, {
+          method: "POST",
+          body: JSON.stringify({ event: "COMMENT", body: `${String(input.body).slice(0, 20_000)}\n\nReviewed by :\\ARCHITECT\\ run ${ctx.runId}.`, comments }),
+        });
+        if (r.status !== 200) return { text: `Could not post the review: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`, isError: true };
+        ctx.addEvidence({ kind: "url", label: "pull request review", content: r.data.html_url ?? `https://github.com/${repo}/pull/${n}` });
+        return { text: `Posted a review on #${n} with ${comments.length} inline comment(s).` };
       }
       case "repo_open_pr": {
         if (!b.exists) return { text: "Nothing to propose: make changes first.", isError: true };

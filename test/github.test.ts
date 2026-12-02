@@ -33,6 +33,12 @@ function fakeGitHub() {
       return files.has(path) ? ok(200, { content: b64(files.get(path)!), sha: "s1", size: 10 }) : ok(404, {});
     }
     if (u.pathname.startsWith("/repos/acme/app/compare/")) return ok(200, { files: [{ filename: "src/a.ts", status: "modified", patch: "-const x = 1;\n+const x = 2;" }] });
+    if (u.pathname === "/repos/acme/app/pulls/12") return ok(200, { title: "Fix totals", body: "Totals were off." });
+    if (u.pathname === "/repos/acme/app/pulls/12/files") return ok(200, [{ filename: "src/a.ts", status: "modified", patch: "@@ -1 +1 @@\n-const x = 1;\n+const x = 2;" }]);
+    if (u.pathname === "/repos/acme/app/pulls/12/reviews" && method === "POST") {
+      (fetchImpl as unknown as { lastReview: unknown }).lastReview = body;
+      return ok(200, { html_url: "https://github.com/acme/app/pull/12#review-1" });
+    }
     if (u.pathname === "/repos/acme/app/pulls") return ok(201, { html_url: "https://github.com/acme/app/pull/7", head: body.head });
     return ok(404, { message: "no route " + u.pathname });
   }) as unknown as typeof fetch;
@@ -55,6 +61,26 @@ describe("GitHub cloud coding", () => {
     expect((await repo.execute("repo_open_pr", { repo: "acme/app", title: "Bump x" }, ctx)).text).toBe("Opened https://github.com/acme/app/pull/7");
     expect(repo.tools.find((t) => t.name === "repo_open_pr")!.risk).toBe("irreversible");
     expect(await repo.rules()).toContain("Prefer const.");
+  });
+
+  it("reads a pull request and posts a comment-only review (irreversible, so it is gated)", async () => {
+    const gh = fakeGitHub();
+    const repo = new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl });
+    expect(repo.tools.find((t) => t.name === "repo_pr_review")!.risk).toBe("irreversible");
+    expect(repo.tools.find((t) => t.name === "repo_pr_diff")!.risk).toBe("read");
+    const diff = await repo.execute("repo_pr_diff", { repo: "acme/app", number: 12 }, ctx);
+    expect(diff.text).toContain("#12 Fix totals");
+    expect(diff.text).toContain("+const x = 2;");
+    const posted = await repo.execute("repo_pr_review", {
+      repo: "acme/app", number: 12, body: "One defect.",
+      comments: [{ path: "src/a.ts", line: 1, body: "x should stay 1" }, { path: "src/a.ts", line: 0, body: "dropped" }],
+    }, ctx);
+    expect(posted.text).toContain("1 inline comment");
+    const sent = (gh.fetchImpl as unknown as { lastReview: { event: string; body: string; comments: unknown[] } }).lastReview;
+    expect(sent.event).toBe("COMMENT");
+    expect(sent.body).toContain("run_abc");
+    expect(sent.comments).toEqual([{ path: "src/a.ts", line: 1, side: "RIGHT", body: "x should stay 1" }]);
+    await expect(repo.execute("repo_pr_diff", { repo: "acme/app", number: -1 }, ctx)).rejects.toThrow(/pull request number/);
   });
 
   it("refuses repositories outside the allow list and parent paths", async () => {
