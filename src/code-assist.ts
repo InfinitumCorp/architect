@@ -571,3 +571,43 @@ export function fixInstruction(args: { message: string; line?: number; code?: st
 export const DOCSTRING_INSTRUCTION =
   "Add concise documentation comments (JSDoc/TSDoc, docstrings or the language's convention) to every exported or public function, class and type " +
   "that lacks one. Describe what it does, its parameters and its return value. Do not change any code, only add or improve comments.";
+
+// ───────────────────────────── Refactor / translate / simplify ─────────────────────────────
+
+export type RefactorKind = "extract-function" | "simplify" | "translate" | "add-types" | "add-error-handling";
+
+export const REFACTOR_KINDS: readonly RefactorKind[] = ["extract-function", "simplify", "translate", "add-types", "add-error-handling"];
+
+const cleanName = (s: unknown, max: number): string => String(s ?? "").replace(/[^A-Za-z0-9_$.+# -]/g, "").trim().slice(0, max);
+
+/**
+ * The inline-edit task for a one-file refactor (Cursor's quick refactors). It is a proposal like every inline edit:
+ * the person reviews the diff and accepts it through /v1/code/apply. Returns undefined for an unknown kind.
+ */
+export function refactorInstruction(kind: string, args: { name?: string; language?: string; startLine?: number; endLine?: number } = {}): string | undefined {
+  const lo = args.startLine && args.startLine > 0 ? Math.floor(args.startLine) : undefined;
+  const hi = args.endLine && args.endLine > 0 ? Math.floor(args.endLine) : undefined;
+  const range = lo ? ` Limit the change to lines ${lo}${hi && hi >= lo ? `-${hi}` : ""}.` : "";
+  switch (kind) {
+    case "extract-function": {
+      const name = cleanName(args.name, 60);
+      return (
+        `Extract the selected code into its own function${name ? ` named ${name}` : " with a clear name"} and call it from where the code was.${range} ` +
+        "Pass what it needs as parameters and return what the caller uses. Keep behaviour identical."
+      );
+    }
+    case "simplify":
+      return `Simplify this code: remove redundancy and dead branches, flatten needless nesting, and prefer clear names, without changing behaviour or the public API.${range}`;
+    case "translate": {
+      const lang = cleanName(args.language, 30);
+      if (!lang) return undefined;
+      return `Translate this file's code to ${lang}, idiomatically, keeping the same behaviour, structure and public names where the language allows. Keep comments.`;
+    }
+    case "add-types":
+      return `Add precise type annotations (no \`any\`) to the untyped parameters, returns and variables.${range} Do not change runtime behaviour.`;
+    case "add-error-handling":
+      return `Add error handling where the code can fail (I/O, parsing, network, missing values): handle or propagate with a useful message and never swallow errors silently.${range} Keep the happy path unchanged.`;
+    default:
+      return undefined;
+  }
+}

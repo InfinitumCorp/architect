@@ -93,3 +93,15 @@ describe("fix and docstring tasks", () => {
     expect(DOCSTRING_INSTRUCTION).toContain("Do not change any code");
   });
 });
+
+describe("refactor tasks", () => {
+  it("builds bounded refactor instructions and rejects unknown kinds", async () => {
+    const { refactorInstruction } = await import("../src/code-assist.js");
+    expect(refactorInstruction("extract-function", { name: "parse$Row; rm -rf", startLine: 4, endLine: 9 })).toContain("lines 4-9");
+    expect(refactorInstruction("extract-function", { name: "parseRow" })).toContain("named parseRow");
+    expect(refactorInstruction("translate", {})).toBeUndefined();
+    expect(refactorInstruction("translate", { language: "Python" })).toContain("to Python");
+    expect(refactorInstruction("simplify")).toContain("without changing behaviour");
+    expect(refactorInstruction("nope")).toBeUndefined();
+  });
+});

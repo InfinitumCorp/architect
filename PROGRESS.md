@@ -6,3 +6,6 @@
 - Device 14840705AJ005129: debug APK installed, launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - AdMob: ARCHITECT's in-repo IDs only (AdsConfig); TEST interstitial `ca-app-pub-3940256099942544/1033173712` is TEST, debug builds only.
 - HRVST: `web/hrvst-usage.js` is byte-identical (modulo line endings) to the official `src/collector/hrvst-usage.js`; idle until a real origin is configured.
+
+## Refactor proposals (2026-12-03)
+- `POST /v1/code/refactor` {path, kind: extract-function|simplify|translate|add-types|add-error-handling, ...}: reviewable proposal via /v1/code/apply, like inline edit. Tests added. Gate re-run: tsc clean, vitest pass, Android assembleDebug + testDebugUnitTest OK.
