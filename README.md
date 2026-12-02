@@ -201,7 +201,8 @@ a one-screen app with four views, in the Infinitum house style:
 
 - **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
-  message; `!command` runs one command in the project; images can be attached.
+  message, `@symbol:Name` a function's or class's definition, and `@git` the uncommitted diff and recent
+  commits (Cursor's @Code and @Git); `!command` runs one command in the project; images can be attached.
 - **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
   file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
   jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K

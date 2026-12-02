@@ -7,7 +7,7 @@ import { Architect, validImages } from "../src/architect.js";
 import type { Brain, TurnRequest } from "../src/brain.js";
 import { RouterBrain } from "../src/brains/router.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { expandMentions, findFiles, MENTION_MARK, mentionedPaths, runShell } from "../src/mentions.js";
+import { expandMentions, findFiles, MENTION_MARK, mentionedPaths, mentionedSymbols, runShell } from "../src/mentions.js";
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 
@@ -92,6 +92,22 @@ describe("@-mentions and ! commands", () => {
     expect(files).not.toContain("secret");
     expect(await expandMentions("nothing here", root)).toBe("nothing here");
   });
+
+  it("attaches @symbol:Name definitions and @git changes", async () => {
+    expect(mentionedSymbols("see @symbol:Button and @symbol:x-y")).toEqual(["Button", "x"]);
+    const goal = await expandMentions("Use @symbol:Button here", root);
+    expect(goal.split(MENTION_MARK)[1]).toContain("@symbol:Button (const in src/ui/Button.tsx:1)");
+    expect(await expandMentions("@symbol:Nope", root)).toBe("@symbol:Nope");
+    // Not a git repository yet: @git attaches nothing.
+    expect(await expandMentions("explain @git", root)).toBe("explain @git");
+    const { execFileSync } = await import("node:child_process");
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: root });
+    g("init", "-q"); g("add", "-A"); g("commit", "-qm", "first commit");
+    await writeFile(path.join(root, "README.md"), "# Demo 2\n");
+    const withGit = (await expandMentions("explain @git", root)).split(MENTION_MARK)[1]!;
+    expect(withGit).toContain("first commit");
+    expect(withGit).toContain("+# Demo 2");
+  }, 30_000);
 
   it("runs a command in the project", async () => {
     const r = await runShell('node -e "console.log(process.cwd())"', root);
