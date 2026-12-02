@@ -1,3 +1,4 @@
+import { gitStatus, gitBranches, gitLog, gitBlame } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -544,6 +545,23 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const b = await body(req);
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await releaseNotes(codebase, brain, { from: typeof b.from === "string" ? b.from : undefined, to: typeof b.to === "string" ? b.to : undefined }));
+          }
+          // Source control, read-only: status, branches, history (per file too) and blame.
+          if (id === "git" && req.method === "GET") {
+            needLocal();
+            try {
+              if (action === "status") return json(res, 200, await gitStatus(codebase));
+              if (action === "branches") return json(res, 200, await gitBranches(codebase));
+              if (action === "log") return json(res, 200, await gitLog(codebase, { path: url.searchParams.get("path") || undefined, max: Number(url.searchParams.get("max")) || undefined }));
+              if (action === "blame") {
+                const p = String(url.searchParams.get("path") ?? "");
+                if (!p) throw new HttpError(400, "path is required");
+                return json(res, 200, await gitBlame(codebase, p));
+              }
+            } catch (err) {
+              if (err instanceof HttpError) throw err;
+              throw new HttpError(400, err instanceof Error ? err.message : String(err));
+            }
           }
           if (id === "references" && req.method === "GET") {
             needLocal();

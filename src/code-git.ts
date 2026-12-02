@@ -1,0 +1,130 @@
+import { execFile } from "node:child_process";
+import type { CodebaseService } from "./code.js";
+import { aiIgnored } from "./ignore.js";
+
+// Read-only source control for the Code IDE (Cursor's Source Control / GitLens-style views).
+// Only `git` is run, via execFile (never a shell); nothing is staged, committed or changed.
+
+function run(root: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("git", ["--no-pager", ...args], { cwd: root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
+      resolve(err && !stdout ? null : String(stdout || ""));
+    });
+  });
+}
+
+const inRepo = async (root: string) => (await run(root, ["rev-parse", "--is-inside-work-tree"]))?.trim() === "true";
+
+export interface ChangedFile { path: string; index: string; worktree: string; renamedFrom?: string }
+export interface GitStatus {
+  git: boolean;
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  files: ChangedFile[];
+  clean: boolean;
+}
+
+/** Parse `git status --porcelain=v1 -b -z` output. */
+export function parseStatus(out: string): Omit<GitStatus, "git" | "clean"> {
+  const parts = out.split("\0");
+  let branch: string | null = null, upstream: string | null = null, ahead = 0, behind = 0;
+  const files: ChangedFile[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]!;
+    if (!p) continue;
+    if (p.startsWith("## ")) {
+      const m = /^## (?:No commits yet on |Initial commit on )?(.+?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/.exec(p);
+      if (m) {
+        branch = m[1]!.startsWith("HEAD (no branch)") ? null : m[1]!;
+        upstream = m[2] ?? null;
+        const a = /ahead (\d+)/.exec(m[3] ?? ""), b = /behind (\d+)/.exec(m[3] ?? "");
+        ahead = a ? Number(a[1]) : 0;
+        behind = b ? Number(b[1]) : 0;
+      }
+      continue;
+    }
+    const index = p[0]!, worktree = p[1]!, file = p.slice(3);
+    const entry: ChangedFile = { path: file, index, worktree };
+    // With -z a rename/copy is followed by a second NUL-separated field: the original path.
+    if (index === "R" || index === "C" || worktree === "R" || worktree === "C") entry.renamedFrom = parts[++i];
+    files.push(entry);
+  }
+  return { branch, upstream, ahead, behind, files };
+}
+
+export async function gitStatus(code: CodebaseService): Promise<GitStatus> {
+  const root = code.root;
+  if (!(await inRepo(root))) return { git: false, branch: null, upstream: null, ahead: 0, behind: 0, files: [], clean: true };
+  const out = (await run(root, ["status", "--porcelain=v1", "-b", "-z", "--untracked-files=normal"])) ?? "";
+  const s = parseStatus(out);
+  const ignored = await aiIgnored(root);
+  const files = s.files.filter((f) => !ignored(f.path));
+  return { git: true, ...s, files, clean: files.length === 0 };
+}
+
+export interface Branch { name: string; current: boolean; upstream: string | null; sha: string; subject: string }
+
+export async function gitBranches(code: CodebaseService): Promise<{ git: boolean; branches: Branch[] }> {
+  const root = code.root;
+  if (!(await inRepo(root))) return { git: false, branches: [] };
+  const out = (await run(root, ["for-each-ref", "refs/heads", "--format=%(HEAD)\t%(refname:short)\t%(upstream:short)\t%(objectname:short)\t%(subject)"])) ?? "";
+  const branches = out.split("\n").filter(Boolean).map((l) => {
+    const [head, name, upstream, sha, ...subject] = l.split("\t");
+    return { name: name!, current: head === "*", upstream: upstream || null, sha: sha!, subject: subject.join("\t") };
+  });
+  return { git: true, branches };
+}
+
+export interface Commit { sha: string; author: string; date: string; subject: string }
+
+/** Recent commits, optionally only those touching one project file (follows renames). */
+export async function gitLog(code: CodebaseService, opts: { path?: string; max?: number } = {}): Promise<{ git: boolean; commits: Commit[] }> {
+  const root = code.root;
+  if (!(await inRepo(root))) return { git: false, commits: [] };
+  const max = Math.min(Math.max(opts.max ?? 30, 1), 200);
+  const args = ["log", `-${max}`, "--format=%h%x09%an%x09%aI%x09%s"];
+  if (opts.path) {
+    const rel = code.rel(await code.resolve(opts.path));
+    await code.assertAiAllowed(rel);
+    args.push("--follow", "--", rel);
+  }
+  const out = (await run(root, args)) ?? "";
+  const commits = out.split("\n").filter(Boolean).map((l) => {
+    const [sha, author, date, ...subject] = l.split("\t");
+    return { sha: sha!, author: author!, date: date!, subject: subject.join("\t") };
+  });
+  return { git: true, commits };
+}
+
+export interface BlameLine { line: number; sha: string; author: string; date: string; summary: string }
+
+/** Parse `git blame --line-porcelain` output into one record per line. */
+export function parseBlame(out: string): BlameLine[] {
+  const lines: BlameLine[] = [];
+  let cur: Partial<BlameLine> | null = null;
+  for (const l of out.split("\n")) {
+    const head = /^([0-9a-f]{7,40}) \d+ (\d+)(?: \d+)?$/.exec(l);
+    if (head) { cur = { sha: head[1]!.slice(0, 8), line: Number(head[2]) }; continue; }
+    if (!cur) continue;
+    if (l.startsWith("author ")) cur.author = l.slice(7);
+    else if (l.startsWith("author-time ")) cur.date = new Date(Number(l.slice(12)) * 1000).toISOString();
+    else if (l.startsWith("summary ")) cur.summary = l.slice(8);
+    else if (l.startsWith("\t")) {
+      lines.push({ line: cur.line!, sha: cur.sha!, author: cur.author ?? "", date: cur.date ?? "", summary: cur.summary ?? "" });
+      cur = null;
+    }
+  }
+  return lines;
+}
+
+/** Who last changed each line (GitLens-style blame) for one project file. */
+export async function gitBlame(code: CodebaseService, relPath: string): Promise<{ git: boolean; path: string; lines: BlameLine[] }> {
+  const root = code.root;
+  const rel = code.rel(await code.resolve(relPath));
+  await code.assertAiAllowed(rel);
+  if (!(await inRepo(root))) return { git: false, path: rel, lines: [] };
+  const out = await run(root, ["blame", "--line-porcelain", "--", rel]);
+  return { git: true, path: rel, lines: out ? parseBlame(out) : [] };
+}

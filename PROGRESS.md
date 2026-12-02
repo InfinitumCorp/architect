@@ -12,3 +12,6 @@
 
 ## Release notes (2026-12-03)
 - `POST /v1/code/changelog` {from?, to?}: release notes from commit subjects since the latest tag (git read-only), with tests. Gate: tsc clean, vitest 72 files / 397 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 8s, 0 FATAL EXCEPTION.
+
+## Source control, read-only (2026-12-03)
+- `GET /v1/code/git/{status|branches|log|blame}` (loopback only): changed files (AI-ignored hidden), branches with upstream, history (per file, follows renames), line blame. `git` via execFile only; nothing staged or changed. Tests: test/code-git.test.ts. Gate: tsc clean, vitest 73 files / 403 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
