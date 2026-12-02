@@ -11,9 +11,25 @@ const el = (tag, props = {}, ...children) => {
 let client = createClient();
 let timer = 0;
 
+// [HRVST] usage collection (official client, hrvst-usage.js), relayed through rchtch.app so the
+// extension's connect-src stays as it is. Event names and small props only; never goals or ids.
+let cidToken = "";
+const usage = globalThis.HRVSTUsage?.init({ app: "architect", endpoint: `${DEFAULT_BASE}/hrvst-usage`, token: () => cidToken || null });
+const track = (name, props) => {
+  try {
+    usage?.track(name, { surface: "chrome-extension", ...props });
+  } catch {
+    /* usage never blocks the panel */
+  }
+};
+
 async function loadClient() {
   const token = (await session())?.token || "";
   client = createClient({ base: DEFAULT_BASE, token });
+  if (token !== cidToken) {
+    cidToken = token;
+    if (token) window.dispatchEvent(new Event("cumulus-id"));
+  }
   return token;
 }
 
@@ -98,15 +114,15 @@ function renderRuns(runs) {
     if (run.verdict?.summary) item.append(el("div", { className: "small muted", textContent: run.verdict.summary }));
     if (planWaiting(run)) {
       item.append(el("ol", { className: "small" }, ...(run.score?.steps || []).map((s) => el("li", { textContent: s.title }))));
-      item.append(el("button", { className: "btn primary", type: "button", textContent: "Approve plan", onclick: guard(async () => { await client.perform(run.id); await refresh(); }) }));
+      item.append(el("button", { className: "btn primary", type: "button", textContent: "Approve plan", onclick: guard(async () => { await client.perform(run.id); track("do.post.runs.perform"); await refresh(); }) }));
     }
     if (!FINAL.has(run.status) && run.status !== "composed") {
-      item.append(el("button", { className: "btn", type: "button", textContent: "Cancel", onclick: guard(async () => { await client.cancel(run.id); await refresh(); }) }));
+      item.append(el("button", { className: "btn", type: "button", textContent: "Cancel", onclick: guard(async () => { await client.cancel(run.id); track("do.post.runs.cancel"); await refresh(); }) }));
     }
     if (!FINAL.has(run.status)) {
       // Comments reach a performing run on its next turn, without stopping it.
       const box = el("input", { className: "input", placeholder: "Comment for Architect" });
-      const send = guard(async () => { await client.comment(run.id, box.value); box.value = ""; await refresh(); });
+      const send = guard(async () => { await client.comment(run.id, box.value); track("do.post.runs.comments"); box.value = ""; await refresh(); });
       box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
       item.append(el("div", { className: "row" }, box, el("button", { className: "btn", type: "button", textContent: "Send", onclick: send })));
     }
@@ -119,7 +135,7 @@ function renderApprovals(approvals) {
   list.replaceChildren();
   for (const a of approvals) {
     const note = el("input", { className: "input", placeholder: "Note (optional)" });
-    const decide = (ok) => guard(async () => { await client.decide(a.id, ok, note.value.trim()); await refresh(); });
+    const decide = (ok) => guard(async () => { await client.decide(a.id, ok, note.value.trim()); track("do.post.approvals", { approved: ok }); await refresh(); });
     list.append(el("li", {},
       el("div", { textContent: a.reason }),
       a.tool ? el("div", { className: "small muted", textContent: `${a.tool}${a.risk ? " · " + a.risk : ""}` }) : null,
@@ -171,6 +187,7 @@ $("new-run").addEventListener("submit", (e) => {
       goal: $("goal").value, startUrl: $("start-url").value, ...MODES[$("mode").value],
       sameSite: $("same-site").checked, agent: $("agent").value,
     });
+    track("do.post.runs", { mode: $("mode").value });
     $("goal").value = "";
     $("start-url").value = "";
     if (run?.id) await refresh();
@@ -190,6 +207,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 (async () => {
   await loadClient();
+  track("app.open", { platform: "chrome-extension" });
   const { draft } = await chrome.storage.session.get("draft");
   applyDraft(draft);
   await refresh();
