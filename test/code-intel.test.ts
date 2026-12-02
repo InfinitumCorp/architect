@@ -118,3 +118,23 @@ describe("tab completion", () => {
     expect(msg).toContain("<after_cursor>\n\n}\n</after_cursor>");
   });
 });
+
+describe("file outline", () => {
+  it("lists one file's symbols in order and refuses ignored files", async () => {
+    const { fileOutline } = await import("../src/code-symbols.js");
+    const d2 = await mkdtemp(path.join(tmpdir(), "outline-"));
+    await mkdir(path.join(d2, "src"));
+    await writeFile(path.join(d2, "src", "o.ts"), "export function parseOrder(x: string) {\n  return x;\n}\nexport class OrderBook {}\nexport const total = (a: number) => a;\n");
+    await writeFile(path.join(d2, "src", "b.py"), "def place_order(x):\n    pass\n");
+    await writeFile(path.join(d2, ".architectignore"), "src/b.py\n");
+    try {
+      const o = await fileOutline(new CodebaseService(d2), "src/o.ts");
+      expect(o.path).toBe("src/o.ts");
+      expect(o.symbols.map((s) => `${s.name}:${s.line}`)).toEqual(["parseOrder:1", "OrderBook:4", "total:5"]);
+      await expect(fileOutline(new CodebaseService(d2), "src/b.py")).rejects.toThrow(/excluded/);
+      await expect(fileOutline(new CodebaseService(d2), "../x")).rejects.toThrow();
+    } finally {
+      await rm(d2, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});

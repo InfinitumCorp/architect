@@ -39,3 +39,6 @@
 
 ## Dependencies (2026-12-03)
 - `GET /v1/code/dependencies` (loopback only): declared dependencies from top-level package.json, requirements.txt, go.mod and Cargo.toml, AI-ignored manifests left out. Tests: test/code-deps.test.ts. Gate: tsc clean, vitest 78 files / 417 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## File outline (2026-12-03)
+- `GET /v1/code/outline?path=` (loopback only): one file's symbols in source order, AI-ignored files refused. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 78 files / 418 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.

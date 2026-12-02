@@ -108,3 +108,10 @@ export async function searchSymbols(code: CodebaseService, query = "", max = 100
   if (query) found.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path) || a.line - b.line);
   return found.slice(0, limit).map(({ score: _s, ...s }) => s);
 }
+
+/** Outline of one file (Cursor's Outline view): its symbols in source order. Refuses AI-ignored files. */
+export async function fileOutline(code: CodebaseService, relPath: string): Promise<{ path: string; symbols: CodeSymbol[] }> {
+  const file = await code.read(relPath);
+  if ((await aiIgnored(code.root))(file.path)) throw new Error(`${file.path} is excluded from AI by the project's ignore file`);
+  return { path: file.path, symbols: symbolsIn(file.path, file.content) };
+}

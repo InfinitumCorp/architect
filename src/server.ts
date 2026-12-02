@@ -30,7 +30,7 @@ import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
-import { searchSymbols } from "./code-symbols.js";
+import { fileOutline, searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
@@ -494,6 +494,16 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const q = String(url.searchParams.get("q") ?? "");
             const max = Number(url.searchParams.get("max")) || 100;
             return json(res, 200, { symbols: await searchSymbols(codebase, q, max) });
+          }
+          if (id === "outline" && req.method === "GET") {
+            needLocal();
+            const p = String(url.searchParams.get("path") ?? "");
+            if (!p) throw new HttpError(400, "path is required");
+            try {
+              return json(res, 200, await fileOutline(codebase, p));
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : "cannot outline that file");
+            }
           }
           if (id === "stats" && req.method === "GET") {
             needLocal();
