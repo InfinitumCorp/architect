@@ -6,6 +6,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { CodebaseService } from "./code.js";
+import { aiIgnored } from "./ignore.js";
 
 export interface CodeSymbol {
   name: string;
@@ -82,12 +83,14 @@ export async function searchSymbols(code: CodebaseService, query = "", max = 100
   const limit = Math.min(Math.max(max, 1), 1000);
   const found: Array<CodeSymbol & { score: number }> = [];
   let files = 0;
+  const ignored = await aiIgnored(code.root);
   const walk = async (dir: string): Promise<void> => {
     if (files > 5000) return;
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     for (const e of entries) {
       if (SKIP.has(e.name)) continue;
       const full = path.join(dir, e.name);
+      if (ignored(code.rel(full), e.isDirectory())) continue;
       if (e.isDirectory()) await walk(full);
       else if (e.isFile() && RULES[path.extname(e.name).toLowerCase()]) {
         files++;

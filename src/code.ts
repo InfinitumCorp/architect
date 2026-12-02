@@ -14,6 +14,7 @@ import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
 import { truncate } from "./policy.js";
 import { toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { aiIgnored } from "./ignore.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -181,6 +182,7 @@ export class CodebaseService {
       throw new Error("invalid search pattern");
     }
     const hits: Array<{ path: string; line: number; text: string }> = [];
+    const ignored = await aiIgnored(this.root);
     const walk = async (dir: string): Promise<void> => {
       if (hits.length >= max) return;
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -188,6 +190,7 @@ export class CodebaseService {
         if (hits.length >= max) return;
         if (SKIP.has(e.name)) continue;
         const full = path.join(dir, e.name);
+        if (ignored(this.rel(full), e.isDirectory())) continue;
         if (e.isDirectory()) {
           await walk(full);
         } else if (e.isFile()) {
@@ -241,6 +244,11 @@ export class CodebaseService {
     await rm(full, { force: true });
   }
 
+  /** Refuse to send a file listed in .architectignore / .cursorignore to a model. */
+  async assertAiAllowed(rel: string): Promise<void> {
+    if ((await aiIgnored(this.root))(rel)) throw new Error(`${rel} is excluded from AI by the project's ignore file`);
+  }
+
   private brainOf(model?: string): Brain {
     const b = this.opts.brainFor ? this.opts.brainFor(model) : this.opts.brain;
     if (!b) throw new Error("no AI model is configured for code edits");
@@ -259,6 +267,7 @@ export class CodebaseService {
   }): Promise<EditProposal> {
     const full = await this.resolve(args.path);
     const rel = this.rel(full);
+    await this.assertAiAllowed(rel);
     const before = await readFile(full, "utf8").catch(() => "");
     const brain = this.brainOf(args.model);
     const region =
@@ -282,9 +291,10 @@ export class CodebaseService {
   }): Promise<EditProposal> {
     const brain = this.brainOf(args.model);
     const ctxParts: string[] = [];
+    const ignored = await aiIgnored(this.root);
     for (const rel of args.context.slice(0, 20)) {
       const full = await this.resolve(rel).catch(() => null);
-      if (!full) continue;
+      if (!full || ignored(this.rel(full))) continue;
       const text = await readFile(full, "utf8").catch(() => null);
       if (text === null || text.includes("\0")) continue;
       ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);

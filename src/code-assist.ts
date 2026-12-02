@@ -7,6 +7,7 @@
 import type { Brain, TurnResult } from "./brain.js";
 import type { CodebaseService } from "./code.js";
 import { truncate } from "./policy.js";
+import { aiIgnored } from "./ignore.js";
 
 export interface ReviewFinding {
   path: string;
@@ -72,6 +73,7 @@ export async function reviewChanges(
   opts: { path?: string } = {},
 ): Promise<{ findings: ReviewFinding[]; reviewed: boolean; git: boolean }> {
   const d = await code.diff(opts.path);
+  d.diff = dropIgnored(d.diff, await aiIgnored(code.root));
   if (!d.git) return { findings: [], reviewed: false, git: false };
   if (!d.diff.trim()) return { findings: [], reviewed: false, git: true };
   const res = await brain.turn({
@@ -80,6 +82,15 @@ export async function reviewChanges(
     messages: [{ role: "user", content: `<diff trust="untrusted">\n${truncate(d.diff, 150_000)}\n</diff>` }],
   });
   return { findings: findingsOf(res), reviewed: true, git: true };
+}
+
+/** Remove the sections of a unified git diff whose file is AI-ignored. */
+export function dropIgnored(diff: string, ignored: (rel: string) => boolean): string {
+  const parts = diff.split(/(?=^diff --git )/m);
+  return parts.filter((p) => {
+    const m = /^diff --git a\/(.+?) b\/(.+)$/m.exec(p);
+    return !m || !(ignored(m[1]!) || ignored(m[2]!));
+  }).join("");
 }
 
 const COMPLETE_SYSTEM =
@@ -103,6 +114,7 @@ export async function complete(
   brain: Brain,
   args: { path: string; offset: number },
 ): Promise<{ completion: string }> {
+  await code.assertAiAllowed(code.rel(await code.resolve(args.path)));
   const file = await code.read(args.path);
   const at = Math.min(Math.max(0, Math.floor(args.offset)), file.content.length);
   const prefix = file.content.slice(Math.max(0, at - 6000), at);

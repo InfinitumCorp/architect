@@ -9,6 +9,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
+import { aiIgnored } from "./ignore.js";
 
 /** Separates the person's words from the attached file contents in a goal. */
 export const MENTION_MARK = "\n\n--- Files mentioned ---\n";
@@ -103,6 +104,7 @@ async function symbolContext(root: string, name: string): Promise<string | undef
 export async function expandMentions(goal: string, root: string): Promise<string> {
   const parts: string[] = [];
   let total = 0;
+  const ignored = await aiIgnored(root);
   for (const name of mentionedSymbols(goal)) {
     const ctx = await symbolContext(root, name);
     if (ctx && total + ctx.length <= TOTAL) { parts.push(ctx); total += ctx.length; }
@@ -115,11 +117,11 @@ export async function expandMentions(goal: string, root: string): Promise<string
       continue;
     }
     const abs = inside(root, rel);
-    if (!abs) continue;
+    if (!abs || ignored(rel)) continue;
     const info = await stat(abs).catch(() => undefined);
     if (!info) continue;
     if (info.isDirectory()) {
-      const files = (await projectFiles(root)).filter((f) => f.startsWith(`${rel.replace(/\/$/, "")}/`));
+      const files = (await projectFiles(root)).filter((f) => f.startsWith(`${rel.replace(/\/$/, "")}/`) && !ignored(f));
       parts.push(`@${rel} (folder):\n${files.slice(0, 200).join("\n")}${files.length > 200 ? `\n… ${files.length - 200} more` : ""}`);
       continue;
     }

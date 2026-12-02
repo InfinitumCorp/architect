@@ -458,7 +458,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
         } catch (err) {
           if (err instanceof HttpError) throw err;
           const msg = err instanceof Error ? err.message : String(err);
-          if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no/.test(msg)) {
+          if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no|excluded from AI/.test(msg)) {
             throw new HttpError(400, msg);
           }
           throw err;
