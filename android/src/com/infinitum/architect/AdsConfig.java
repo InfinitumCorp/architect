@@ -12,13 +12,17 @@ import android.content.pm.ApplicationInfo;
  * before, when {@link #ADS_ENABLED} is false, consent is refused, or the ad fails to load.
  *
  * The real AdMob App ID is in AndroidManifest.xml (com.google.android.gms.ads.APPLICATION_ID)
- * and is repeated here as {@link #APP_ID}. Ads stay off until ADS_ENABLED is flipped to true.
+ * and is repeated here as {@link #APP_ID}. {@link #ADS_ENABLED} is the single switch.
  */
 public final class AdsConfig {
     private AdsConfig() {}
 
-    /** Flip to true only after review. Release and debug both ship false. */
-    public static final boolean ADS_ENABLED = false;
+    /**
+     * Ads are on. Debuggable builds request Google's TEST units only; release builds request
+     * Architect's own banner unit. Nothing shows until UMP consent allows ad requests and a
+     * banner actually loads, so the screens are unchanged otherwise.
+     */
+    public static final boolean ADS_ENABLED = true;
 
     public static final String APP_ID = "ca-app-pub-7308175971826620~4710486258";
     /** Google's official TEST banner unit. */
