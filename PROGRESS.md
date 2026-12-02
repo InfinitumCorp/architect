@@ -21,3 +21,6 @@
 
 ## Merge conflict resolution (2026-12-03)
 - `GET /v1/code/git/conflicts` lists unmerged files with their remaining conflict blocks; `POST /v1/code/resolve` {path} returns a reviewable proposal that removes the markers (accepted through /v1/code/apply, like inline edit). Tests added in test/code-git.test.ts. Gate: tsc clean, vitest 74 files / 407 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Commit view (2026-12-03)
+- `GET /v1/code/git/show?ref=` (loopback only): one commit's header and patch, AI-ignored files left out, ref validated. Tests in test/code-git.test.ts. Gate: tsc clean, vitest 74 files / 408 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.

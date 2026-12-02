@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
+import { dropIgnored, safeRef } from "./code-assist.js";
 
 // Read-only source control for the Code IDE (Cursor's Source Control / GitLens-style views).
 // Only `git` is run, via execFile (never a shell); nothing is staged, committed or changed.
@@ -151,4 +152,24 @@ export async function gitConflicts(code: CodebaseService): Promise<{ git: boolea
     files.push({ path: f.path, state, blocks });
   }
   return { git: true, files };
+}
+
+// ───────────────────────────── Commit view ─────────────────────────────
+
+export interface CommitView { git: boolean; ref: string; sha: string; author: string; date: string; subject: string; body: string; patch: string; truncated: boolean }
+
+/** One commit as a read-only view (Cursor's / GitLens' commit details): header plus patch, AI-ignored files left out. */
+export async function gitShow(code: CodebaseService, ref: string, maxBytes = 200_000): Promise<CommitView> {
+  const empty: CommitView = { git: false, ref, sha: "", author: "", date: "", subject: "", body: "", patch: "", truncated: false };
+  if (!safeRef(ref)) throw new Error("invalid ref");
+  const root = code.root;
+  if (!(await inRepo(root))) return empty;
+  const sep = String.fromCharCode(30);
+  const head = await run(root, ["show", "-s", `--format=%H${sep}%an${sep}%aI${sep}%s${sep}%b`, ref, "--"]);
+  if (!head) throw new Error(`unknown ref: ${ref}`);
+  const [sha = "", author = "", date = "", subject = "", ...rest] = head.trimEnd().split(sep);
+  const raw = (await run(root, ["show", "--format=", "--no-color", "--patch", ref, "--"])) ?? "";
+  const kept = dropIgnored(raw, await aiIgnored(root));
+  const truncated = kept.length > maxBytes;
+  return { git: true, ref, sha, author, date, subject, body: rest.join(sep).trim(), patch: truncated ? kept.slice(0, maxBytes) : kept, truncated };
 }

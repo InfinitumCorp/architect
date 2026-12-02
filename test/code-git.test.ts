@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodebaseService } from "../src/code.js";
-import { gitBlame, gitBranches, gitLog, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
+import { gitBlame, gitBranches, gitLog, gitShow, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
 
 let dir: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
@@ -86,5 +86,17 @@ describe("merge conflicts", () => {
       expect(r.files).toEqual([{ path: "f.txt", state: "UU", blocks: 1 }]);
       expect((await gitConflicts(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).files).toEqual([]);
     } finally { await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  });
+});
+
+describe("commit view", () => {
+  it("shows a commit's header and patch, rejects bad refs", async () => {
+    const c = new CodebaseService(dir);
+    const v = await gitShow(c, "HEAD");
+    expect(v).toMatchObject({ git: true, subject: "change second line", author: "Tess", truncated: false });
+    expect(v.sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(v.patch).toContain("+TWO");
+    await expect(gitShow(c, "--output=x")).rejects.toThrow("invalid ref");
+    await expect(gitShow(c, "nope")).rejects.toThrow("unknown ref");
   });
 });
