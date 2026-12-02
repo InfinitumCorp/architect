@@ -10,7 +10,7 @@
  *   HRVST_USAGE_ENDPOINT   the HRVST server's usage base, https and ending in /v1/usage
  *                          (http only for localhost). Unset: nothing is sent (no HRVST server known).
  *
- * The page never talks to HRVST directly. It sends to this server's own /hrvst-usage/{events,consents},
+ * The page never talks to HRVST directly. It sends to this server's own /hrvst-usage/{events,consents,assign},
  * which relays the request with the person's Cumulus ID bearer to HRVST_USAGE_ENDPOINT. So the page's
  * CSP stays connect-src 'self' and no new origin is allowed in the browser.
  */
@@ -18,7 +18,8 @@ export type UsageEnv = Record<string, string | undefined>;
 
 /** The same-origin path the page sends to. */
 export const USAGE_RELAY = "/hrvst-usage";
-const RELAYED = new Set(["events", "consents"]);
+/** The official client posts batches, the collection record and experiment assignment. */
+const RELAYED = new Set(["events", "consents", "assign"]);
 /** HRVST takes at most 100 events per batch; this is far above that batch's size. */
 const MAX_BODY = 64 * 1024;
 
@@ -73,7 +74,7 @@ const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /**
- * Relays POST /hrvst-usage/{events,consents} to HRVST with the caller's own bearer. Returns null for
+ * Relays POST /hrvst-usage/{events,consents,assign} to HRVST with the caller's own bearer. Returns null for
  * any other path. Nothing is stored here; HRVST checks the Cumulus ID token itself.
  */
 export async function relayUsage(req: Request, env: UsageEnv, fetcher: typeof fetch = fetch): Promise<Response | null> {
