@@ -173,3 +173,20 @@ export async function gitShow(code: CodebaseService, ref: string, maxBytes = 200
   const truncated = kept.length > maxBytes;
   return { git: true, ref, sha, author, date, subject, body: rest.join(sep).trim(), patch: truncated ? kept.slice(0, maxBytes) : kept, truncated };
 }
+
+// ───────────────────────────── Working-tree diff ─────────────────────────────
+
+export interface WorkingDiff { git: boolean; staged: boolean; path: string | null; patch: string; truncated: boolean }
+
+/** Uncommitted changes as a read-only patch (Cursor's Source Control diff), optionally staged-only or one file. AI-ignored files left out. */
+export async function gitDiff(code: CodebaseService, opts: { path?: string; staged?: boolean; maxBytes?: number } = {}): Promise<WorkingDiff> {
+  const staged = !!opts.staged, rel = opts.path ? opts.path.replaceAll("\\", "/") : null;
+  const empty: WorkingDiff = { git: false, staged, path: rel, patch: "", truncated: false };
+  if (rel !== null && (rel.startsWith("/") || rel.startsWith("-") || rel.split("/").includes(".."))) throw new Error("invalid path");
+  const root = code.root;
+  if (!(await inRepo(root))) return empty;
+  const args = ["diff", "--no-color", "--patch", ...(staged ? ["--cached"] : []), "--", ...(rel ? [rel] : [])];
+  const kept = dropIgnored((await run(root, args)) ?? "", await aiIgnored(root));
+  const max = opts.maxBytes ?? 200_000, truncated = kept.length > max;
+  return { git: true, staged, path: rel, patch: truncated ? kept.slice(0, max) : kept, truncated };
+}

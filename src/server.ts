@@ -1,4 +1,4 @@
-import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, countConflictBlocks } from "./code-git.js";
+import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, countConflictBlocks } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -555,6 +555,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
               if (action === "log") return json(res, 200, await gitLog(codebase, { path: url.searchParams.get("path") || undefined, max: Number(url.searchParams.get("max")) || undefined }));
               if (action === "conflicts") return json(res, 200, await gitConflicts(codebase));
               if (action === "show") return json(res, 200, await gitShow(codebase, String(url.searchParams.get("ref") ?? "HEAD")));
+              if (action === "diff") return json(res, 200, await gitDiff(codebase, { path: url.searchParams.get("path") || undefined, staged: url.searchParams.get("staged") === "1" }));
               if (action === "blame") {
                 const p = String(url.searchParams.get("path") ?? "");
                 if (!p) throw new HttpError(400, "path is required");

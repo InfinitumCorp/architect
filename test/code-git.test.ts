@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodebaseService } from "../src/code.js";
-import { gitBlame, gitBranches, gitLog, gitShow, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
+import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
 
 let dir: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
@@ -98,5 +98,20 @@ describe("commit view", () => {
     expect(v.patch).toContain("+TWO");
     await expect(gitShow(c, "--output=x")).rejects.toThrow("invalid ref");
     await expect(gitShow(c, "nope")).rejects.toThrow("unknown ref");
+  });
+});
+
+describe("working-tree diff", () => {
+  it("shows uncommitted changes, per file, staged or not, hiding bad paths", async () => {
+    const c = new CodebaseService(dir);
+    const d = await gitDiff(c);
+    expect(d).toMatchObject({ git: true, staged: false, truncated: false });
+    expect(d.patch).toContain("+three");
+    expect(d.patch).not.toContain("secret.txt");
+    expect((await gitDiff(c, { path: "a.txt" })).patch).toContain("a.txt");
+    expect((await gitDiff(c, { staged: true })).patch).toBe("");
+    await expect(gitDiff(c, { path: "../x" })).rejects.toThrow("invalid path");
+    await expect(gitDiff(c, { path: "--output=x" })).rejects.toThrow("invalid path");
+    expect((await gitDiff(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
   });
 });
