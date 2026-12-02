@@ -64,6 +64,23 @@ describe("coding IDE HTTP endpoints", () => {
     expect((await (await call("/v1/code/file?path=src/a.ts")).json() as { content: string }).content).toContain("42");
   });
 
+  it("checkpoints every apply and restores it", async () => {
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: "src/a.ts", content: "export const a = 1;\n" }) });
+    const applied = (await (await call("/v1/code/apply", { method: "POST", body: JSON.stringify({ files: [{ path: "src/a.ts", content: "export const a = 7;\n" }] }) })).json()) as { checkpoint: string };
+    expect(applied.checkpoint).toMatch(/^cp_/);
+    const list = (await (await call("/v1/code/checkpoints")).json()) as { checkpoints: Array<{ id: string }> };
+    expect(list.checkpoints[0]!.id).toBe(applied.checkpoint);
+    const restored = await call("/v1/code/restore", { method: "POST", body: JSON.stringify({ checkpoint: applied.checkpoint }) });
+    expect(restored.status).toBe(200);
+    expect((await (await call("/v1/code/file?path=src/a.ts")).json() as { content: string }).content).toContain("= 1;");
+    expect((await call("/v1/code/restore", { method: "POST", body: JSON.stringify({ checkpoint: "cp_000000000000" }) })).status).toBe(404);
+  });
+
+  it("finds symbols in the project", async () => {
+    const r = (await (await call("/v1/code/symbols?q=a")).json()) as { symbols: Array<{ name: string; path: string }> };
+    expect(r.symbols).toContainEqual(expect.objectContaining({ name: "a", path: "src/a.ts" }));
+  });
+
   it("refuses a path outside the project", async () => {
     const r = await call("/v1/code/file?path=../escape.txt");
     expect(r.status).toBe(400);

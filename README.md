@@ -208,8 +208,15 @@ a one-screen app with four views, in the Infinitum house style:
   rewrites the open file or a selection), a **Composer** that changes several files at once, and a
   **Terminal** tied to the workspace (build, test, git). Every AI edit returns a **diff you Accept or
   Reject** — nothing is written until you accept, and a **Diff** button shows a file's own changes
-  since the last commit (Source-Control style). Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply}` plus `/v1/shell` for the terminal.
+  since the last commit (Source-Control style). Every accepted change is **checkpointed** first, so it
+  can be rolled back (`/v1/code/checkpoints`, `POST /v1/code/restore { checkpoint }`), like Cursor's
+  restore checkpoint. **Go to symbol** (`/v1/code/symbols?q=`) fuzzy-searches functions, classes and
+  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **AI review**
+  (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
+  line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
+  suggests the text to insert at the cursor. Endpoints:
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,checkpoints,restore,review,complete}`
+  plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`).
 - **Agents** — **Bots** (named teammates you create: a base role + a one-line job + optional

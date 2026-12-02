@@ -24,6 +24,9 @@ import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteH
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
+import { CheckpointStore } from "./code-checkpoints.js";
+import { searchSymbols } from "./code-symbols.js";
+import { complete as completeCode, reviewChanges } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -229,6 +232,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
   const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
+  const checkpoints = codebase ? new CheckpointStore(codebase) : undefined;
 
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
@@ -405,11 +409,48 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const files = Array.isArray(b.files) ? b.files : b.path ? [{ path: b.path, content: b.content }] : [];
             if (!files.length) throw new HttpError(400, "files (or path + content) are required");
             const written = [];
+            // Save the files as they were first, so the change can be rolled back (Cursor-style checkpoint).
+            const checkpoint = await checkpoints!.save(
+              (files as Array<{ path: unknown }>).filter((f) => f.path).map((f) => String(f.path)),
+              typeof b.label === "string" ? b.label : "Before AI changes",
+            );
             for (const f of files as Array<{ path: unknown; content: unknown }>) {
               if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
               written.push(await codebase.write(String(f.path), f.content));
             }
-            return json(res, 200, { written });
+            return json(res, 200, { written, checkpoint: checkpoint.id });
+          }
+          if (id === "symbols" && req.method === "GET") {
+            const q = String(url.searchParams.get("q") ?? "");
+            const max = Number(url.searchParams.get("max")) || 100;
+            return json(res, 200, { symbols: await searchSymbols(codebase, q, max) });
+          }
+          if (id === "checkpoints" && req.method === "GET") {
+            return json(res, 200, { checkpoints: await checkpoints!.list() });
+          }
+          if (id === "restore" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            if (typeof b.checkpoint !== "string") throw new HttpError(400, "checkpoint is required");
+            try {
+              return json(res, 200, await checkpoints!.restore(b.checkpoint));
+            } catch (err) {
+              if (err instanceof Error && err.message === "unknown checkpoint") throw new HttpError(404, err.message);
+              throw err;
+            }
+          }
+          if (id === "review" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await reviewChanges(codebase, brain, { path: typeof b.path === "string" ? b.path : undefined }));
+          }
+          if (id === "complete" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.path !== "string" || typeof b.offset !== "number") throw new HttpError(400, "path and offset are required");
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await completeCode(codebase, brain, { path: b.path, offset: b.offset }));
           }
         } catch (err) {
           if (err instanceof HttpError) throw err;
