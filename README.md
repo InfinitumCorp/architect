@@ -153,6 +153,8 @@ cd android
 adb install -r build/outputs/apk/debug/architect-debug.apk
 ```
 
+**Ads (AdMob).** The Google Mobile Ads SDK and the User Messaging Platform are wired in (`Ads.java`, `AdsConfig.java`). Consent is asked through UMP first; then one adaptive banner loads into a slot under the existing screens. The slot is `GONE` until a banner has actually loaded, so with ads off, consent refused or no fill the app looks exactly as before. Debug builds use Google's TEST banner (`ca-app-pub-3940256099942544/6300978111`); release builds use Architect's unit `ca-app-pub-7308175971826620/3016316548` under App ID `ca-app-pub-7308175971826620~4710486258`. A TEST-only interstitial id is defined for debug builds; release has no interstitial until Architect has its own unit. Ads stay off until `AdsConfig.ADS_ENABLED` is set to `true` after review.
+
 The app counts screen views and sessions with the official Amplitude Android SDK (`ArchitectApp.java`): no autocapture of taps or text, no session replay, no IP address, location or advertising IDs, US region.
 
 To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http://localhost:7337. If port 7337 is already taken on the phone, map another one, for example `adb reverse tcp:7338 tcp:7337` and http://localhost:7338. Over Wi-Fi, use http://<computer-ip>:7337 and run `architect serve` with a token. Screenshots are in [android/screenshots](android/screenshots).
@@ -237,6 +239,21 @@ or **erase** everything it holds for you at any time — from the app's "Your da
 `GET /v1/hrvst/export` and `POST /v1/hrvst/erase`. The silo is a local JSON file under the data
 directory; there is no production HRVST host or secret.
 
+### [HRVST] usage collection (always on)
+
+The web app (and the Android and desktop apps, which load it) embeds HRVST's official usage client
+(`web/hrvst-usage.js`, a verbatim copy of HRVST's `src/collector/hrvst-usage.js`) as app `architect`.
+For a signed-in person it records `app.open` (with `platform`), `view.<build|code|veil|agents>`, and
+`do.<method>.<resource>[.<verb>]` for each change made through the API, with only `ok`/`status` as
+properties. Goals, prompts, code, file names, run ids and names people chose are never sent. There is
+no opt-in switch and no product-level off switch; people export and erase at HRVST (`GET /v1/me/export`,
+`POST /v1/me/erase`).
+
+The page sends to this server's own `/hrvst-usage/{events,consents}`, which relays the request with the
+person's Cumulus ID bearer to `HRVST_USAGE_ENDPOINT` (https, ending in `/v1/usage`). The browser never
+talks to the HRVST origin, so the CSP stays `connect-src 'self'`. Unset, `/hrvst-boot.js` is a comment
+and nothing is sent; a bad value stops `architect serve` at start.
+
 ## Library
 
 ```ts
@@ -264,6 +281,7 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 | `ARCHITECT_CID_OWNERS` | — | Cumulus IDs (or usernames, handles, emails) who may use `/v1` |
 | `CID_ISSUER` | `https://id.cumuluscloud.app/realms/cumulus` | Cumulus://ID issuer, e.g. a mirror |
 | `ARCHITECT_API_TOKEN` | — | machine bearer token for `serve` (scripts, MCP) |
+| `HRVST_USAGE_ENDPOINT` | — | [HRVST] usage base (`https://…/v1/usage`); unset sends no usage |
 | `ARCHITECT_BRAIN` | automatic | `anthropic` forces one Claude model; `auto` requires routed models |
 | `OMNIROUTE_URL` | — | route through OmniRoute, e.g. `http://localhost:20128/v1` (see below) |
 

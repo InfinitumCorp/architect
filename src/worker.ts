@@ -34,6 +34,7 @@ import { postgresCaller, SupabaseRunStore, type UnsafeSql } from "./stores/supab
 import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads.js";
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
+import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -72,6 +73,8 @@ export interface Env {
   LBRNTH_ENDPOINT?: string;
   /** Service binding to lbrnth-host-us (US Labyrinth): relay calls to lbrnth-us.cumuluscloud.app stay inside Cloudflare. */
   LBRNTH_US?: Fetcher;
+  /** [HRVST] usage base (https, ending in /v1/usage). Unset: the web app sends no usage. */
+  HRVST_USAGE_ENDPOINT?: string;
   /** Central billing Worker (infinitum-revenue) the plan card talks to; default https://infinitum-revenue.infinitumcorp.workers.dev. */
   REVENUE_URL?: string;
   /** "off" turns the free model at /free/v1 off. */
@@ -115,6 +118,16 @@ export default {
     if (url.pathname === "/healthz") return json(200, { ok: true, at: new Date().toISOString() });
     // Mixpanel boot from MIXPANEL_PROJECT_TOKEN / MIXPANEL_REGION / MIXPANEL (off until a token is set).
     if (url.pathname === "/mixpanel-boot.js" && req.method === "GET") return mixpanelBootResponse(env as unknown as Record<string, string | undefined>);
+    // [HRVST] usage: boot script and the same-origin relay to HRVST_USAGE_ENDPOINT (off when unset).
+    if (url.pathname === "/hrvst-boot.js" && req.method === "GET") {
+      return new Response(hrvstBoot(env as unknown as Record<string, string | undefined>), {
+        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" },
+      });
+    }
+    if (url.pathname.startsWith(`${USAGE_RELAY}/`)) {
+      const relayed = await relayUsage(req, env as unknown as Record<string, string | undefined>);
+      if (relayed) return relayed;
+    }
     const download = await publicDownload(req, env.DOWNLOADS);
     if (download) return download;
     // The free open-weight model that Architect Desktop and local servers use out of the box.

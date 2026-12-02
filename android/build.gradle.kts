@@ -67,6 +67,10 @@ base {
 dependencies {
     // Official Amplitude Android SDK (Maven Central). Page views (screen views) and sessions only.
     implementation("com.amplitude:analytics-android:1.37.1")
+    // Google Mobile Ads (AdMob) and the User Messaging Platform for consent. Ads stay off until
+    // AdsConfig.ADS_ENABLED is true; the banner slot is GONE otherwise.
+    implementation("com.google.android.gms:play-services-ads:24.7.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
 
     testImplementation("junit:junit:4.13.2")
     // The real org.json: android.jar only has stubs on the JVM.

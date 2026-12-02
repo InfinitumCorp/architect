@@ -4,24 +4,15 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 
 /**
- * AdMob identifiers for Architect Android.
+ * AdMob identifiers for Architect Android (package com.infinitum.architect).
  *
- * TODO: This app is built with the plain Android SDK tools, not Gradle.
- * The Google Mobile Ads SDK and the User Messaging Platform (UMP) ship as
- * Maven AARs with many transitive dependencies, so they cannot be added here
- * without breaking the no-Gradle build. When this app is moved to Gradle, add:
- *   implementation("com.google.android.gms:play-services-ads:24.7.0")
- *   implementation("com.google.android.ump:user-messaging-platform:3.2.0")
- * request UMP consent, then load a banner into a collapsing bottom slot that
- * is GONE when AdsConfig.ADS_ENABLED is false, consent is refused, or the ad
- * fails. Do not change existing screens.
+ * The Google Mobile Ads SDK and the User Messaging Platform (UMP) are Gradle dependencies
+ * (build.gradle.kts). {@link Ads} asks for UMP consent, then loads an adaptive banner into a
+ * collapsing slot under the existing screens. The slot is GONE, so the screens look exactly as
+ * before, when {@link #ADS_ENABLED} is false, consent is refused, or the ad fails to load.
  *
- * The real AdMob App ID is already in AndroidManifest.xml
- * (com.google.android.gms.ads.APPLICATION_ID). Ads stay off until
- * AdsConfig.ADS_ENABLED is flipped to true.
- *
- * Banner placement (once the SDK is wired): a collapsing container under
- * the existing Podium WebView / setup screen, not inside those layouts.
+ * The real AdMob App ID is in AndroidManifest.xml (com.google.android.gms.ads.APPLICATION_ID)
+ * and is repeated here as {@link #APP_ID}. Ads stay off until ADS_ENABLED is flipped to true.
  */
 public final class AdsConfig {
     private AdsConfig() {}
@@ -30,12 +21,27 @@ public final class AdsConfig {
     public static final boolean ADS_ENABLED = false;
 
     public static final String APP_ID = "ca-app-pub-7308175971826620~4710486258";
+    /** Google's official TEST banner unit. */
     public static final String TEST_BANNER = "ca-app-pub-3940256099942544/6300978111";
+    /** Architect's real banner unit. */
     public static final String RELEASE_BANNER = "ca-app-pub-7308175971826620/3016316548";
+    /**
+     * TEST ONLY: Google's official test interstitial unit. Architect has no interstitial unit of its
+     * own yet, so release builds never show an interstitial ({@link #interstitialUnit} returns null).
+     */
+    public static final String TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";
+
+    static boolean debuggable(Context ctx) {
+        return (ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
 
     /** Google's test unit in debuggable builds; the real unit in release builds. */
     public static String bannerUnit(Context ctx) {
-        boolean debug = (ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        return debug ? TEST_BANNER : RELEASE_BANNER;
+        return debuggable(ctx) ? TEST_BANNER : RELEASE_BANNER;
+    }
+
+    /** The TEST interstitial in debuggable builds; null (none) in release until a real unit exists. */
+    public static String interstitialUnit(Context ctx) {
+        return debuggable(ctx) ? TEST_INTERSTITIAL : null;
     }
 }

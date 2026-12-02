@@ -778,6 +778,11 @@
   // ---- API ----
   const cidToken = () => (window.CumulusID && window.CumulusID.token()) || "";
   const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : {}; };
+  // [HRVST] usage: an action name and ok/status only — never goals, code, prompts or ids (see /hrvst-boot.js).
+  const usage = (name, props) => { try { window.ArchitectUsage && window.ArchitectUsage.track(name, props); } catch {} };
+  // The route's resource and, when it is a known verb, its action. Ids and names people chose never go in.
+  const USAGE_VERBS = new Set(["perform", "recover", "encore", "cancel", "play", "import", "approve", "edit", "compose", "apply", "erase", "export", "run", "pool"]);
+  const usageRoute = (p, method) => { const seg = String(p).split("?")[0].split("/").filter(Boolean); const res = /^[a-z][a-z-]{0,23}$/.test(seg[1] || "") ? seg[1].replace(/-/g, "_") : "x"; const last = seg[seg.length - 1]; return (method || "GET").toLowerCase() + "." + res + (seg.length > 2 && USAGE_VERBS.has(last) ? "." + last : ""); };
   // EventSource and <img> can't send headers.
   const withToken = (u) => { const t = cidToken(); return t ? u + (u.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(t) : u; };
   const signInNeeded = () => !$("signin-sheet").hidden;
@@ -790,6 +795,7 @@
       throw new Error("Sign in with Cumulus ID.");
     }
     const r = await fetch(p, { ...opts, headers: { "content-type": "application/json", ...authHeaders() } });
+    if ((opts.method || "GET") !== "GET") usage("do." + usageRoute(p, opts.method), { ok: r.ok, status: r.status });
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) {
       $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "";
@@ -1609,6 +1615,7 @@
   function setView(v) {
     // Guard against losing unsaved editor changes when leaving the Code view.
     if (currentView === "code" && v !== "code" && typeof ide !== "undefined" && ide.dirty && !confirm("You have unsaved changes in the editor. Leave anyway?")) return;
+    if (currentView !== v) usage("view." + v);
     currentView = v;
     document.body.dataset.view = v;
     document.querySelectorAll(".view-tab").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === v)));
@@ -2371,5 +2378,8 @@
 <!-- Mixpanel (mixpanel-browser 2.85.0 core, vendored): one page view per load, path only, IP off. Off until MIXPANEL_PROJECT_TOKEN. -->
 <script src="/mixpanel.vendor.js" defer></script>
 <script src="/mixpanel-boot.js" defer></script>
+<!-- [HRVST] usage (official client, always on for a signed-in person): event names only, via this server's /hrvst-usage relay. -->
+<script src="/hrvst-usage.js" defer></script>
+<script src="/hrvst-boot.js" defer></script>
 </body>
 </html>

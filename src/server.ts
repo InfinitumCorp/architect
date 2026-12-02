@@ -24,6 +24,7 @@ import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteH
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
+import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +41,8 @@ const WEB_ASSETS: Record<string, { file: string; type: string }> = {
   "/amplitude.vendor.js": { file: "amplitude.vendor.js", type: "text/javascript; charset=utf-8" },
   "/amplitude-boot.js": { file: "amplitude-boot.js", type: "text/javascript; charset=utf-8" },
   "/mixpanel.vendor.js": { file: "mixpanel.vendor.js", type: "text/javascript; charset=utf-8" },
+  // [HRVST] usage: the official client (verbatim copy of HRVST's src/collector/hrvst-usage.js).
+  "/hrvst-usage.js": { file: "hrvst-usage.js", type: "text/javascript; charset=utf-8" },
   "/privacy.html": { file: "privacy.html", type: "text/html; charset=utf-8" },
   "/cid-return.html": { file: "cid-return.html", type: "text/html; charset=utf-8" },
   // Interface language (@infinitum/i18n): runtime and build-time catalogs, no model calls.
@@ -101,6 +104,17 @@ async function body(req: IncomingMessage, limit = 1_000_000): Promise<Record<str
   } catch {
     throw new HttpError(400, "body must be a JSON object");
   }
+}
+
+async function rawBody(req: IncomingMessage, limit: number): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) break; // the relay answers 413 for anything this long
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 function json(res: ServerResponse, status: number, data: unknown) {
@@ -227,6 +241,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const access = (req: IncomingMessage, url: URL) =>
     checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true });
 
+  // A bad HRVST_USAGE_ENDPOINT stops the server at start rather than sending tokens somewhere unsafe.
+  usageEndpoint(process.env);
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const parts = url.pathname.split("/").filter(Boolean);
@@ -236,6 +252,25 @@ export function createArchitectServer(opts: ServerOptions): Server {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(await readFile(path.join(here, "..", "web", "index.html"), "utf8"));
         return;
+      }
+      if (req.method === "GET" && url.pathname === "/hrvst-boot.js") {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });
+        res.end(hrvstBoot(process.env));
+        return;
+      }
+      // [HRVST] usage relay: the page posts here (same origin) and HRVST checks the person's own bearer.
+      if (url.pathname.startsWith(`${USAGE_RELAY}/`)) {
+        const raw = req.method === "POST" ? await rawBody(req, 64 * 1024 + 1) : "";
+        const relayed = await relayUsage(new Request(`http://localhost${url.pathname}`, {
+          method: req.method,
+          headers: { authorization: String(req.headers.authorization ?? ""), "content-type": "application/json" },
+          body: req.method === "POST" ? raw : undefined,
+        }), process.env);
+        if (relayed) {
+          res.writeHead(relayed.status, { "content-type": "application/json", "cache-control": "no-store" });
+          res.end(await relayed.text());
+          return;
+        }
       }
       if (req.method === "GET" && url.pathname === "/mixpanel-boot.js") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });

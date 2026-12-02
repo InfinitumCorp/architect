@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView web;
+    /** AdMob banner in a slot under the screens; GONE unless an ad actually loaded. */
+    private Ads ads;
     private SharedPreferences prefs;
     /** Keeps the JWKS between sign-ins in this process. */
     private CidIdToken idTokens;
@@ -86,8 +88,18 @@ public class MainActivity extends Activity {
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
-        applyInsets(root);
-        setContentView(root);
+        // The screens fill the column; the ad slot below them stays GONE unless a banner loads.
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setBackgroundColor(BG);
+        column.addView(root, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout adSlot = new FrameLayout(this);
+        adSlot.setBackgroundColor(BG);
+        column.addView(adSlot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        applyInsets(column);
+        setContentView(column);
+        ads = new Ads(this, adSlot);
+        ads.start();
 
         // The decor view exists only after setContentView; asking for the insets controller earlier crashes.
         if (Build.VERSION.SDK_INT >= 30) {
@@ -480,6 +492,24 @@ public class MainActivity extends Activity {
         String host = u.getHost();
         return "https".equals(u.getScheme()) && host != null
             && (host.equals(Uri.parse(DEFAULT_ISSUER).getHost()) || host.equals(Uri.parse(issuer()).getHost()));
+    }
+
+    @Override
+    protected void onPause() {
+        if (ads != null) ads.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (ads != null) ads.resume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (ads != null) ads.destroy();
+        super.onDestroy();
     }
 
     @Override
