@@ -890,7 +890,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const userRules = (await architect.userRules?.get(memOwner))?.text;
           const shapedWithConns = withUserRules(withConnections(shaped, conns), userRules);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup }) : shapedWithConns;
+          // @run:<id> (Cursor's @Past Chats) brings in one of the person's own earlier runs.
+          const runs = async (rid: string) => {
+            const r = await architect.store.load(rid).catch(() => undefined);
+            const admin = allowed.by === "cid" && Boolean(allowed.admin);
+            return r && (admin || (r.owner ?? "local") === memOwner) ? r : undefined;
+          };
+          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup, runs }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;

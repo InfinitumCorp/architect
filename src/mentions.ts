@@ -13,6 +13,7 @@ import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
 import { mentionedNotepads, readNotepad } from "./notepads.js";
 import { getDocs, mentionedDocs } from "./docs.js";
+import { runContext, type RunLookup } from "./run-mention.js";
 import { problemsContext, runDiagnostics, type DiagnosticsResult } from "./diagnostics.js";
 import { searchFromEnv } from "./search/search.mjs";
 
@@ -239,10 +240,17 @@ async function codebaseContext(goal: string, root: string, room: number): Promis
 export async function expandMentions(
   goal: string,
   root: string,
-  opts: { web?: WebLookup; link?: LinkFetch | false; diagnostics?: (root: string) => Promise<DiagnosticsResult> } = {},
+  opts: { web?: WebLookup; link?: LinkFetch | false; diagnostics?: (root: string) => Promise<DiagnosticsResult>; runs?: RunLookup } = {},
 ): Promise<string> {
   const parts: string[] = [];
   let total = 0;
+  // @run:<id> (Cursor's @Past Chats): an earlier run's goal, steps and verdict.
+  if (opts.runs) {
+    for (const ctx of await runContext(goal, opts.runs, Math.floor(TOTAL / 4))) {
+      parts.push(ctx);
+      total += ctx.length;
+    }
+  }
   const links = opts.link === false ? [] : mentionedLinks(goal);
   if (links.length) {
     const fetcher = opts.link || fetchLink;
