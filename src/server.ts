@@ -28,6 +28,7 @@ import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
+import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { commitMessage, complete as completeCode, debugOutput, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
@@ -523,6 +524,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
               end: typeof b.end === "number" ? b.end : undefined,
               question: typeof b.question === "string" ? b.question : undefined,
             }));
+          }
+          // Problems: the project's current type errors (its own tsc, --noEmit). Runs a process, so local only.
+          if (id === "diagnostics" && req.method === "GET") {
+            needLocal();
+            return json(res, 200, await runDiagnostics(codebase.root));
           }
           // Notepads (Cursor's): named project notes that @notepad:name brings into a message.
           if (id === "notepads") {

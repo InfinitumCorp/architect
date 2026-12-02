@@ -12,6 +12,7 @@ import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
 import { mentionedNotepads, readNotepad } from "./notepads.js";
+import { problemsContext, runDiagnostics, type DiagnosticsResult } from "./diagnostics.js";
 import { searchFromEnv } from "./search/search.mjs";
 
 /** Separates the person's words from the attached file contents in a goal. */
@@ -234,7 +235,11 @@ async function codebaseContext(goal: string, root: string, room: number): Promis
 }
 
 /** Append the contents of the files the goal @-mentions (text files, size-capped). Unknown paths are left as written. */
-export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup; link?: LinkFetch | false } = {}): Promise<string> {
+export async function expandMentions(
+  goal: string,
+  root: string,
+  opts: { web?: WebLookup; link?: LinkFetch | false; diagnostics?: (root: string) => Promise<DiagnosticsResult> } = {},
+): Promise<string> {
   const parts: string[] = [];
   let total = 0;
   const links = opts.link === false ? [] : mentionedLinks(goal);
@@ -256,6 +261,15 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
   const wantsCodebase = /(?:^|\s)@codebase(?=$|[\s,.;:!?)])/.test(goal) && !(await stat(path.join(root, "codebase")).catch(() => undefined));
   if (wantsCodebase) {
     const ctx = await codebaseContext(goal, root, Math.min(TOTAL / 2, TOTAL - total));
+    parts.push(ctx);
+    total += ctx.length;
+  }
+  // @problems / @lint (Cursor's @Lint Errors): the project's current type errors, unless a real
+  // file or folder has that name.
+  const problemsWord = /(?:^|\s)@(problems|lint)(?=$|[\s,.;:!?)])/.exec(goal)?.[1];
+  const wantsProblems = Boolean(problemsWord) && !(await stat(path.join(root, problemsWord!)).catch(() => undefined));
+  if (wantsProblems) {
+    const ctx = problemsContext(await (opts.diagnostics ?? runDiagnostics)(root), `@${problemsWord}`);
     parts.push(ctx);
     total += ctx.length;
   }
@@ -283,6 +297,7 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
     // @web is the web search when one is configured; @web/ (with the slash) still names a folder.
     if (rel === "web" && wantsWeb && opts.web) continue;
     if (rel === "codebase" && wantsCodebase) continue;
+    if (rel === problemsWord && wantsProblems) continue;
     const abs = inside(root, rel);
     if (!abs || ignored(rel)) continue;
     const info = await stat(abs).catch(() => undefined);
