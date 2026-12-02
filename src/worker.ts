@@ -30,6 +30,7 @@ import { BrowserInstrument } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
 import { GitHubInstrument } from "./instruments/github.js";
+import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 import postgres from "postgres";
 import { postgresCaller, SupabaseRunStore, type UnsafeSql } from "./stores/supabase.js";
 import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads.js";
@@ -66,6 +67,8 @@ export interface Env {
   /** Cloud coding: a fine-grained GitHub token (contents + pull requests) and the owner/name repos it may change. */
   GITHUB_TOKEN?: string;
   ARCHITECT_GITHUB_REPOS?: string;
+  /** Signs GitHub's pull_request webhook (Bugbot-style review). Unset: /github/webhook answers 404. */
+  GITHUB_WEBHOOK_SECRET?: string;
   /** R2 bucket architect-downloads: Architect Desktop builds served at /download. */
   DOWNLOADS?: DownloadBucket;
   /** Per-address limit on the free model at /free/v1 (src/free.ts). */
@@ -131,6 +134,15 @@ export default {
     if (url.pathname.startsWith(`${USAGE_RELAY}/`)) {
       const relayed = await relayUsage(req, env as unknown as Record<string, string | undefined>);
       if (relayed) return relayed;
+    }
+    // Bugbot-style review: a signed pull_request webhook starts a review run (posting waits for approval).
+    if (url.pathname === WEBHOOK_PATH) {
+      return handleGitHubWebhook(req, env, async (goal) => {
+        const res = await env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(
+          new Request(new URL("/v1/runs", url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal, autonomy: "accompaniment" }) }),
+        );
+        return res.ok ? ((await res.json()) as { id?: string }) : undefined;
+      });
     }
     const download = await publicDownload(req, env.DOWNLOADS);
     if (download) return download;
