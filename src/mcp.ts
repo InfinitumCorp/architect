@@ -205,13 +205,15 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     "architect_deep_search",
     {
       title: "DeepSearch the web",
-      description: "Research a question on the web: plans several searches, merges the sources and answers citing them as [n].",
-      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional() },
+      description:
+        "Research a question on the web: plans several searches, merges the sources and answers citing them as [n]. " +
+        "deeper: true (DeeperSearch) runs a second round of searches for what the first round missed.",
+      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional(), deeper: z.boolean().optional() },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (a) => {
       try {
-        return json(await client.deepSearch(a.query, a.context));
+        return json(await client.deepSearch(a.query, a.context, { deeper: a.deeper }));
       } catch (err) {
         return fail(err);
       }

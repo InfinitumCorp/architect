@@ -239,6 +239,10 @@ a one-screen app with four views, in the Infinitum house style:
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,
   like Grok's DeepSearch) has the answer model plan up to three more searches from different angles,
   runs them all, merges and de-duplicates the sources (up to 12) and writes one answer citing them.
+  **DeeperSearch** (`{ query, deeper: true }`, like Grok's DeeperSearch) then has the model read what was
+  found and plan up to three follow-up searches for what is still missing; that second round runs and the
+  answer draws on up to 20 sources (`rounds` says how many ran; it counts twice against the rate limit).
+  The SDK (`deepSearch(q, ctx, { deeper })`) and the `architect_deep_search` MCP tool take the same flag.
 - **Agents** — **Bots** (named teammates you create: a base role + a one-line job + optional
   instructions, model and default autonomy; staffing a run with one carries all of that plus its
   memory — `/v1/bots`), and the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales

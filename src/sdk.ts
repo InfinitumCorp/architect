@@ -108,16 +108,20 @@ export class ArchitectClient {
     );
   }
 
-  /** DeepSearch: several planned web searches, merged sources, one answer citing them by number. */
-  deepSearch(query: string, context?: string) {
+  /**
+   * DeepSearch: several planned web searches, merged sources, one answer citing them by number.
+   * deeper (Grok's DeeperSearch) adds a second round of gap-filling searches and up to 20 sources.
+   */
+  deepSearch(query: string, context?: string, opts: { deeper?: boolean } = {}) {
     return this.req<{
       query: string;
       plan: string[];
       answer: string | null;
       cited: number[];
       sources: Array<{ n: number; title: string; url: string; snippet: string }>;
-      steps: Array<{ query: string; found: number; error?: string }>;
-    }>("POST", "/v1/search/deep", { query, context });
+      steps: Array<{ query: string; found: number; error?: string; round?: number }>;
+      rounds: number;
+    }>("POST", "/v1/search/deep", { query, context, ...(opts.deeper ? { deeper: true } : {}) });
   }
   /** Go to symbol: functions, classes and types in the server's project folder, fuzzy-matched. */
   codeSymbols(query = "", max = 50) {
