@@ -236,6 +236,23 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
+    "architect_code_search",
+    {
+      title: "Search the codebase",
+      description: "Codebase search in the Architect server's project (like Cursor's @Codebase): the passages most relevant to a question, ranked by keyword relevance. Ignored files are never searched.",
+      inputSchema: { query: z.string().min(1).max(300), max: z.number().int().min(1).max(50).default(8) },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeSearch(a.query, a.max));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "architect_code_review",
     {
       title: "Review uncommitted changes",

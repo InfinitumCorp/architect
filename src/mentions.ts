@@ -7,6 +7,7 @@
 import { exec, execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { searchCodebase } from "./codebase-search.js";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
@@ -136,6 +137,21 @@ async function webContext(goal: string, web: WebLookup): Promise<string> {
   }
 }
 
+/** `@codebase` (Cursor's @Codebase): the passages of the project most relevant to the goal. */
+async function codebaseContext(goal: string, root: string, room: number): Promise<string> {
+  const q = webQuery(goal);
+  if (!q) return "@codebase: nothing to search for.";
+  const hits = await searchCodebase(root, q, { max: 8 });
+  if (!hits.length) return `@codebase: no passages match "${q}".`;
+  let out = `@codebase (the passages most relevant to "${q}"):`;
+  for (const h of hits) {
+    const block = `\n\n${h.path}:${h.startLine}-${h.endLine}\n\`\`\`\n${h.text}\n\`\`\``;
+    if (out.length + block.length > room) break;
+    out += block;
+  }
+  return out;
+}
+
 /** Append the contents of the files the goal @-mentions (text files, size-capped). Unknown paths are left as written. */
 export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup } = {}): Promise<string> {
   const parts: string[] = [];
@@ -143,6 +159,13 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
   const wantsWeb = /(?:^|\s)@web(?=$|[\s,.;:!?)])/.test(goal);
   if (wantsWeb && opts.web) {
     const ctx = await webContext(goal, opts.web);
+    parts.push(ctx);
+    total += ctx.length;
+  }
+  // @codebase searches the project, unless the project really has a file or folder called "codebase".
+  const wantsCodebase = /(?:^|\s)@codebase(?=$|[\s,.;:!?)])/.test(goal) && !(await stat(path.join(root, "codebase")).catch(() => undefined));
+  if (wantsCodebase) {
+    const ctx = await codebaseContext(goal, root, Math.min(TOTAL / 2, TOTAL - total));
     parts.push(ctx);
     total += ctx.length;
   }
@@ -160,6 +183,7 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
     }
     // @web is the web search when one is configured; @web/ (with the slash) still names a folder.
     if (rel === "web" && wantsWeb && opts.web) continue;
+    if (rel === "codebase" && wantsCodebase) continue;
     const abs = inside(root, rel);
     if (!abs || ignored(rel)) continue;
     const info = await stat(abs).catch(() => undefined);

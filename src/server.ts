@@ -27,6 +27,7 @@ import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
+import { searchCodebase } from "./codebase-search.js";
 import { complete as completeCode, reviewChanges } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -455,6 +456,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const q = String(url.searchParams.get("q") ?? "");
             const max = Number(url.searchParams.get("max")) || 100;
             return json(res, 200, { symbols: await searchSymbols(codebase, q, max) });
+          }
+          if (id === "codebase" && req.method === "GET") {
+            const q = String(url.searchParams.get("q") ?? "");
+            const max = Number(url.searchParams.get("max")) || 8;
+            return json(res, 200, { hits: await searchCodebase(codebase.root, q, { max }) });
           }
           if (id === "checkpoints" && req.method === "GET") {
             return json(res, 200, { checkpoints: await checkpoints!.list() });

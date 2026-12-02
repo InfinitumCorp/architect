@@ -126,6 +126,13 @@ export class ArchitectClient {
       `/v1/code/symbols?q=${encodeURIComponent(query)}&max=${max}`,
     );
   }
+  /** Codebase search (Cursor's @Codebase): the passages of the project most relevant to a question. */
+  codeSearch(query: string, max = 8) {
+    return this.req<{ hits: Array<{ path: string; startLine: number; endLine: number; score: number; text: string }> }>(
+      "GET",
+      `/v1/code/codebase?q=${encodeURIComponent(query)}&max=${max}`,
+    );
+  }
   /** AI review of the project's uncommitted changes (local server only). */
   codeReview(path?: string) {
     return this.req<{ findings: Array<{ path: string; line: number; severity: "important" | "nit"; summary: string }>; reviewed: boolean; git: boolean }>(

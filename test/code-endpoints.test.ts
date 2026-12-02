@@ -76,6 +76,12 @@ describe("coding IDE HTTP endpoints", () => {
     expect((await call("/v1/code/restore", { method: "POST", body: JSON.stringify({ checkpoint: "cp_000000000000" }) })).status).toBe(404);
   });
 
+  it("searches the codebase for relevant passages", async () => {
+    const r = (await (await call("/v1/code/codebase?q=readme%20hi")).json()) as { hits: Array<{ path: string; startLine: number }> };
+    expect(r.hits[0]).toEqual(expect.objectContaining({ path: "readme.md", startLine: 1 }));
+    expect(((await (await call("/v1/code/codebase?q=")).json()) as { hits: unknown[] }).hits).toEqual([]);
+  });
+
   it("finds symbols in the project", async () => {
     const r = (await (await call("/v1/code/symbols?q=a")).json()) as { symbols: Array<{ name: string; path: string }> };
     expect(r.symbols).toContainEqual(expect.objectContaining({ name: "a", path: "src/a.ts" }));

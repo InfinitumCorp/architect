@@ -188,7 +188,7 @@ People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realm
 claude mcp add architect -- node /path/to/architect/dist/cli.js mcp
 ```
 
-Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`, and the read-only `architect_deep_search`, `architect_code_symbols` and `architect_code_review`. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
+Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`, and the read-only `architect_deep_search`, `architect_code_symbols`, `architect_code_search` and `architect_code_review`. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
 
 ### OpenClaw
 
@@ -202,7 +202,8 @@ a one-screen app with four views, in the Infinitum house style:
 - **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
   message, `@symbol:Name` a function's or class's definition, and `@git` the uncommitted diff and recent
-  commits (Cursor's @Code and @Git), and `@web` live search results from the configured search engines
+  commits (Cursor's @Code and @Git), `@codebase` the passages of the project most relevant to the
+  message (Cursor's @Codebase: keyword-ranked, no embeddings or paid API; ignored files are never searched), and `@web` live search results from the configured search engines
   (Cursor's @Web; `@web/` still names a `web` folder); `!command` runs one command in the project; images can be attached.
 - **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
   file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
@@ -213,7 +214,8 @@ a one-screen app with four views, in the Infinitum house style:
   since the last commit (Source-Control style). Every accepted change is **checkpointed** first, so it
   can be rolled back (`/v1/code/checkpoints`, `POST /v1/code/restore { checkpoint }`), like Cursor's
   restore checkpoint. **Go to symbol** (`/v1/code/symbols?q=`) fuzzy-searches functions, classes and
-  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **AI review**
+  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **Codebase search**
+  (`/v1/code/codebase?q=`) returns the passages most relevant to a question, best first. **AI review**
   (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
   line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
   suggests the text to insert at the cursor. **Project rules** come from the root rule files (`AGENTS.md`,
@@ -225,7 +227,7 @@ a one-screen app with four views, in the Infinitum house style:
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,checkpoints,restore,review,complete}`
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,
