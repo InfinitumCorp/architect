@@ -15,6 +15,7 @@ import { lineDiff } from "./instruments/diff.js";
 import { truncate } from "./policy.js";
 import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
+import { userRulesPrompt } from "./user-rules.js";
 import { aiIgnored } from "./ignore.js";
 
 const SKIP = new Set([
@@ -282,6 +283,8 @@ export class CodebaseService {
     instruction: string;
     selection?: { start: number; end: number };
     model?: string;
+    /** The person's own user rules (Cursor User Rules), applied with the project rules. */
+    userRules?: string;
   }): Promise<EditProposal> {
     const full = await this.resolve(args.path);
     const rel = this.rel(full);
@@ -293,7 +296,7 @@ export class CodebaseService {
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${userRulesPrompt(args.userRules)}${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -306,6 +309,7 @@ export class CodebaseService {
     instruction: string;
     context: string[];
     model?: string;
+    userRules?: string;
   }): Promise<EditProposal> {
     const brain = this.brainOf(args.model);
     const ctxParts: string[] = [];
@@ -318,7 +322,7 @@ export class CodebaseService {
       ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
     }
     const system = COMPOSER_SYSTEM;
-    const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
+    const user = `${userRulesPrompt(args.userRules)}${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
     const files = await this.runComposer(brain, system, user);
     if (!files.length) throw new Error("the model proposed no file changes");
     const withDiffs = await Promise.all(

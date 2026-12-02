@@ -228,7 +228,10 @@ a one-screen app with four views, in the Infinitum house style:
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
-  when relevant. Paths listed in **`.architectignore`** or **`.cursorignore`**
+  when relevant. **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
+  guidance, written once and kept with their Cumulus://ID across projects (`GET`/`PUT { text }`/`DELETE /v1/user-rules`,
+  up to 4,000 characters, secrets refused): they go into every agent run, routine, inline edit and composer change for them.
+  Paths listed in **`.architectignore`** or **`.cursorignore`**
   (gitignore syntax) never reach a model from the IDE: they are left out of search, symbols, @-mentions,
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not

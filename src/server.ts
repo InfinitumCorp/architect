@@ -16,6 +16,7 @@ import { withMemory } from "./memory.js";
 import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
+import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -204,7 +205,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
     }
     const agent = routine.agent ? scalvsAgent(routine.agent) : undefined;
     const recalled = agent && architect.memory ? await architect.memory.recall(owner, agent.id) : [];
-    const shaped = agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
+    const rules = (await architect.userRules?.get(owner))?.text;
+    const shaped = withUserRules(agent ? withMemory(scalvsGoal(agent, task), recalled) : task, rules);
     const run = await architect.start(shaped, {
       autonomy: agent?.autonomy ?? "accompaniment",
       owner: owner !== "local" ? owner : undefined,
@@ -253,6 +255,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
   const access = (req: IncomingMessage, url: URL) =>
     checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true });
+  type Allowed = Extract<Awaited<ReturnType<typeof access>>, { ok: true }>;
+  /** The Cumulus://ID owner of a request, or "local" when signed out / single-user. */
+  const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local");
+  /** The person's user rules text, if any. */
+  const rulesOf = async (allowed: Allowed): Promise<string | undefined> => (await architect.userRules?.get(ownerOf(allowed)))?.text;
 
   // A bad HRVST_USAGE_ENDPOINT stops the server at start rather than sending tokens somewhere unsafe.
   usageEndpoint(process.env);
@@ -424,6 +431,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
               instruction: String(b.instruction),
               selection: b.selection as { start: number; end: number } | undefined,
               model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
             }));
           }
           if (id === "compose" && req.method === "POST") {
@@ -435,6 +443,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
               instruction: String(b.instruction),
               context,
               model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
             }));
           }
           if (id === "apply" && req.method === "POST") {
@@ -724,6 +733,30 @@ export function createArchitectServer(opts: ServerOptions): Server {
       }
 
       // ── Connections: the app/MCP/site references a person's bots may use (no secrets stored) ──
+      // ── User rules (Cursor User Rules / Grok custom instructions): the person's standing guidance ──
+      if (resource === "user-rules" && !id) {
+        if (!architect.userRules) throw new HttpError(404, "user rules are not available on this server");
+        const owner = ownerOf(allowed);
+        if (req.method === "GET") return json(res, 200, { rules: (await architect.userRules.get(owner)) ?? null, max: USER_RULES_MAX });
+        if (req.method === "PUT") {
+          const b = await body(req, 100_000);
+          try {
+            const rules = await architect.userRules.set(owner, b.text);
+            void architect.activity?.record({ owner, kind: "user-rules.saved", text: rules ? "Saved user rules" : "Cleared user rules" });
+            return json(res, 200, { rules: rules ?? null, max: USER_RULES_MAX });
+          } catch (err) {
+            if (err instanceof UserRulesError) throw new HttpError(400, err.message);
+            throw err;
+          }
+        }
+        if (req.method === "DELETE") {
+          const r = await architect.userRules.clear(owner);
+          if (r.cleared) void architect.activity?.record({ owner, kind: "user-rules.saved", text: "Cleared user rules" });
+          return json(res, 200, r);
+        }
+        throw new HttpError(405, "GET, PUT or DELETE");
+      }
+
       if (resource === "connections") {
         if (!architect.connections) throw new HttpError(404, "connections are not available on this server");
         const store = architect.connections;
@@ -822,7 +855,9 @@ export function createArchitectServer(opts: ServerOptions): Server {
             : agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
           // The owner's saved connections are surfaced to a staffed run as "tools available to you".
           const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
-          const shapedWithConns = withConnections(shaped, conns);
+          // The person's own user rules (Cursor User Rules / Grok custom instructions) follow them into every run.
+          const userRules = (await architect.userRules?.get(memOwner))?.text;
+          const shapedWithConns = withUserRules(withConnections(shaped, conns), userRules);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
           const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;

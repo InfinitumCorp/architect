@@ -18,7 +18,8 @@ export type ActivityKind =
   | "memory.forgotten"
   | "memory.erased"
   | "skill.saved"
-  | "skill.removed";
+  | "skill.removed"
+  | "user-rules.saved";
 
 export interface ActivityEntry {
   id: string;

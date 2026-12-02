@@ -123,6 +123,14 @@ export class ArchitectClient {
       rounds: number;
     }>("POST", "/v1/search/deep", { query, context, ...(opts.deeper ? { deeper: true } : {}) });
   }
+  /** The signed-in person's user rules (Cursor User Rules / Grok custom instructions), or null. */
+  userRules() {
+    return this.req<{ rules: { owner: string; text: string; updatedAt: string } | null; max: number }>("GET", "/v1/user-rules");
+  }
+  /** Replace the person's user rules; empty text clears them. They apply to every run, routine, inline edit and composer change. */
+  setUserRules(text: string) {
+    return this.req<{ rules: { owner: string; text: string; updatedAt: string } | null; max: number }>("PUT", "/v1/user-rules", { text });
+  }
   /** Go to symbol: functions, classes and types in the server's project folder, fuzzy-matched. */
   codeSymbols(query = "", max = 50) {
     return this.req<{ symbols: Array<{ name: string; kind: string; path: string; line: number }> }>(

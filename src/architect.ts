@@ -9,6 +9,7 @@ import { ToolInputError, validateInput, type Instrument, type ToolContext, type 
 import { GeoHook } from "./geo/hook.js";
 import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
+import type { UserRulesStore } from "./user-rules.js";
 import { AgentSkillStore } from "./agent-skills.js";
 import { ActivityLog } from "./activity.js";
 import { RoutineStore } from "./routines.js";
@@ -60,6 +61,8 @@ export interface ArchitectOptions {
   bots?: BotStore;
   /** Connections: the app/MCP/site references a person's bots may use (no secrets). */
   connections?: ConnectionStore;
+  /** User rules: one person's standing instructions for every run and edit (Cursor User Rules / Grok custom instructions). */
+  userRules?: UserRulesStore;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -247,6 +250,8 @@ export class Architect extends EventEmitter {
   readonly bots?: BotStore;
   /** Connections, when configured (app/MCP/site references for bots). */
   readonly connections?: ConnectionStore;
+  /** User rules, when configured. */
+  readonly userRules?: UserRulesStore;
   /** Runs already observed, so a terminal status seen twice is not collected twice. */
   private observed = new Set<string>();
   private instruments: Instrument[];
@@ -273,6 +278,7 @@ export class Architect extends EventEmitter {
     this.routines = opts.routines;
     this.bots = opts.bots;
     this.connections = opts.connections;
+    this.userRules = opts.userRules;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
