@@ -148,7 +148,7 @@ describe("composer endpoints", () => {
   it("lists models, files and offers ! commands from this computer", async () => {
     expect(await (await call("/v1/models")).json()).toEqual({
       default: "auto",
-      options: [{ id: "auto", label: "claude-opus-5-5" }],
+      options: [{ id: "auto", label: "claude-opus-5-5" }, { id: "think", label: "Think" }],
       files: true,
       shell: true,
       code: true,
