@@ -79,6 +79,15 @@ describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
     expect(f.content).toBe("made");
   });
 
+  it("shapes a run with a SCALVS agent persona (compose only)", async () => {
+    const run = (await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "fix the bug", agent: "coder", composeOnly: true }) })).json()) as { id: string };
+    const full = (await (await call(`/v1/runs/${run.id}`)).json()) as { score: { goal: string } };
+    expect(full.score.goal).toContain("SCALVS Coder");
+    expect(full.score.goal).toContain("Task: fix the bug");
+    // An unknown agent is a 400.
+    expect((await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "x", agent: "nope" }) })).status).toBe(400);
+  });
+
   it("models caps report the new surfaces", async () => {
     const m = (await (await call("/v1/models")).json()) as Record<string, unknown>;
     expect(m.code).toBe(true);
@@ -87,14 +96,14 @@ describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
   });
 
   it("observes a finished run and exports/erases HRVST data", async () => {
-    const run = (await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "say hello" }) })).json()) as { id: string };
-    // Wait for the run to finish and be observed.
-    for (let i = 0; i < 50; i++) {
-      const r = (await (await call(`/v1/runs/${run.id}`)).json()) as { status: string };
-      if (["succeeded", "failed", "rehearsed"].includes(r.status)) break;
+    await (await call("/v1/runs", { method: "POST", body: JSON.stringify({ goal: "say hello" }) })).json();
+    // The collector observes a finished run asynchronously (fire-and-forget); poll the export until it lands.
+    let ex = { collectorAlwaysOn: false, observations: [] as unknown[] };
+    for (let i = 0; i < 80; i++) {
+      ex = (await (await call("/v1/hrvst/export")).json()) as { collectorAlwaysOn: boolean; observations: unknown[] };
+      if (ex.observations.length > 0) break;
       await new Promise((r) => setTimeout(r, 50));
     }
-    const ex = (await (await call("/v1/hrvst/export")).json()) as { collectorAlwaysOn: boolean; observations: unknown[] };
     expect(ex.collectorAlwaysOn).toBe(true);
     expect(ex.observations.length).toBeGreaterThan(0);
     const er = (await (await call("/v1/hrvst/erase", { method: "POST", body: "{}" })).json()) as { erased: number };

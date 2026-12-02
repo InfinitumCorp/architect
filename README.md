@@ -153,6 +153,8 @@ cd android
 adb install -r build/outputs/apk/debug/architect-debug.apk
 ```
 
+**Ads (AdMob).** The Google Mobile Ads SDK and the User Messaging Platform are wired in (`Ads.java`, `AdsConfig.java`). Consent is asked through UMP first; then one adaptive banner loads into a slot under the existing screens. The slot is `GONE` until a banner has actually loaded, so with ads off, consent refused or no fill the app looks exactly as before. Debug builds use Google's TEST banner (`ca-app-pub-3940256099942544/6300978111`); release builds use Architect's unit `ca-app-pub-7308175971826620/3016316548` under App ID `ca-app-pub-7308175971826620~4710486258`. A TEST-only interstitial id is defined for debug builds; release has no interstitial until Architect has its own unit. Ads stay off until `AdsConfig.ADS_ENABLED` is set to `true` after review.
+
 The app counts screen views and sessions with the official Amplitude Android SDK (`ArchitectApp.java`): no autocapture of taps or text, no session replay, no IP address, location or advertising IDs, US region.
 
 To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http://localhost:7337. If port 7337 is already taken on the phone, map another one, for example `adb reverse tcp:7338 tcp:7337` and http://localhost:7338. Over Wi-Fi, use http://<computer-ip>:7337 and run `architect serve` with a token. Screenshots are in [android/screenshots](android/screenshots).
@@ -165,6 +167,7 @@ To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http:/
 | `GET` | `/v1/runs`, `/v1/runs/:id` | list / get |
 | `GET` | `/v1/runs/:id/events` | server-sent events (replay + live) |
 | `POST` | `/v1/runs/:id/{perform,recover,encore,cancel}` | lifecycle |
+| `GET` | `/v1/me` | who is signed in `{ by, admin, cid?, email?, username?, name? }` |
 | `GET` | `/v1/approvals` | decisions waiting for a person |
 | `POST` | `/v1/approvals/:id` | `{ approved, note?, by? }` |
 | `POST` | `/v1/signals/:product` | `{ type, payload }` ecosystem trigger |
@@ -175,7 +178,7 @@ To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http:/
 
 `POST /v1/runs`, `/recover` and `/encore` also accept `budgetUsd`.
 
-People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realms/cumulus`, public client `architect`, PKCE S256; "Create a Cumulus://ID" sends `prompt=create`). The web app (the Cumulus://ID button), the Android and desktop apps and the Chrome extension send that session as `Authorization: Bearer <access token>`. The server verifies it against the issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud: architect`, `exp`), confirms the session at the issuer's `userinfo`, keys the person by `sub` (the cid), and admits the cids, usernames, handles or emails in `ARCHITECT_CID_OWNERS`. The extension, the desktop app and the Android app use the OIDC endpoints with a nonce and verify the ID token against the JWKS (`iss`, `aud`, `exp`, `nonce`) before keeping a session (on Android, `android/src/com/infinitum/architect/CidIdToken.java` with `java.security`; its JVM tests run with `cd android && ./gradlew testDebugUnitTest`); the web button uses the issuer's `/api/id/*` compatibility routes. Sign-out revokes the token at the issuer. `ARCHITECT_API_TOKEN` is for machines (scripts, MCP); nobody types it. With neither set, a local `architect serve` stays open; the hosted Worker refuses `/v1`.
+People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realms/cumulus`, public client `architect`, PKCE S256; "Create a Cumulus://ID" sends `prompt=create`). The web app (the Cumulus://ID button), the Android and desktop apps and the Chrome extension send that session as `Authorization: Bearer <access token>`. The server verifies it against the issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud: architect`, `exp`), confirms the session at the issuer's `userinfo`, keys the person by `sub` (the cid), and admits the cids, usernames, handles or emails in `ARCHITECT_CID_OWNERS`. **william@cumuluscloud.app is the forever admin** for Infinitum products: that Cumulus://ID is always admitted and flagged admin (`GET /v1/me` returns `admin: true`), whatever `ARCHITECT_CID_OWNERS` says. No configuration can lock the forever admin out. The extension, the desktop app and the Android app use the OIDC endpoints with a nonce and verify the ID token against the JWKS (`iss`, `aud`, `exp`, `nonce`) before keeping a session (on Android, `android/src/com/infinitum/architect/CidIdToken.java` with `java.security`; its JVM tests run with `cd android && ./gradlew testDebugUnitTest`); the web button uses the issuer's `/api/id/*` compatibility routes. Sign-out revokes the token at the issuer. `ARCHITECT_API_TOKEN` is for machines (scripts, MCP); nobody types it. With neither set, a local `architect serve` stays open; the hosted Worker refuses `/v1`.
 
 ## MCP server (Claude Code, Cursor, other agents)
 
@@ -185,7 +188,7 @@ People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realm
 claude mcp add architect -- node /path/to/architect/dist/cli.js mcp
 ```
 
-Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
+Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`, and the read-only `architect_deep_search`, `architect_code_symbols` and `architect_code_review`. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
 
 ### OpenClaw
 
@@ -198,17 +201,52 @@ a one-screen app with four views, in the Infinitum house style:
 
 - **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
-  message; `!command` runs one command in the project; images can be attached.
-- **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree**, a **code
-  editor**, **inline edit** (Cmd/Ctrl-K rewrites the open file or a selection), and a **Composer** that
-  changes several files at once. Every AI edit returns a **diff you Accept or Reject** — nothing is
-  written until you accept. Endpoints: `/v1/code/{tree,file,edit,compose,apply}`.
+  message, `@symbol:Name` a function's or class's definition, and `@git` the uncommitted diff and recent
+  commits (Cursor's @Code and @Git), and `@web` live search results from the configured search engines
+  (Cursor's @Web; `@web/` still names a `web` folder); `!command` runs one command in the project; images can be attached.
+- **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
+  file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
+  jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K
+  rewrites the open file or a selection), a **Composer** that changes several files at once, and a
+  **Terminal** tied to the workspace (build, test, git). Every AI edit returns a **diff you Accept or
+  Reject** — nothing is written until you accept, and a **Diff** button shows a file's own changes
+  since the last commit (Source-Control style). Every accepted change is **checkpointed** first, so it
+  can be rolled back (`/v1/code/checkpoints`, `POST /v1/code/restore { checkpoint }`), like Cursor's
+  restore checkpoint. **Go to symbol** (`/v1/code/symbols?q=`) fuzzy-searches functions, classes and
+  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **AI review**
+  (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
+  line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
+  suggests the text to insert at the cursor. **Project rules** come from the root rule files (`AGENTS.md`,
+  `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
+  Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
+  into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
+  when relevant. Paths listed in **`.architectignore`** or **`.cursorignore`**
+  (gitignore syntax) never reach a model from the IDE: they are left out of search, symbols, @-mentions,
+  composer context and review diffs, and inline edit and completion refuse them; the editor still opens
+  them, and agent runs cannot read or search them through the workspace tools (shell commands are not
+  filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,checkpoints,restore,review,complete}`
+  plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
-  sources**, over Infinitum Search (`/v1/search`).
-- **Agents** — the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales rep, Operator,
-  Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
-  (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). The Chrome extension has the same agent picker.
-  Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs` (above).
+  sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,
+  like Grok's DeepSearch) has the answer model plan up to three more searches from different angles,
+  runs them all, merges and de-duplicates the sources (up to 12) and writes one answer citing them.
+- **Agents** — **Bots** (named teammates you create: a base role + a one-line job + optional
+  instructions, model and default autonomy; staffing a run with one carries all of that plus its
+  memory — `/v1/bots`), and the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales
+  rep, Operator, Support). Staffing a task with an agent shapes an ordinary, gated Architect run with that persona
+  (`/v1/scalvs`; `POST /v1/runs` accepts `{ agent }`). **Teams** run agents in sequence (SCALVS
+  /CNDCTR/-style), each building on the previous output: `POST /v1/runs { team: [ids] }` starts the
+  first agent and the rest follow as the previous one succeeds. The Chrome extension has the same agent
+  picker. Architect also hands coding work to a SCALVS agent on your OpenClaw gateway with `@scalvs`.
+  Agents carry **persistent memory** — **shared user facts** and **per-agent facts** (`/v1/memory`)
+  that are recalled into a staffed run, so a bot remembers what it learned between jobs; a Memory panel
+  in the Agents view adds, lists and forgets them, keyed to your Cumulus://ID. **Reusable skills**
+  (`/v1/skills`) save an instruction once and run it in any task with a slash command — type `/standup`
+  and the saved instruction expands into the task (plus anything you add after it). An **activity trail**
+  (`/v1/activity`) records runs started and memory/skill changes, shown newest-first in the Agents view.
+  **Routines** (`/v1/routines`) save a task an agent runs on demand or on a schedule; the automatic
+  ticker is off unless the server sets `ARCHITECT_ROUTINES_TICK`, so nothing runs on its own unasked.
 
 ### Your data — the [HRVST] collector
 
@@ -219,6 +257,21 @@ is kept local and is **never sold**, and the collector **refuses military taskin
 or **erase** everything it holds for you at any time — from the app's "Your data" sheet or
 `GET /v1/hrvst/export` and `POST /v1/hrvst/erase`. The silo is a local JSON file under the data
 directory; there is no production HRVST host or secret.
+
+### [HRVST] usage collection (always on)
+
+The web app (and the Android and desktop apps, which load it) embeds HRVST's official usage client
+(`web/hrvst-usage.js`, a verbatim copy of HRVST's `src/collector/hrvst-usage.js`) as app `architect`.
+For a signed-in person it records `app.open` (with `platform`), `view.<build|code|veil|agents>`, and
+`do.<method>.<resource>[.<verb>]` for each change made through the API, with only `ok`/`status` as
+properties. Goals, prompts, code, file names, run ids and names people chose are never sent. There is
+no opt-in switch and no product-level off switch; people export and erase at HRVST (`GET /v1/me/export`,
+`POST /v1/me/erase`).
+
+The page sends to this server's own `/hrvst-usage/{events,consents}`, which relays the request with the
+person's Cumulus ID bearer to `HRVST_USAGE_ENDPOINT` (https, ending in `/v1/usage`). The browser never
+talks to the HRVST origin, so the CSP stays `connect-src 'self'`. Unset, `/hrvst-boot.js` is a comment
+and nothing is sent; a bad value stops `architect serve` at start.
 
 ## Library
 
@@ -247,6 +300,9 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 | `ARCHITECT_CID_OWNERS` | — | Cumulus IDs (or usernames, handles, emails) who may use `/v1` |
 | `CID_ISSUER` | `https://id.cumuluscloud.app/realms/cumulus` | Cumulus://ID issuer, e.g. a mirror |
 | `ARCHITECT_API_TOKEN` | — | machine bearer token for `serve` (scripts, MCP) |
+| `GITHUB_TOKEN` + `ARCHITECT_GITHUB_REPOS` | — | cloud coding on GitHub (hosted Worker; locally only when both are set) (edits on its own `architect/<run>` branch, `repo_diff`, opening a PR, and Bugbot-style PR review with `repo_pr_diff` / `repo_pr_review`; opening a PR and posting a review wait for approval) |
+| `GITHUB_WEBHOOK_SECRET` | — | hosted Worker or `architect serve`: automatic PR review (Bugbot-style). Point a GitHub `pull_request` webhook (JSON, this secret) at `/github/webhook`; opened, updated and ready PRs in `ARCHITECT_GITHUB_REPOS` start a review run, and posting the review waits for approval |
+| `HRVST_USAGE_ENDPOINT` | — | [HRVST] usage base (`https://…/v1/usage`); unset sends no usage |
 | `ARCHITECT_BRAIN` | automatic | `anthropic` forces one Claude model; `auto` requires routed models |
 | `OMNIROUTE_URL` | — | route through OmniRoute, e.g. `http://localhost:20128/v1` (see below) |
 

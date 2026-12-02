@@ -28,6 +28,19 @@ describe("extension manifest", () => {
   });
 });
 
+describe("extension HRVST usage", () => {
+  it("ships the official HRVST client unchanged and loads it before the panel", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const norm = (t: string) => t.split(String.fromCharCode(13)).join("");
+    expect(norm(await readFile("extension/src/hrvst-usage.js", "utf8"))).toBe(norm(await readFile("web/hrvst-usage.js", "utf8")));
+    const html = await readFile("extension/src/panel.html", "utf8");
+    expect(html.indexOf('src="hrvst-usage.js"')).toBeGreaterThan(0);
+    expect(html.indexOf('src="hrvst-usage.js"')).toBeLessThan(html.indexOf('src="panel.js"'));
+    const panel = await readFile("extension/src/panel.js", "utf8");
+    expect(panel).toContain('endpoint: `${DEFAULT_BASE}/hrvst-usage`');
+  });
+});
+
 describe("extension API client", () => {
   it("treats a Cloudflare Access redirect as 'sign in'", async () => {
     const opaque = { type: "opaqueredirect", status: 0, headers: new Headers() } as unknown as Response;
@@ -93,6 +106,16 @@ describe("extension agent features", () => {
   it("passes a valid SCALVS agent and ignores an unknown one", () => {
     expect(runRequest({ goal: "x", agent: "coder" })).toEqual({ goal: "x", autonomy: "accompaniment", agent: "coder" });
     expect(runRequest({ goal: "x", agent: "nope" })).toEqual({ goal: "x", autonomy: "accompaniment" });
+  });
+
+  it("reads the signed-in identity", async () => {
+    const calls: string[] = [];
+    const client = createClient({
+      token: "t",
+      fetchImpl: (async (url: string) => { calls.push(url); return jsonRes(200, { by: "cid", admin: true, email: "william@cumuluscloud.app" }); }) as unknown as typeof fetch,
+    });
+    expect(await client.me()).toMatchObject({ admin: true, email: "william@cumuluscloud.app" });
+    expect(calls[0]).toBe("https://rchtch.app/v1/me");
   });
 
   it("reads and saves the geo routing switch", async () => {

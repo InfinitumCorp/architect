@@ -1,8 +1,9 @@
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CodebaseService } from "../src/code.js";
+import { CodebaseService, parseFileBlocks } from "../src/code.js";
 import type { Brain, TurnRequest, TurnResult } from "../src/brain.js";
 import { toolUse } from "./helpers.js";
 
@@ -52,6 +53,44 @@ describe("CodebaseService", () => {
     await expect(svc.write("../evil.txt", "x")).rejects.toThrow(/outside the project/);
   });
 
+  it("searches file contents and skips node_modules", async () => {
+    const svc = new CodebaseService(dir);
+    const hits = await svc.search("export const a");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].path).toBe("src/a.ts");
+    expect(hits[0].line).toBe(1);
+    // No matches inside skipped folders.
+    expect((await svc.search("ignore")).length).toBe(0);
+    // Empty query returns nothing.
+    expect((await svc.search("")).length).toBe(0);
+  });
+
+  it("diffs the working tree against the last commit, and reports non-repos", async () => {
+    const repo = await mkdtemp(path.join(tmpdir(), "code-git-"));
+    const run = (args: string[]) =>
+      new Promise<void>((res, rej) => execFile("git", args, { cwd: repo }, (e) => (e ? rej(e) : res())));
+    try {
+      await run(["init", "-q"]);
+      await run(["config", "user.email", "t@t.t"]);
+      await run(["config", "user.name", "t"]);
+      await writeFile(path.join(repo, "f.ts"), "export const a = 1;\n");
+      await run(["add", "-A"]);
+      await run(["commit", "-qm", "init"]);
+      await writeFile(path.join(repo, "f.ts"), "export const a = 2;\n");
+      const svc = new CodebaseService(repo);
+      const d = await svc.diff("f.ts");
+      expect(d.git).toBe(true);
+      expect(d.diff).toContain("-export const a = 1;");
+      expect(d.diff).toContain("+export const a = 2;");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+    // A plain (non-git) folder reports no history rather than throwing.
+    const plain = await new CodebaseService(dir).diff();
+    expect(plain.git).toBe(false);
+    expect(plain.diff).toBe("");
+  });
+
   it("proposes an inline edit without writing", async () => {
     const svc = new CodebaseService(dir, {
       brain: scripted(() => [
@@ -66,6 +105,30 @@ describe("CodebaseService", () => {
     expect(prop.diff).toContain("+export const a = 99;");
     // Nothing written until accepted.
     expect(await readFile(path.join(dir, "src", "a.ts"), "utf8")).toBe(before);
+  });
+
+  it("parses fenced file blocks from prose (weak-model fallback)", () => {
+    const text = [
+      "Here are the files:",
+      "",
+      "```js src/greet.js",
+      "export const greet = (n) => `hi ${n}`;",
+      "```",
+      "",
+      "**src/greet.test.js**",
+      "```js",
+      "import { greet } from './greet.js';",
+      "```",
+      "",
+      "```js",
+      "// src/third.js",
+      "export const x = 1;",
+      "```",
+    ].join("\n");
+    const blocks = parseFileBlocks(text);
+    expect(blocks.map((b) => b.path)).toEqual(["src/greet.js", "src/greet.test.js", "src/third.js"]);
+    expect(blocks[0].content).toContain("export const greet");
+    expect(blocks[2].content).not.toContain("// src/third.js"); // leading path comment stripped
   });
 
   it("proposes a multi-file composer change", async () => {

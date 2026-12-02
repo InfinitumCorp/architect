@@ -7,12 +7,15 @@
  * Nothing here writes until a person accepts: `proposeEdit` and `proposeComposer` return the
  * before/after and a diff; the web app shows the diff and only then calls back to write.
  */
+import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
 import { truncate } from "./policy.js";
-import { toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { loadRules, rulesPrompt } from "./project-rules.js";
+import { aiIgnored } from "./ignore.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -116,6 +119,24 @@ export class CodebaseService {
     return path.relative(this.root, full).replace(/\\/g, "/");
   }
 
+  /**
+   * The working-tree changes versus the last commit (HEAD), as a unified diff — for a single
+   * path, or the whole project when no path is given. Read-only (it calls `git diff HEAD` via
+   * execFile, never a shell). Returns `git: false` with an empty diff when the folder is not a
+   * git repository or has no commits yet, so the UI can say "no git history" instead of erroring.
+   */
+  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
+    const target = relPath ? this.rel(await this.resolve(relPath)) : null;
+    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    if (target) args.push("--", target);
+    return await new Promise((resolve) => {
+      execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
+        if (err && !stdout) { resolve({ diff: "", path: target, git: false }); return; }
+        resolve({ diff: String(stdout || ""), path: target, git: true });
+      });
+    });
+  }
+
   /** The file/folder tree under a path, folders first, dependency and build dirs skipped. */
   async tree(relPath = "", depth = 2): Promise<TreeNode[]> {
     const dir = await this.resolve(relPath || ".");
@@ -144,6 +165,49 @@ export class CodebaseService {
       a.type !== b.type ? (a.type === "dir" ? -1 : 1) : a.name.localeCompare(b.name),
     );
     return nodes;
+  }
+
+  /**
+   * Search file contents across the project (find in files), like Cursor's Cmd-Shift-F. Returns
+   * file:line matches with the matching line's text. Dependency and build folders are skipped.
+   */
+  async search(query: string, opts: { regex?: boolean; max?: number; ignoreCase?: boolean } = {}): Promise<Array<{ path: string; line: number; text: string }>> {
+    const max = Math.min(Math.max(opts.max ?? 200, 1), 1000);
+    const q = String(query ?? "");
+    if (!q) return [];
+    let re: RegExp;
+    const flags = opts.ignoreCase === false ? "" : "i";
+    try {
+      re = new RegExp(opts.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
+    } catch {
+      throw new Error("invalid search pattern");
+    }
+    const hits: Array<{ path: string; line: number; text: string }> = [];
+    const ignored = await aiIgnored(this.root);
+    const walk = async (dir: string): Promise<void> => {
+      if (hits.length >= max) return;
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const e of entries) {
+        if (hits.length >= max) return;
+        if (SKIP.has(e.name)) continue;
+        const full = path.join(dir, e.name);
+        if (ignored(this.rel(full), e.isDirectory())) continue;
+        if (e.isDirectory()) {
+          await walk(full);
+        } else if (e.isFile()) {
+          const info = await stat(full).catch(() => null);
+          if (!info || info.size > 1_000_000) continue;
+          const buf = await readFile(full).catch(() => null);
+          if (!buf || buf.includes(0)) continue;
+          const lines = buf.toString("utf8").split("\n");
+          for (let i = 0; i < lines.length && hits.length < max; i++) {
+            if (re.test(lines[i]!)) hits.push({ path: this.rel(full), line: i + 1, text: lines[i]!.trim().slice(0, 240) });
+          }
+        }
+      }
+    };
+    await walk(this.root);
+    return hits;
   }
 
   /** Read a text file for the editor. Binary and oversized files are refused. */
@@ -181,6 +245,27 @@ export class CodebaseService {
     await rm(full, { force: true });
   }
 
+  /**
+   * Standing project rules for an edit to these files: the root rule files (AGENTS.md, CLAUDE.md,
+   * .cursorrules…) and the .cursor/rules / .architect/rules entries that always apply or whose globs
+   * match. Empty when the project has none. Ends with a blank line so it can prefix a prompt.
+   */
+  async rulesFor(paths: readonly string[]): Promise<string> {
+    const parts: string[] = [];
+    for (const name of RULE_FILES) {
+      const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
+      if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 6_000)}`);
+    }
+    const scoped = rulesPrompt(await loadRules(this.root).catch(() => []), paths.map((p) => p.replace(/\\/g, "/")), { listOthers: false });
+    if (scoped) parts.push(scoped);
+    return parts.length ? `Project rules (standing instructions from the project; follow them):\n${parts.join("\n\n")}\n\n` : "";
+  }
+
+  /** Refuse to send a file listed in .architectignore / .cursorignore to a model. */
+  async assertAiAllowed(rel: string): Promise<void> {
+    if ((await aiIgnored(this.root))(rel)) throw new Error(`${rel} is excluded from AI by the project's ignore file`);
+  }
+
   private brainOf(model?: string): Brain {
     const b = this.opts.brainFor ? this.opts.brainFor(model) : this.opts.brain;
     if (!b) throw new Error("no AI model is configured for code edits");
@@ -199,6 +284,7 @@ export class CodebaseService {
   }): Promise<EditProposal> {
     const full = await this.resolve(args.path);
     const rel = this.rel(full);
+    await this.assertAiAllowed(rel);
     const before = await readFile(full, "utf8").catch(() => "");
     const brain = this.brainOf(args.model);
     const region =
@@ -206,7 +292,7 @@ export class CodebaseService {
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -222,15 +308,16 @@ export class CodebaseService {
   }): Promise<EditProposal> {
     const brain = this.brainOf(args.model);
     const ctxParts: string[] = [];
+    const ignored = await aiIgnored(this.root);
     for (const rel of args.context.slice(0, 20)) {
       const full = await this.resolve(rel).catch(() => null);
-      if (!full) continue;
+      if (!full || ignored(this.rel(full))) continue;
       const text = await readFile(full, "utf8").catch(() => null);
       if (text === null || text.includes("\0")) continue;
       ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
     }
     const system = COMPOSER_SYSTEM;
-    const user = `Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
+    const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
     const files = await this.runComposer(brain, system, user);
     if (!files.length) throw new Error("the model proposed no file changes");
     const withDiffs = await Promise.all(
@@ -299,6 +386,7 @@ export class CodebaseService {
     });
     const files: Array<{ path: string; content: string }> = [];
     let note = "Applied the change across files.";
+    let text = "";
     for (const block of res.content) {
       if (block.type === "tool_use" && block.name === "write_file") {
         const input = block.input as { path?: unknown; content?: unknown };
@@ -308,10 +396,56 @@ export class CodebaseService {
       } else if (block.type === "tool_use" && block.name === "explain") {
         const input = block.input as { note?: unknown };
         if (typeof input.note === "string") note = input.note;
+      } else if (block.type === "text") {
+        text += (block as { text: string }).text + "\n";
       }
     }
+    // Weak models sometimes answer in prose instead of calling write_file. Parse fenced file blocks.
+    if (!files.length && text) files.push(...parseFileBlocks(text));
     return Object.assign(files, { note });
   }
+}
+
+/**
+ * Parse fenced code blocks with a file path, for models that answer the composer in prose instead of
+ * calling write_file. Supports a path on the fence info string (```ts src/a.ts), a path on the line
+ * just before the fence (File: src/a.ts, **src/a.ts**, ### src/a.ts), or a leading path comment
+ * (// src/a.ts, # src/a.ts) on the first line of the block.
+ */
+export function parseFileBlocks(text: string): Array<{ path: string; content: string }> {
+  const out: Array<{ path: string; content: string }> = [];
+  const pathRe = /^[\w./-]+\.[A-Za-z0-9]+$/;
+  const clean = (s: string) =>
+    s.trim().replace(/^[*#>\s`]+/, "").replace(/[*`:]+$/, "").replace(/^(?:file|path)\s*:?\s*/i, "").trim();
+  const re = /```([^\n]*)\n([\s\S]*?)```/g;
+  let m: RegExpExecArray | null;
+  let lastIndex = 0;
+  while ((m = re.exec(text))) {
+    const info = m[1]!.trim();
+    let body = m[2]!;
+    let p = "";
+    // 1) path on the fence info string, after the language, e.g. ```ts src/a.ts
+    const infoParts = info.split(/\s+/).filter(Boolean);
+    for (const part of infoParts) {
+      const c = clean(part.replace(/^title=/, ""));
+      if (pathRe.test(c)) { p = c; break; }
+    }
+    // 2) a path on the line just before the fence
+    if (!p) {
+      const before = text.slice(lastIndex, m.index).split("\n").map((l) => l.trim()).filter(Boolean);
+      const cand = clean(before[before.length - 1] ?? "");
+      if (pathRe.test(cand)) p = cand;
+    }
+    // 3) a leading path comment on the first body line
+    if (!p) {
+      const first = body.split("\n")[0]!.trim();
+      const c = clean(first.replace(/^(?:\/\/|#|<!--|\/\*)\s*/, "").replace(/\s*(?:-->|\*\/)\s*$/, ""));
+      if (pathRe.test(c)) { p = c; body = body.split("\n").slice(1).join("\n"); }
+    }
+    lastIndex = re.lastIndex;
+    if (p) out.push({ path: p, content: body.replace(/\n$/, "") + "\n" });
+  }
+  return out;
 }
 
 const INLINE_SYSTEM =

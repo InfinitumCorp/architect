@@ -108,6 +108,37 @@ export class ArchitectClient {
     );
   }
 
+  /** DeepSearch: several planned web searches, merged sources, one answer citing them by number. */
+  deepSearch(query: string, context?: string) {
+    return this.req<{
+      query: string;
+      plan: string[];
+      answer: string | null;
+      cited: number[];
+      sources: Array<{ n: number; title: string; url: string; snippet: string }>;
+      steps: Array<{ query: string; found: number; error?: string }>;
+    }>("POST", "/v1/search/deep", { query, context });
+  }
+  /** Go to symbol: functions, classes and types in the server's project folder, fuzzy-matched. */
+  codeSymbols(query = "", max = 50) {
+    return this.req<{ symbols: Array<{ name: string; kind: string; path: string; line: number }> }>(
+      "GET",
+      `/v1/code/symbols?q=${encodeURIComponent(query)}&max=${max}`,
+    );
+  }
+  /** AI review of the project's uncommitted changes (local server only). */
+  codeReview(path?: string) {
+    return this.req<{ findings: Array<{ path: string; line: number; severity: "important" | "nit"; summary: string }>; reviewed: boolean; git: boolean }>(
+      "POST",
+      "/v1/code/review",
+      { path },
+    );
+  }
+  /** Checkpoints saved before accepted AI changes, newest first. */
+  codeCheckpoints() {
+    return this.req<{ checkpoints: Array<{ id: string; at: string; label: string; paths: string[] }> }>("GET", "/v1/code/checkpoints");
+  }
+
   /** Poll until the run reaches a terminal state. */
   async waitForRun(runId: string, { intervalMs = 2_000, timeoutMs = 60 * 60 * 1000 } = {}): Promise<Run> {
     const deadline = Date.now() + timeoutMs;

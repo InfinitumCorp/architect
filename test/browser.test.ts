@@ -3,8 +3,19 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium } from "playwright";
 import { BrowserInstrument } from "../src/instruments/browser.js";
 import type { ToolContext } from "../src/instruments/types.js";
+
+// This is a real-Chromium integration test. When Playwright's headless browser binary is not installed
+// in the environment, skip it rather than fail — `npx playwright install chromium` enables it. We probe
+// with a real headless launch (the headless shell is a separate binary from full Chromium).
+let chromiumInstalled = false;
+try {
+  const probe = await chromium.launch({ headless: true });
+  await probe.close();
+  chromiumInstalled = true;
+} catch { chromiumInstalled = false; }
 
 const PAGE = `<!doctype html><title>Supplier quote</title>
 <h1>Request a quote</h1>
@@ -54,7 +65,7 @@ const refFor = (snapshot: string, needle: string) => {
   return line?.match(/\[(e\d+)\]/)?.[1] ?? "";
 };
 
-describe("BrowserInstrument (real Chromium)", () => {
+describe.skipIf(!chromiumInstalled)("BrowserInstrument (real Chromium)", () => {
   it("snapshots, types, selects, clicks, screenshots and classifies risk", async () => {
     await browser.execute("browser_navigate", { url: base }, ctx());
     const snap = (await browser.execute("browser_snapshot", {}, ctx())).text;

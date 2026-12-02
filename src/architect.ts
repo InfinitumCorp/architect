@@ -7,6 +7,12 @@ import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { ToolInputError, validateInput, type Instrument, type ToolContext, type ToolSpec } from "./instruments/types.js";
 import { GeoHook } from "./geo/hook.js";
 import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
+import { MemoryStore } from "./memory.js";
+import { AgentSkillStore } from "./agent-skills.js";
+import { ActivityLog } from "./activity.js";
+import { RoutineStore } from "./routines.js";
+import { BotStore } from "./bots.js";
+import { ConnectionStore } from "./connections.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
@@ -38,6 +44,18 @@ export interface ArchitectOptions {
   instruments: Instrument[];
   /** The always-on [HRVST] collector. When set, every finished run is observed (privacy-filtered). */
   hrvst?: HrvstCollector;
+  /** Persistent SCALVS agent memory (shared user facts + per-agent facts), recalled into runs. */
+  memory?: MemoryStore;
+  /** Reusable SCALVS skills: named instructions invoked with a slash command in a task. */
+  skills?: AgentSkillStore;
+  /** Activity / audit trail: a record of runs started and memory/skill changes. */
+  activity?: ActivityLog;
+  /** Routines: saved tasks an agent runs on an interval or on demand. */
+  routines?: RoutineStore;
+  /** Bots: named SCALVS teammates (a role + a job + optional model/instructions). */
+  bots?: BotStore;
+  /** Connections: the app/MCP/site references a person's bots may use (no secrets). */
+  connections?: ConnectionStore;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -68,6 +86,8 @@ export interface PerformOptions extends ComposeOptions {
   budgetUsd?: number;
   /** Saved Score or schedule name that started the run. */
   source?: string;
+  /** The Cumulus://ID of the person starting the run (keys their [HRVST] observations). */
+  owner?: string;
   /** Whether the composed plan waits for a person's review. Default: always_proceed (callers opt in). */
   review?: ReviewPolicy;
   /** The earlier run this one continues (a follow-up in the same session). */
@@ -211,6 +231,18 @@ export class Architect extends EventEmitter {
   readonly brain: Brain;
   /** The always-on [HRVST] collector, when configured. Every finished run is observed. */
   readonly hrvst?: HrvstCollector;
+  /** Persistent SCALVS agent memory, when configured (shared user facts + per-agent facts). */
+  readonly memory?: MemoryStore;
+  /** Reusable SCALVS skills, when configured (slash-command instructions). */
+  readonly skills?: AgentSkillStore;
+  /** Activity / audit trail, when configured. */
+  readonly activity?: ActivityLog;
+  /** Routines, when configured (scheduled / on-demand saved tasks). */
+  readonly routines?: RoutineStore;
+  /** Bots, when configured (named SCALVS teammates). */
+  readonly bots?: BotStore;
+  /** Connections, when configured (app/MCP/site references for bots). */
+  readonly connections?: ConnectionStore;
   /** Runs already observed, so a terminal status seen twice is not collected twice. */
   private observed = new Set<string>();
   private instruments: Instrument[];
@@ -231,6 +263,12 @@ export class Architect extends EventEmitter {
     super();
     this.brain = opts.brain;
     this.hrvst = opts.hrvst;
+    this.memory = opts.memory;
+    this.skills = opts.skills;
+    this.activity = opts.activity;
+    this.routines = opts.routines;
+    this.bots = opts.bots;
+    this.connections = opts.connections;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
@@ -294,6 +332,17 @@ export class Architect extends EventEmitter {
     return this.brainFor(choice);
   }
 
+  /**
+   * The brain for a code edit. A person's explicit model choice is honoured; otherwise code generation
+   * runs at the strong tier (like planning and verification), since weak models make the most expensive
+   * mistakes when writing code and often ignore the write_file tool.
+   */
+  codeBrain(choice?: string): Brain {
+    if (choice && choice !== "auto") return this.brainFor(choice);
+    if (this.brain instanceof RouterBrain) return this.brain.pinned("strong");
+    return this.brain;
+  }
+
   /** Rough cost range for performing a Score with the current model. */
   estimate(score: Score) {
     return estimateCost(score, this.brain.model);
@@ -343,7 +392,7 @@ ${knowledgePrompt(known)}`;
   createRun(
     score: Score,
     autonomy: Autonomy,
-    extra: Partial<Pick<Run, "trigger" | "parentRunId" | "budgetUsd" | "source" | "review">> = {},
+    extra: Partial<Pick<Run, "trigger" | "parentRunId" | "budgetUsd" | "source" | "review" | "owner">> = {},
   ): Run {
     const t = now();
     return {
@@ -376,6 +425,7 @@ ${knowledgePrompt(known)}`;
       trigger: opts.trigger,
       budgetUsd: opts.budgetUsd,
       source: opts.source,
+      owner: opts.owner,
       review: opts.review ?? "always_proceed",
       parentRunId: opts.parentRunId,
       ...(opts.model && opts.model !== "auto" ? { model: opts.model } : {}),
@@ -1064,7 +1114,7 @@ ${knowledgePrompt(known)}`;
     if (this.hrvst && ["succeeded", "failed", "rehearsed", "handed_off"].includes(status) && !this.observed.has(run.id)) {
       this.observed.add(run.id);
       void this.hrvst
-        .observe({ owner: "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
+        .observe({ owner: run.owner || "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
         .catch(() => {});
     }
   }

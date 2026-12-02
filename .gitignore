@@ -25,3 +25,15 @@ android/local.properties
 
 .playwright-mcp/
 arch-*.png
+
+# Transient steering-channel artifacts (not part of the product)
+STEER.md
+STEER.md.applied-*
+
+# Other-process / stray artifacts (not part of the Architect product)
+.cursor-architect/
+.vscode/
+ARCHITECT-8H-QWEN-BRIEF.md
+/feat/
+/src/relative/
+/src/scalvs/

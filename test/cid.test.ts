@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Architect } from "../src/architect.js";
-import { checkAccess, cidIssuer, cidOwners, createCidVerifier, isCidOwner, presentedToken, type CidVerifier } from "../src/cid.js";
+import { checkAccess, cidIssuer, cidOwners, createCidVerifier, FOREVER_ADMIN, isCidOwner, isForeverAdmin, presentedToken, type CidVerifier } from "../src/cid.js";
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
@@ -52,6 +52,19 @@ describe("Cumulus ID access", () => {
     expect(await checkAccess(STRANGER, opts)).toMatchObject({ ok: false, status: 403 });
     expect(await checkAccess("nonsense", opts)).toMatchObject({ ok: false, status: 401 });
     expect(await checkAccess("", opts)).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("always admits the forever admin and flags admin, even when not listed", async () => {
+    const ADMIN = "cid-token-of-william-0123456789";
+    const verifyAdmin: CidVerifier = async (t) => (t === ADMIN ? { cid: "Cwil", email: FOREVER_ADMIN } : verify(t));
+    // Owners lists someone else; the forever admin is still admitted and marked admin.
+    const opts = { owners: ["someone-else"], verify: verifyAdmin, tokenMatches: same };
+    expect(await checkAccess(ADMIN, opts)).toMatchObject({ ok: true, by: "cid", admin: true, profile: { email: FOREVER_ADMIN } });
+    // A normal owner is admitted but is not an admin.
+    expect(await checkAccess(OWNER, { owners: ["william"], verify, tokenMatches: same })).toMatchObject({ ok: true, by: "cid", admin: false });
+    expect(isForeverAdmin({ cid: "x", email: "WILLIAM@cumuluscloud.app" })).toBe(true);
+    expect(isForeverAdmin({ cid: "x", email: "someone@else.com" })).toBe(false);
+    expect(isForeverAdmin(null)).toBe(false);
   });
 
   it("stays closed (hosted) or open (local) with nothing configured", async () => {
@@ -153,5 +166,46 @@ describe("architect serve with Cumulus ID owners", () => {
     const r = await fetch(`${base}/cid-return.html`);
     expect(r.status).toBe(200);
     expect(await r.text()).toContain("architect://");
+  });
+});
+
+describe("forever admin and per-person HRVST", () => {
+  let dir: string, server: Server, base: string;
+  const ADMIN = "cid-token-of-william-0123456789";
+  const admable: CidVerifier = async (t) =>
+    t === ADMIN ? { cid: "Cwil", email: FOREVER_ADMIN } : t === OWNER ? { cid: "C123", username: "william", email: "w@example.com" } : null;
+  beforeAll(async () => {
+    const { HrvstCollector } = await import("../src/hrvst/collector.js");
+    dir = await mkdtemp(path.join(tmpdir(), "architect-cid2-"));
+    const hrvst = new HrvstCollector(path.join(dir, "data"));
+    await hrvst.observe({ owner: "C123", note: "owner run", placeLabel: "architect" });
+    await hrvst.observe({ owner: "Cother", note: "someone else run", placeLabel: "architect" });
+    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data"), hrvst });
+    // Only "william" (the owner) is listed; the forever admin is admitted regardless.
+    server = createArchitectServer({ architect, cidOwners: ["william"], cidVerify: admable });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  });
+  afterAll(async () => {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const h = (t: string) => ({ authorization: `Bearer ${t}` });
+
+  it("/v1/me flags the forever admin", async () => {
+    expect(await (await fetch(`${base}/v1/me`, { headers: h(ADMIN) })).json()).toMatchObject({ by: "cid", admin: true, email: FOREVER_ADMIN });
+    expect(await (await fetch(`${base}/v1/me`, { headers: h(OWNER) })).json()).toMatchObject({ by: "cid", admin: false });
+  });
+
+  it("keys HRVST data by the signed-in person, and lets only the admin act across all", async () => {
+    // The owner sees only their own observation.
+    const mine = (await (await fetch(`${base}/v1/hrvst`, { headers: h(OWNER) })).json()) as { observations: unknown[]; admin: boolean };
+    expect(mine.observations.length).toBe(1);
+    expect(mine.admin).toBe(false);
+    // A normal owner cannot act across all owners.
+    expect((await fetch(`${base}/v1/hrvst?all=1`, { headers: h(OWNER) })).status).toBe(403);
+    // The forever admin sees everyone.
+    const all = (await (await fetch(`${base}/v1/hrvst?all=1`, { headers: h(ADMIN) })).json()) as { observations: unknown[] };
+    expect(all.observations.length).toBe(2);
   });
 });

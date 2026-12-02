@@ -266,17 +266,33 @@
   .view { position:fixed; inset:0; background:var(--paper); z-index:5; display:flex; }
   body[data-view="code"] .app, body[data-view="veil"] .app, body[data-view="agents"] .app { visibility:hidden; }
   body:not([data-view="code"]) #view-code, body:not([data-view="veil"]) #view-veil, body:not([data-view="agents"]) #view-agents { display:none; }
-  /* The sidebar stays visible above the views on wide screens so the nav is always reachable */
-  @media (min-width:761px){ .view { left:var(--side); } body[data-view] .side { visibility:visible; z-index:6; } }
+  /* Full-screen views take the whole viewport (the IDE/VEIL/Agents get all the width); a slim top
+     bar carries the view switcher since the sidebar is covered. */
+  body[data-view="code"] #view-code, body[data-view="veil"] #view-veil, body[data-view="agents"] #view-agents { top:46px; }
+  body[data-view="code"] .views-mobile, body[data-view="veil"] .views-mobile, body[data-view="agents"] .views-mobile {
+    display:flex; position:fixed; top:0; left:0; right:0; z-index:50; background:var(--paper);
+    border-bottom:1px solid var(--line); gap:2px; padding:6px 8px; padding-top:max(6px, env(safe-area-inset-top)); align-items:center;
+  }
+  .views-mobile .wordmark-sm { font-size:15px; letter-spacing:-.06em; margin:0 10px 0 4px; }
+  .views-mobile .view-tab { flex:0 0 auto; }
+  @media (max-width:760px){ .views-mobile .view-tab { flex:1; text-align:center; } .views-mobile .wordmark-sm { display:none; } }
 
-  /* Mobile view switcher (shown only inside full-screen views on phones) */
+  /* The view switcher bar (shown only inside full-screen views) */
   .views-mobile { display:none; }
+  .admin-badge { display:inline-block; font-size:11px; color:var(--accent); border:1px solid var(--accent); padding:1px 6px; letter-spacing:.02em; }
 
   /* ── IDE ── */
   .ide { display:grid; grid-template-columns:240px minmax(0,1fr) 380px; width:100%; height:100%; }
   .ide-tree { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .ide-tree-head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font:13px var(--mono); color:var(--muted); min-height:52px; }
+  .ide-search { margin:6px 10px; border:1px solid var(--line); background:var(--paper); padding:6px 8px; font:12px var(--mono); }
+  .ide-search:focus { border-bottom-color:var(--accent); outline:none; }
   .ide-tree-body { flex:1; overflow:auto; padding:8px 6px 20px; font:13px/1.7 var(--mono); }
+  .ide-hit { display:block; width:100%; text-align:left; border:0; background:none; padding:3px 8px; border-radius:0; }
+  .ide-hit:hover { background:var(--wash); }
+  .ide-hit .hf { color:var(--accent); font-size:11px; }
+  .ide-hit .ht { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .ide-hit .hl { color:var(--line); }
   .ide-node { display:block; width:100%; text-align:left; border:0; background:none; padding:1px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); border-radius:0; }
   .ide-node:hover { background:var(--wash); color:var(--ink); }
   .ide-node[aria-current="true"] { background:var(--wash); box-shadow:inset 2px 0 0 var(--accent); }
@@ -285,9 +301,25 @@
   .ide-main { display:flex; flex-direction:column; min-width:0; min-height:0; position:relative; }
   .ide-bar { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); min-height:52px; }
   .ide-path { font:13px var(--mono); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .ide-editor-wrap { flex:1; min-height:0; display:flex; }
-  #ide-editor { flex:1; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:var(--paper); color:var(--ink); white-space:pre; overflow:auto; }
-  #ide-editor:disabled { background:var(--wash); color:var(--muted); }
+  .ide-editor-wrap { flex:1; min-height:0; display:flex; overflow:hidden; }
+  .ide-gutter { flex:none; padding:16px 8px 0 10px; font:13px/1.6 var(--mono); color:var(--line); text-align:right; background:var(--paper); border-right:1px solid var(--wash); overflow:hidden; white-space:pre; user-select:none; min-width:40px; }
+  #ide-gutter-inner { will-change:transform; }
+  .ide-code { position:relative; flex:1; min-width:0; }
+  .ide-hl { position:absolute; inset:0; margin:0; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; white-space:pre; overflow:hidden; pointer-events:none; background:var(--paper); }
+  #ide-hl-code { display:block; will-change:transform; color:var(--ink); }
+  #ide-editor { position:absolute; inset:0; border:0; outline:none; resize:none; padding:16px 18px; font:13px/1.6 var(--mono); tab-size:2; background:transparent; color:transparent; caret-color:var(--ink); white-space:pre; overflow:auto; }
+  #ide-editor::placeholder { color:var(--muted); }
+  #ide-editor:disabled { background:var(--wash); }
+  /* Syntax tokens — within the Infinitum palette (ink / muted / accent) */
+  .t-c { color:var(--muted); font-style:italic; }
+  .t-s { color:var(--accent); }
+  .t-k { color:var(--ink); font-weight:600; }
+  .t-n { color:var(--accent); }
+  .ide-quickopen { position:absolute; left:50%; transform:translateX(-50%); top:14px; width:min(560px,92%); background:var(--paper); border:1px solid var(--ink); box-shadow:0 10px 40px rgba(17,24,32,.18); z-index:6; }
+  .ide-quickopen input { width:100%; border:0; border-bottom:1px solid var(--line); padding:12px 14px; font:13px var(--mono); outline:none; }
+  .ide-qo-list { max-height:50vh; overflow:auto; }
+  .ide-qo-item { display:block; width:100%; text-align:left; border:0; background:none; padding:7px 14px; font:13px var(--mono); border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ide-qo-item[aria-selected="true"], .ide-qo-item:hover { background:var(--ink); color:#fff; }
   .ide-kbar { position:absolute; left:50%; transform:translateX(-50%); bottom:24px; width:min(640px,90%); background:var(--paper); border:1px solid var(--accent); display:flex; gap:6px; padding:8px; box-shadow:0 8px 30px rgba(17,24,32,.14); z-index:4; }
   .ide-kbar input { flex:1; border:0; border-bottom:1px solid var(--line); }
   .ide-side { border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
@@ -295,6 +327,12 @@
   .ide-side-tab { border:0; background:none; padding:10px; color:var(--muted); font-size:14px; border-bottom:1px solid transparent; margin-bottom:-1px; border-radius:0; }
   .ide-side-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
   .ide-side-body { flex:1; overflow:auto; padding:14px 16px 24px; }
+  .gitdiff { margin:0; font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; }
+  .gitdiff span { display:block; }
+  .gitdiff .dadd { color:var(--accent); }
+  .gitdiff .ddel { color:var(--muted); }
+  .gitdiff .dhunk { color:var(--ink); font-weight:600; margin-top:6px; }
+  .gitdiff .dh { color:var(--muted); font-style:italic; }
   .ide-ctx { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   .ide-ctx .chip-x { border:1px solid var(--line); padding:2px 8px; font:12px var(--mono); display:inline-flex; gap:6px; align-items:center; }
   .ide-ctx .chip-x button { border:0; background:none; padding:0; color:var(--muted); }
@@ -311,6 +349,13 @@
   .diff2 .del { color:var(--muted); background:#f7f7f7; }
   .diff2 .hunk, .diff2 .fileh { color:var(--muted); }
   .diff2 .fileh { background:var(--wash); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ide-term-out { flex:1; overflow:auto; padding:10px 12px; font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; }
+  .ide-term-out .cmd { color:var(--ink); } .ide-term-out .cmd::before { content:"$ "; color:var(--accent); }
+  .ide-term-out .out { color:var(--muted); margin:2px 0 10px; }
+  .ide-term-out .code { color:var(--muted); font-size:11px; }
+  .ide-term-form { display:flex; align-items:center; gap:6px; border-top:1px solid var(--line); padding:8px 10px; }
+  .ide-term-ps { color:var(--accent); font-family:var(--mono); }
+  .ide-term-form input { flex:1; border:0; font:12px var(--mono); background:none; outline:none; }
 
   /* ── VEIL ── */
   .veil { display:flex; flex-direction:column; width:100%; height:100%; max-width:860px; margin:0 auto; }
@@ -328,6 +373,7 @@
   .veil-src .n { font:12px var(--mono); color:var(--accent); min-width:20px; }
   .veil-src .st { font-size:14px; letter-spacing:-.01em; }
   .veil-src .su { font-size:12px; color:var(--muted); word-break:break-all; }
+  .veil-src .ss { display:block; font-size:12px; color:var(--muted); margin-top:3px; line-height:1.45; }
   .veil-working { color:var(--muted); font-size:14px; margin:10px 0; }
   .veil-working::before { content:"\2733  "; color:var(--accent); display:inline-block; animation:pulse 1.4s infinite; }
   .veil-ask { display:flex; gap:8px; padding:12px 24px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); max-width:860px; }
@@ -347,26 +393,58 @@
   .agent-card .at { color:var(--muted); font-size:14px; flex:1; }
   .agent-card .ameta { font:12px var(--mono); color:var(--muted); }
   .agent-card .choices { display:flex; gap:8px; }
-  @media (max-width:760px){
+  .cfg-tabs { max-width:900px; margin:10px auto 0; padding:0 24px; display:flex; gap:2px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .cfg-tab { border:0; background:none; padding:9px 14px; color:var(--muted); font-size:14px; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; border-radius:0; }
+  .cfg-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
+  .cfg-tab:hover { color:var(--ink); }
+  .cfg-panel { padding-top:14px; }
+  .team-builder { max-width:900px; margin:0 auto; padding:0 24px 6px; }
+  .team-builder .tb-h { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  .team-builder .tb-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); padding:12px; }
+  .team-builder select { border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .team-builder .tb-steps { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .team-builder .tb-step { display:inline-flex; align-items:center; gap:4px; }
+  .team-builder .tb-del { border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; padding:0 2px; }
+  .team-builder .tb-del:hover { color:var(--ink); }
+  .team-builder .tb-add { border:1px dashed var(--line); background:none; color:var(--muted); cursor:pointer; padding:5px 10px; font-size:13px; border-radius:2px; }
+  .team-builder .tb-add:hover { color:var(--ink); border-color:var(--ink); }
+  .team-builder .tb-add:disabled { opacity:.4; cursor:default; }
+  .team-builder .tb-arrow { color:var(--muted); }
+  .team-builder #team-task { flex:1; min-width:180px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; }
+  .team-builder #mem-text, .team-builder #skill-name, .team-builder #skill-body, .team-builder #rtn-name, .team-builder #rtn-task, .team-builder #bot-name, .team-builder #bot-job, .team-builder #con-name, .team-builder #con-target { flex:1; min-width:120px; border:0; border-bottom:1px solid var(--ink); padding:6px 2px; font-size:14px; }
+  .mem-fact .con-kind { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
+  .mem-fact .bot-role { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
+  .mem-fact .bot-pin { border:0; background:none; cursor:pointer; color:var(--muted); font-size:14px; }
+  .mem-fact .bot-pin.on { color:var(--accent); }
+  .mem-fact .bot-run { border:1px solid var(--ink); background:none; color:var(--ink); cursor:pointer; font-size:12px; padding:2px 8px; border-radius:2px; margin-left:8px; }
+  .mem-fact .bot-run:hover { background:var(--ink); color:var(--paper); }
+  .mem-fact .rtn-meta { font:12px var(--mono); color:var(--muted); margin-left:8px; white-space:nowrap; }
+  .mem-fact .rtn-run { border:1px solid var(--ink); background:none; color:var(--ink); cursor:pointer; font-size:12px; padding:2px 8px; border-radius:2px; margin-left:8px; }
+  .mem-fact .rtn-run:hover { background:var(--ink); color:var(--paper); }
+  .mem-fact .rtn-off { color:var(--muted); }
+  .mem-fact code, .tb-h code { font:12px var(--mono); background:var(--wash); padding:1px 5px; border-radius:3px; }
+  .mem-fact .mf-cmd { font:12px var(--mono); color:var(--accent); margin-right:8px; white-space:nowrap; }
+  .mem-fact .act-when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; padding-left:12px; }
+  #act-clear { font-size:13px; }
+  .mem-list { max-width:900px; margin:8px auto 0; padding:0 24px; }
+  .mem-fact { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
+  .mem-fact:first-child { border-top:0; }
+  .mem-fact .mf-x { border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; }
+  .mem-fact .mf-x:hover { color:var(--ink); }
+  .mem-fact .mf-t { flex:1; }
+  .mem-empty { color:var(--muted); font-size:13px; padding:8px 0; }
+  /* Medium desktops: shrink the IDE's side columns so the editor keeps real width. */
+  @media (max-width:1180px){ .ide { grid-template-columns:200px minmax(0,1fr) 300px; } }
+  @media (max-width:900px){
     .ide { grid-template-columns:1fr; }
     .ide-tree, .ide-side { display:none; }
-    body.ide-show-tree .ide-tree { display:flex; position:fixed; inset:46px 40% 0 0; z-index:7; background:var(--paper); }
-    .view { left:0; }
-    /* Inside a full-screen view, show a fixed switcher at the top (the sidebar nav is in a drawer). */
-    body[data-view="code"] .views-mobile, body[data-view="veil"] .views-mobile, body[data-view="agents"] .views-mobile {
-      display:flex; position:fixed; top:0; left:0; right:0; z-index:50; background:var(--paper);
-      border-bottom:1px solid var(--line); gap:2px; padding:6px 8px; padding-top:max(6px, env(safe-area-inset-top));
-    }
-    .views-mobile .view-tab { flex:1; text-align:center; }
-    body[data-view="code"] #view-code, body[data-view="veil"] #view-veil, body[data-view="agents"] #view-agents { top:46px; }
-    /* Give the Code view a way to reach the tree on phones */
-    .ide-main { padding-top:0; }
   }
 </style></head>
 <body>
 <a class="skip-link" href="#prompt">Skip to the composer</a>
 <!-- Mobile view switcher: the sidebar nav is in a drawer on phones, so this stays reachable everywhere. -->
 <nav class="views-mobile" id="views-mobile" aria-label="Views">
+  <span class="wordmark-sm">:\ARCHITECT\</span>
   <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
   <button type="button" class="view-tab" data-view="code" id="view-code-tab-m" hidden>Code</button>
   <button type="button" class="view-tab" data-view="veil">VEIL</button>
@@ -395,6 +473,7 @@
       </details>
       <button type="button" class="link" id="help-btn">Keyboard shortcuts</button>
       <a class="link" href="/privacy.html">Privacy</a>
+      <span class="admin-badge" id="admin-badge" hidden title="You are the forever admin for Infinitum products"></span>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -456,18 +535,29 @@
 <section class="view" id="view-code" aria-label="Code editor">
   <div class="ide">
     <aside class="ide-tree" aria-label="Files">
-      <div class="ide-tree-head"><span id="ide-root">project</span><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></div>
+      <div class="ide-tree-head"><span id="ide-root">project</span><span><button type="button" class="quiet" id="ide-newfile" title="New file">&#43;</button><button type="button" class="quiet" id="ide-refresh" title="Refresh the file tree">&#8635;</button></span></div>
+      <input id="ide-search" class="ide-search" placeholder="Search in files…" aria-label="Search in files" autocomplete="off" />
       <div class="ide-tree-body" id="ide-tree"><p class="empty" style="padding:12px">Loading…</p></div>
+      <div class="ide-tree-body" id="ide-search-results" hidden></div>
     </aside>
     <div class="ide-main">
       <div class="ide-bar">
         <span class="ide-path" id="ide-path">No file open</span>
         <span class="grow"></span>
+        <button type="button" class="quiet" id="ide-diff-btn" hidden title="Show this file's changes since the last commit">&#9707; Diff</button>
         <button type="button" class="quiet" id="ide-save" hidden title="Save (Ctrl S)">Save</button>
         <button type="button" class="quiet" id="ide-k" hidden title="Inline edit (Ctrl K)">&#9998; Edit</button>
       </div>
       <div class="ide-editor-wrap">
-        <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
+        <div class="ide-gutter" id="ide-gutter" aria-hidden="true"><div id="ide-gutter-inner"></div></div>
+        <div class="ide-code" id="ide-code">
+          <pre class="ide-hl" id="ide-hl" aria-hidden="true"><code id="ide-hl-code"></code></pre>
+          <textarea id="ide-editor" spellcheck="false" wrap="off" placeholder="Open a file from the tree, or ask the Composer to make a change." aria-label="File contents" disabled></textarea>
+        </div>
+      </div>
+      <div class="ide-quickopen" id="ide-quickopen" hidden>
+        <input id="ide-qo-input" placeholder="Go to file… (type part of a path)" aria-label="Quick open file" autocomplete="off" />
+        <div class="ide-qo-list" id="ide-qo-list"></div>
       </div>
       <div class="ide-kbar" id="ide-kbar" hidden>
         <input id="ide-k-input" placeholder="Describe the inline change (e.g. add input validation)…" aria-label="Inline edit instruction" />
@@ -479,6 +569,7 @@
       <div class="ide-side-tabs">
         <button type="button" class="ide-side-tab" data-ide-tab="composer" aria-selected="true">Composer</button>
         <button type="button" class="ide-side-tab" data-ide-tab="diff" aria-selected="false">Review</button>
+        <button type="button" class="ide-side-tab" data-ide-tab="term" aria-selected="false">Terminal</button>
       </div>
       <div class="ide-side-body" id="ide-composer">
         <p class="kv">Describe a change across the codebase. Architect proposes a diff you accept or reject — nothing is written until you accept.</p>
@@ -486,6 +577,7 @@
         <textarea id="ide-compose-input" rows="4" placeholder="e.g. Add a /healthz endpoint and a test for it" aria-label="Composer task"></textarea>
         <div class="ide-compose-row">
           <button type="button" class="quiet" id="ide-add-ctx" title="Add the open file as context">@ Add open file</button>
+          <button type="button" class="quiet" id="ide-add-path" title="Add a file by path as context">@ Add file…</button>
           <span class="grow"></span>
           <button type="button" class="primary" id="ide-compose-go">Propose change</button>
         </div>
@@ -493,6 +585,10 @@
       </div>
       <div class="ide-side-body" id="ide-diff" hidden>
         <div id="ide-diff-body"><p class="empty">Propose or generate a change to review it here.</p></div>
+      </div>
+      <div class="ide-side-body" id="ide-term" hidden style="display:flex;flex-direction:column;padding:0">
+        <div id="ide-term-out" class="ide-term-out"></div>
+        <form id="ide-term-form" class="ide-term-form"><span class="ide-term-ps">$</span><input id="ide-term-in" placeholder="Run a command in the project (build, test, git)…" aria-label="Terminal command" autocomplete="off" spellcheck="false" /></form>
       </div>
     </aside>
   </div>
@@ -515,6 +611,90 @@
 <section class="view" id="view-agents" aria-label="SCALVS agents">
   <div class="agents">
     <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
+    <div class="cfg-tabs" id="cfg-tabs" role="tablist">
+      <button type="button" class="cfg-tab" data-cfg="bots" hidden>Bots</button>
+      <button type="button" class="cfg-tab" data-cfg="team" aria-selected="true">Team</button>
+      <button type="button" class="cfg-tab" data-cfg="memory" hidden>Memory</button>
+      <button type="button" class="cfg-tab" data-cfg="skills" hidden>Skills</button>
+      <button type="button" class="cfg-tab" data-cfg="routines" hidden>Routines</button>
+      <button type="button" class="cfg-tab" data-cfg="connections" hidden>Connections</button>
+      <button type="button" class="cfg-tab" data-cfg="activity" hidden>Activity</button>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-bots" data-cfg-panel="bots" hidden>
+      <div class="tb-h"><strong>Bots</strong> — named teammates with a job, built on a role. Staff a run with one and it carries its job, instructions, model and memory.</div>
+      <div class="tb-row">
+        <input id="bot-name" placeholder="Name (e.g. Expense assistant)" aria-label="Bot name" style="max-width:190px" />
+        <select id="bot-role" aria-label="Base role"></select>
+        <input id="bot-job" placeholder="Its job (e.g. review receipts, prepare a report)" aria-label="Bot job" />
+        <button type="button" class="primary" id="bot-add">Create bot</button>
+      </div>
+      <div id="bot-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="team-builder" data-cfg-panel="team">
+      <div class="tb-h"><strong>Team</strong> — run agents in sequence, each building on the last.</div>
+      <div class="tb-row">
+        <div class="tb-steps" id="team-steps"></div>
+        <button type="button" class="tb-add" id="team-add" title="Add a step to the sequence">+ Add step</button>
+        <input id="team-task" placeholder="Task for the team…" aria-label="Team task" />
+        <button type="button" class="primary" id="team-run">Run team</button>
+      </div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-memory" data-cfg-panel="memory" hidden>
+      <div class="tb-h"><strong>Memory</strong> — facts your agents keep between runs. Shared facts reach every agent; pick an agent for facts only it sees.</div>
+      <div class="tb-row">
+        <select id="mem-scope" aria-label="Memory scope"></select>
+        <input id="mem-text" placeholder="Remember a fact…" aria-label="New fact" />
+        <button type="button" class="primary" id="mem-add">Remember</button>
+      </div>
+      <div id="mem-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-skills" data-cfg-panel="skills" hidden>
+      <div class="tb-h"><strong>Skills</strong> — save an instruction once, run it in any task with its slash command (e.g. <code>/standup</code>).</div>
+      <div class="tb-row">
+        <input id="skill-name" placeholder="Name (e.g. standup)" aria-label="Skill name" style="max-width:200px" />
+        <input id="skill-body" placeholder="What it should do…" aria-label="Skill instructions" />
+        <button type="button" class="primary" id="skill-add">Save skill</button>
+      </div>
+      <div id="skill-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-connections" data-cfg-panel="connections" hidden>
+      <div class="tb-h"><strong>Connections</strong> — the apps, MCP servers and sites your bots may use. A staffed run is told what's available. No secrets are stored here — keys stay in the environment.</div>
+      <div class="tb-row">
+        <input id="con-name" placeholder="Name (e.g. Issue tracker)" aria-label="Connection name" style="max-width:170px" />
+        <select id="con-kind" aria-label="Kind">
+          <option value="app">App</option>
+          <option value="mcp">MCP server</option>
+          <option value="site">Site</option>
+          <option value="other">Other</option>
+        </select>
+        <input id="con-target" placeholder="Target (app name, MCP URL or site)" aria-label="Connection target" />
+        <button type="button" class="primary" id="con-add">Add connection</button>
+      </div>
+      <div id="con-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-activity" data-cfg-panel="activity" hidden>
+      <div class="tb-h" style="display:flex;justify-content:space-between;align-items:center">
+        <span><strong>Activity</strong> — a record of runs started and memory or skills changed.</span>
+        <button type="button" class="quiet" id="act-clear" title="Clear your activity trail">Clear</button>
+      </div>
+      <div id="act-list" class="mem-list"></div>
+    </div>
+    <div class="team-builder cfg-panel" id="agent-routines" data-cfg-panel="routines" hidden>
+      <div class="tb-h"><strong>Routines</strong> — a saved task an agent runs on a schedule or on demand. <span id="rtn-tick" class="muted"></span></div>
+      <div class="tb-row">
+        <input id="rtn-name" placeholder="Name" aria-label="Routine name" style="max-width:150px" />
+        <input id="rtn-task" placeholder="Task (can start with a /skill)" aria-label="Routine task" />
+        <select id="rtn-agent" aria-label="Routine agent"></select>
+        <select id="rtn-every" aria-label="Interval">
+          <option value="0">On demand</option>
+          <option value="15">Every 15m</option>
+          <option value="60">Hourly</option>
+          <option value="1440">Daily</option>
+        </select>
+        <button type="button" class="primary" id="rtn-add">Save routine</button>
+      </div>
+      <div id="rtn-list" class="mem-list"></div>
+    </div>
     <div class="agents-grid" id="agents-grid"></div>
   </div>
 </section>
@@ -528,6 +708,11 @@
       <button type="button" id="privacy-export">Export my data</button>
       <button type="button" id="privacy-erase">Erase my data</button>
       <button type="button" class="primary" data-close>Close</button>
+    </div>
+    <div class="choices" id="privacy-admin" hidden style="margin-top:4px">
+      <span class="admin-badge">Admin</span>
+      <button type="button" id="privacy-export-all">Export all owners</button>
+      <button type="button" id="privacy-erase-all">Erase all owners</button>
     </div>
     <p class="empty" id="privacy-msg" role="alert"></p>
   </div>
@@ -553,6 +738,13 @@
       <tr><td><kbd>Alt B</kbd></td><td>Show or hide the side panel</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close menus and panels</td></tr>
       <tr><td><kbd>Y</kbd> / <kbd>N</kbd></td><td>Approve or decline the waiting decision (outside the composer)</td></tr>
+      <tr><td colspan="2" style="color:var(--muted);padding-top:8px">Views &amp; Code editor</td></tr>
+      <tr><td>Build · Code · VEIL · Agents</td><td>Switch with the tabs under the wordmark</td></tr>
+      <tr><td><kbd>Ctrl K</kbd></td><td>Inline edit the open file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl S</kbd></td><td>Save the open file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl P</kbd></td><td>Go to file (Code view)</td></tr>
+      <tr><td><kbd>Ctrl Shift F</kbd></td><td>Find in files (Code view)</td></tr>
+      <tr><td><kbd>Tab</kbd></td><td>Indent in the editor (Shift Tab outdents)</td></tr>
     </table>
     <button type="button" class="primary" data-close>Close</button>
   </div>
@@ -586,6 +778,11 @@
   // ---- API ----
   const cidToken = () => (window.CumulusID && window.CumulusID.token()) || "";
   const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : {}; };
+  // [HRVST] usage: an action name and ok/status only — never goals, code, prompts or ids (see /hrvst-boot.js).
+  const usage = (name, props) => { try { window.ArchitectUsage && window.ArchitectUsage.track(name, props); } catch {} };
+  // The route's resource and, when it is a known verb, its action. Ids and names people chose never go in.
+  const USAGE_VERBS = new Set(["perform", "recover", "encore", "cancel", "play", "import", "approve", "edit", "compose", "apply", "erase", "export", "run", "pool"]);
+  const usageRoute = (p, method) => { const seg = String(p).split("?")[0].split("/").filter(Boolean); const res = /^[a-z][a-z-]{0,23}$/.test(seg[1] || "") ? seg[1].replace(/-/g, "_") : "x"; const last = seg[seg.length - 1]; return (method || "GET").toLowerCase() + "." + res + (seg.length > 2 && USAGE_VERBS.has(last) ? "." + last : ""); };
   // EventSource and <img> can't send headers.
   const withToken = (u) => { const t = cidToken(); return t ? u + (u.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(t) : u; };
   const signInNeeded = () => !$("signin-sheet").hidden;
@@ -598,6 +795,7 @@
       throw new Error("Sign in with Cumulus ID.");
     }
     const r = await fetch(p, { ...opts, headers: { "content-type": "application/json", ...authHeaders() } });
+    if ((opts.method || "GET") !== "GET") usage("do." + usageRoute(p, opts.method), { ok: r.ok, status: r.status });
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) {
       $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "";
@@ -607,6 +805,7 @@
     return d;
   }
   addEventListener("cumulus-id", (e) => {
+    loadMe();
     if (e.detail && signInNeeded()) { $("signin-sheet").hidden = true; refresh(); loadCaps(); }
   });
 
@@ -906,9 +1105,10 @@
       const ch = changesOf(thread);
       const prs = thread.flatMap((x) => x.evidence.filter((e) => e.kind === "url" && e.label === "pull request" && /^https:\/\/github\.com\//.test(e.content || "")));
       body.innerHTML = (prs.length ? `<p>${prs.map((e) => `<a href="${esc(e.content)}" target="_blank" rel="noopener">${esc(e.content)}</a>`).join("<br>")}</p>` : "") +
-        (ch.length ? `<ul class="files">${ch.map((c, i) => `<li><a href="#diff-${i}">${esc(c.file)}<span class="n">+${c.add} −${c.del}</span></a></li>`).join("")}</ul>` +
+        (ch.length ? `<ul class="files">${ch.map((c, i) => `<li><a href="#diff-${i}">${esc(c.file)}<span class="n">+${c.add} −${c.del}</span></a>${caps.code ? `<button type="button" class="link" data-editfile="${esc(c.file)}" title="Open in the Code editor" style="margin-left:8px">edit</button>` : ""}</li>`).join("")}</ul>` +
           ch.map((c, i) => `<div class="diff" id="diff-${i}">${c.edits.map((e) => `<div class="file">${esc(e.label)}</div>${diffLines(e.content)}`).join("")}</div>`).join("")
           : `<p class="empty">No file changes in this session yet.</p>`);
+      body.querySelectorAll("[data-editfile]").forEach((b) => (b.onclick = () => { setView("code"); openFile(b.dataset.editfile); }));
     } else if (panelTab === "plan") {
       const st = (id) => r.steps.find((s) => s.id === id) || {};
       const crit = r.score.successCriteria || r.score.criteria || [];
@@ -1088,6 +1288,20 @@
   }
   const chosenModel = () => ($("model-sel").hidden ? "auto" : $("model-sel").value || "auto");
   $("model-sel").onchange = () => store.set("architect.model", $("model-sel").value);
+
+  // ---- Who is signed in (Cumulus://ID), from the server's point of view, and admin status ----
+  let me = { by: "open", admin: false };
+  async function loadMe() {
+    try {
+      me = await api("/v1/me");
+    } catch { me = { by: "open", admin: false }; }
+    const el = $("admin-badge");
+    if (el) {
+      const who = me.email || me.username || "";
+      el.hidden = !(me.admin && who);
+      el.textContent = me.admin && who ? `Admin · ${who}` : "";
+    }
+  }
 
   // ---- Images: attach, paste or drop screenshots and designs ----
   const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -1383,6 +1597,7 @@
     if (document.readyState === "loading") await new Promise((r) => addEventListener("DOMContentLoaded", r, { once: true }));
     drawComposer(); drawPanel();
     loadCaps();
+    loadMe();
     await refresh();
     const want = (location.hash.match(/^#s=([\w-]+)/) || [])[1];
     if (want && byId.has(want)) openSession(rootOf(byId.get(want)).id);
@@ -1398,6 +1613,9 @@
   // ════════════════════════ Views: Build · Code · VEIL · Agents ════════════════════════
   let currentView = "build";
   function setView(v) {
+    // Guard against losing unsaved editor changes when leaving the Code view.
+    if (currentView === "code" && v !== "code" && typeof ide !== "undefined" && ide.dirty && !confirm("You have unsaved changes in the editor. Leave anyway?")) return;
+    if (currentView !== v) usage("view." + v);
     currentView = v;
     document.body.dataset.view = v;
     document.querySelectorAll(".view-tab").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === v)));
@@ -1418,6 +1636,14 @@
     if (!viewReady.ide) { viewReady.ide = true; await loadTree(); }
   }
   $("ide-refresh").onclick = () => loadTree();
+  $("ide-newfile").onclick = async () => {
+    const p = (window.prompt("New file path, relative to the project (e.g. src/new.ts):") || "").trim();
+    if (!p) return;
+    try {
+      await api("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: p, content: "" }) });
+      await loadTree(); await openFile(p);
+    } catch (e) { alert(e.message); }
+  };
   async function loadTree() {
     try {
       const d = await api("/v1/code/tree?depth=2");
@@ -1452,26 +1678,152 @@
       kids.hidden = !kids.hidden; tw.textContent = kids.hidden ? "▸" : "▾";
     }));
   }
-  async function openFile(p) {
+  async function openFile(p, line) {
     if (ide.dirty && !confirm("Discard unsaved changes to the open file?")) return;
     try {
       const d = await api(`/v1/code/file?path=${encodeURIComponent(p)}`);
-      ide.path = d.path; ide.eol = d.eol; ide.dirty = false;
-      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false;
-      $("ide-path").textContent = d.path + (d.truncated ? " · (truncated)" : "");
-      $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-save").disabled = true;
+      ide.path = d.path; ide.eol = d.eol;
+      ide.pathLabel = d.path + (d.truncated ? " · (truncated)" : "");
+      const ed = $("ide-editor"); ed.value = d.content; ed.disabled = false; ed.scrollTop = 0; drawGutter(); drawHl();
+      $("ide-save").hidden = false; $("ide-k").hidden = false; $("ide-diff-btn").hidden = false; setDirty(false);
       $("ide-tree").querySelectorAll("[data-file]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.file === d.path)));
+      if (line) jumpToLine(line);
     } catch (e) { alert(e.message); }
   }
-  $("ide-editor").addEventListener("input", () => { ide.dirty = true; $("ide-save").disabled = false; });
+  function jumpToLine(line) {
+    const ed = $("ide-editor"), lines = ed.value.split("\n");
+    let off = 0; for (let i = 0; i < line - 1 && i < lines.length; i++) off += lines[i].length + 1;
+    ed.focus(); ed.setSelectionRange(off, off + (lines[line - 1] ? lines[line - 1].length : 0));
+    ed.scrollTop = Math.max(0, (line - 3) * 20.8); syncGutter();
+  }
+  // Find in files.
+  let searchSeq = 0, searchTimer = null;
+  $("ide-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const q = $("ide-search").value.trim();
+    if (!q) { $("ide-search-results").hidden = true; $("ide-tree").hidden = false; return; }
+    searchTimer = setTimeout(() => runSearch(q), 220);
+  });
+  async function runSearch(q) {
+    const seq = ++searchSeq;
+    $("ide-tree").hidden = true; $("ide-search-results").hidden = false;
+    $("ide-search-results").innerHTML = `<p class="empty" style="padding:12px">Searching…</p>`;
+    try {
+      const d = await api(`/v1/code/search?q=${encodeURIComponent(q)}`);
+      if (seq !== searchSeq) return;
+      const hits = d.hits || [];
+      $("ide-search-results").innerHTML = hits.length
+        ? hits.map((h, i) => `<button type="button" class="ide-hit" data-h="${i}"><span class="ht"><span class="hf">${esc(h.path)}</span><span class="hl">:${h.line}</span> ${esc(h.text)}</span></button>`).join("")
+        : `<p class="empty" style="padding:12px">No matches.</p>`;
+      $("ide-search-results").querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { const h = hits[Number(b.dataset.h)]; openFile(h.path, h.line); }));
+    } catch (e) { if (seq === searchSeq) $("ide-search-results").innerHTML = `<p class="empty" style="padding:12px">${esc(e.message)}</p>`; }
+  }
+  // Line-number gutter, scroll-synced with the editor.
+  function drawGutter() {
+    const n = ($("ide-editor").value.match(/\n/g) || []).length + 1;
+    const want = Math.min(n, 100000);
+    const inner = $("ide-gutter-inner");
+    let s = ""; for (let i = 1; i <= want; i++) s += i + "\n";
+    inner.textContent = s;
+    syncGutter();
+  }
+  function syncGutter() { $("ide-gutter-inner").style.transform = `translateY(${-$("ide-editor").scrollTop}px)`; }
+  // ── Syntax highlighting: a transparent textarea over a highlighted overlay ──
+  const HASH_EXT = new Set(["py","rb","sh","bash","zsh","yaml","yml","toml","ini","cfg","conf","dockerfile","env","gitignore","makefile","mk"]);
+  const CLIKE_EXT = new Set(["js","mjs","cjs","ts","tsx","jsx","c","h","cpp","hpp","cc","java","go","rs","cs","swift","kt","kts","json","jsonc","css","scss","less","php","scala","dart"]);
+  const KW = "const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|new|class|extends|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|delete|yield|void|this|super|static|get|set|true|false|null|undefined|def|lambda|pass|with|as|elif|None|True|False|and|or|not|is|in|of|interface|enum|type|public|private|protected|readonly|implements|package|func|struct|impl|fn|mut|pub|use|match|namespace|abstract|override";
+  const famOf = (ext) => HASH_EXT.has(ext) ? "hash" : CLIKE_EXT.has(ext) ? "clike" : "plain";
+  function highlight(code, ext) {
+    const fam = famOf(ext);
+    if (fam === "plain" || code.length > 120000) return esc(code);
+    const re = fam === "hash"
+      ? /(#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\b\d[\d._]*\b)|(\b(?:KW)\b)/g
+      : /(\/\/[^\n]*)|(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b\d[\d._]*(?:[eE][+-]?\d+)?\b)|(\b(?:KW)\b)/g;
+    const rx = new RegExp(re.source.replace("KW", KW), "g");
+    let out = "", last = 0, m;
+    while ((m = rx.exec(code))) {
+      if (m.index < last) { rx.lastIndex = last; continue; }
+      out += esc(code.slice(last, m.index));
+      const cls = fam === "hash" ? (m[1] ? "c" : m[2] ? "s" : m[3] ? "n" : "k")
+                                 : ((m[1] || m[2]) ? "c" : m[3] ? "s" : m[4] ? "n" : "k");
+      out += `<span class="t-${cls}">${esc(m[0])}</span>`;
+      last = rx.lastIndex;
+      if (rx.lastIndex === m.index) rx.lastIndex++; // guard against zero-width
+    }
+    out += esc(code.slice(last));
+    return out;
+  }
+  function drawHl() {
+    const ed = $("ide-editor");
+    const ext = (ide.path || "").split(".").pop().toLowerCase();
+    $("ide-hl-code").innerHTML = highlight(ed.value, ext);
+    syncHl();
+  }
+  function syncHl() { $("ide-hl-code").style.transform = `translate(${-$("ide-editor").scrollLeft}px, ${-$("ide-editor").scrollTop}px)`; }
+  // Single source of truth for unsaved state: the Save button and a dot on the file path.
+  function setDirty(b) { ide.dirty = b; $("ide-save").disabled = !b; $("ide-path").textContent = (b ? "● " : "") + (ide.pathLabel || ""); }
+  $("ide-editor").addEventListener("scroll", () => { syncGutter(); syncHl(); });
+  $("ide-editor").addEventListener("input", () => { setDirty(true); drawGutter(); drawHl(); });
+  // Tab inserts two spaces (or indents/outdents selected lines); it doesn't move focus, like a real editor.
+  $("ide-editor").addEventListener("keydown", (e) => {
+    // Auto-indent: a new line keeps the current line's leading whitespace (and adds one level after {([).
+    if (e.key === "Enter" && !e.shiftKey) {
+      const ed = e.target, s = ed.selectionStart, v = ed.value;
+      if (s !== ed.selectionEnd) return; // only for a plain caret
+      const ls = v.lastIndexOf("\n", s - 1) + 1;
+      const indent = (v.slice(ls, s).match(/^[ \t]*/) || [""])[0];
+      const openers = /[{([]\s*$/.test(v.slice(ls, s));
+      const add = openers ? "  " : "";
+      e.preventDefault();
+      ed.setRangeText("\n" + indent + add, s, s, "end");
+      setDirty(true); drawGutter(); drawHl();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    e.preventDefault();
+    const ed = e.target, s = ed.selectionStart, en = ed.selectionEnd, v = ed.value;
+    const IND = "  ";
+    if (s === en && !e.shiftKey) { ed.setRangeText(IND, s, en, "end"); }
+    else {
+      // Indent or outdent every line the selection touches.
+      const ls = v.lastIndexOf("\n", s - 1) + 1;
+      const seg = v.slice(ls, en);
+      const next = e.shiftKey ? seg.replace(/^ {1,2}/gm, "") : seg.replace(/^/gm, IND);
+      ed.setRangeText(next, ls, en, "select");
+      ed.selectionStart = ls;
+    }
+    setDirty(true); drawGutter(); drawHl();
+  });
   async function saveFile() {
     if (!ide.path) return;
     try {
       await api("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: ide.path, content: $("ide-editor").value }) });
-      ide.dirty = false; $("ide-save").disabled = true;
+      setDirty(false);
     } catch (e) { alert(e.message); }
   }
   $("ide-save").onclick = saveFile;
+  // Source-control diff: this file's changes since the last commit, shown in the Review pane.
+  function renderGitDiff(text) {
+    if (!text || !text.trim()) return `<p class="empty">No changes since the last commit.</p>`;
+    const rows = text.split("\n").map((ln) => {
+      let cls = "";
+      if (/^(diff |index |--- |\+\+\+ |new file|deleted file|rename )/.test(ln)) cls = "dh";
+      else if (ln.startsWith("@@")) cls = "dhunk";
+      else if (ln.startsWith("+")) cls = "dadd";
+      else if (ln.startsWith("-")) cls = "ddel";
+      return `<span class="${cls}">${esc(ln) || " "}</span>`;
+    }).join("");
+    return `<pre class="gitdiff">${rows}</pre>`;
+  }
+  $("ide-diff-btn").onclick = async () => {
+    if (!ide.path) return;
+    setIdeTab("diff");
+    $("ide-diff-body").innerHTML = `<p class="empty">Loading diff…</p>`;
+    try {
+      const d = await api(`/v1/code/diff?path=${encodeURIComponent(ide.path)}`);
+      $("ide-diff-body").innerHTML = d.git ? renderGitDiff(d.diff) : `<p class="empty">No git history for this project.</p>`;
+    } catch (e) { $("ide-diff-body").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  };
   // Inline edit (Cmd/Ctrl-K)
   $("ide-k").onclick = () => showKbar(true);
   $("ide-k-cancel").onclick = () => showKbar(false);
@@ -1495,9 +1847,38 @@
   function setIdeTab(t) {
     ide.tab = t;
     document.querySelectorAll("[data-ide-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ideTab === t)));
-    $("ide-composer").hidden = t !== "composer"; $("ide-diff").hidden = t !== "diff";
+    $("ide-composer").hidden = t !== "composer"; $("ide-diff").hidden = t !== "diff"; $("ide-term").hidden = t !== "term";
+    if (t === "term") $("ide-term-in").focus();
+  }
+  // IDE terminal: run a command in the project via /v1/shell (loopback only, like the Build view's !).
+  $("ide-term-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const command = $("ide-term-in").value.trim(); if (!command) return;
+    if (!caps.shell) { appendTerm(command, "Commands run only on this computer.", null); $("ide-term-in").value = ""; return; }
+    $("ide-term-in").value = "";
+    const node = appendTerm(command, "running…", null);
+    try { const r = await api("/v1/shell", { method: "POST", body: JSON.stringify({ command }) }); node.querySelector(".out").textContent = r.output || "(no output)"; node.querySelector(".code").textContent = `exit ${r.code}${r.timedOut ? " · timed out" : ""} · ${(r.ms / 1000).toFixed(1)}s`; }
+    catch (err) { node.querySelector(".out").textContent = err.message; node.querySelector(".code").textContent = "failed"; }
+    const out = $("ide-term-out"); out.scrollTop = out.scrollHeight;
+  };
+  function appendTerm(command, outText, code) {
+    const out = $("ide-term-out");
+    const div = document.createElement("div");
+    div.innerHTML = `<div class="cmd">${esc(command)}</div><div class="out">${esc(outText)}</div><div class="code">${code == null ? "" : esc(String(code))}</div>`;
+    out.appendChild(div); out.scrollTop = out.scrollHeight;
+    return div;
   }
   $("ide-add-ctx").onclick = () => { if (ide.path && !ide.ctx.includes(ide.path)) { ide.ctx.push(ide.path); drawCtx(); } };
+  $("ide-add-path").onclick = async () => {
+    const q = (window.prompt("Add a file to the composer context (type part of its path):") || "").trim();
+    if (!q) return;
+    try {
+      const { files } = await api(`/v1/files?q=${encodeURIComponent(q)}`);
+      const pick = (files || [])[0];
+      if (!pick) { alert("No file matches that."); return; }
+      if (!ide.ctx.includes(pick)) { ide.ctx.push(pick); drawCtx(); }
+    } catch (e) { alert(e.message); }
+  };
   function drawCtx() {
     $("ide-ctx").innerHTML = ide.ctx.map((p, i) => `<span class="chip-x">${esc(p)}<button type="button" data-rmctx="${i}">×</button></span>`).join("");
     $("ide-ctx").querySelectorAll("[data-rmctx]").forEach((b) => (b.onclick = () => { ide.ctx.splice(Number(b.dataset.rmctx), 1); drawCtx(); }));
@@ -1545,16 +1926,64 @@
     } catch (e) { $("prop-accept").disabled = false; $("prop-accept").textContent = "Accept"; alert(e.message); }
   }
   // IDE keyboard: Ctrl/Cmd S saves, Ctrl/Cmd K inline-edit (only in Code view)
+  // Quick open (Ctrl/Cmd-P): fuzzy-find and open any file by path, like VSCode/Cursor.
+  let qoItems = [], qoIndex = 0, qoSeq = 0, qoTimer = null;
+  function openQuickOpen() { $("ide-quickopen").hidden = false; $("ide-qo-input").value = ""; $("ide-qo-list").innerHTML = ""; $("ide-qo-input").focus(); qoLoad(""); }
+  function closeQuickOpen() { $("ide-quickopen").hidden = true; }
+  async function qoLoad(q) {
+    const seq = ++qoSeq;
+    try {
+      const { files } = await api(`/v1/files?q=${encodeURIComponent(q)}`);
+      if (seq !== qoSeq || $("ide-quickopen").hidden) return;
+      qoItems = (files || []).slice(0, 50); qoIndex = 0; qoPaint();
+    } catch {}
+  }
+  function qoPaint() {
+    $("ide-qo-list").innerHTML = qoItems.length
+      ? qoItems.map((f, i) => `<button type="button" class="ide-qo-item" role="option" aria-selected="${i === qoIndex}" data-qo="${i}">${esc(f)}</button>`).join("")
+      : `<p class="empty" style="padding:10px 14px">No files.</p>`;
+    $("ide-qo-list").querySelectorAll("[data-qo]").forEach((b) => (b.onmousedown = (ev) => { ev.preventDefault(); qoPick(Number(b.dataset.qo)); }));
+    $("ide-qo-list").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+  function qoPick(i) { const f = qoItems[i]; if (f) { closeQuickOpen(); openFile(f); } }
+  $("ide-qo-input").addEventListener("input", () => { clearTimeout(qoTimer); const q = $("ide-qo-input").value.trim(); qoTimer = setTimeout(() => qoLoad(q), 120); });
+  $("ide-qo-input").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); qoIndex = Math.min(qoIndex + 1, qoItems.length - 1); qoPaint(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); qoIndex = Math.max(qoIndex - 1, 0); qoPaint(); }
+    else if (e.key === "Enter") { e.preventDefault(); qoPick(qoIndex); }
+    else if (e.key === "Escape") { e.preventDefault(); closeQuickOpen(); $("ide-editor").focus(); }
+  });
+
   document.addEventListener("keydown", (e) => {
     if (currentView !== "code") return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); if (caps.files) openQuickOpen(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("ide-search").focus(); $("ide-search").select(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (ide.path) saveFile(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ide.path) showKbar(true); }
     if (e.key === "Escape" && !$("ide-kbar").hidden) showKbar(false);
+    else if (e.key === "Escape" && $("ide-search") === document.activeElement) { $("ide-search").value = ""; $("ide-search-results").hidden = true; $("ide-tree").hidden = false; }
   });
 
   // ── VEIL browser ──
   async function initVeil() {
-    if (viewReady.veil) return; viewReady.veil = true;
+    if (!viewReady.veil) {
+      viewReady.veil = true;
+      // Starter questions in the empty thread (populate the ask box, like Perplexity).
+      if (!$("veil-thread").children.length) {
+        const starters = [
+          "What changed in the latest TypeScript release?",
+          "Compare Playwright and Puppeteer for end-to-end testing",
+          "How does OAuth 2.0 PKCE work, with sources?",
+          "Best practices for structuring a Node.js monorepo",
+        ];
+        const wrap = document.createElement("div");
+        wrap.className = "veil-starters";
+        wrap.innerHTML = `<div class="sh" style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px">Try asking</div>` +
+          starters.map((s) => `<button type="button" class="chip" data-vstart="${esc(s)}" style="display:block;width:100%;text-align:left;margin:6px 0">${esc(s)}</button>`).join("");
+        $("veil-thread").appendChild(wrap);
+        wrap.querySelectorAll("[data-vstart]").forEach((b) => (b.onclick = () => { $("veil-input").value = b.dataset.vstart; $("veil-input").focus(); }));
+      }
+    }
     try { const d = await api("/v1/search"); if (!d.connected) $("veil-note").textContent = "Web search is not configured on this server yet. Ask Infinitum to connect a search engine."; else $("veil-note").textContent = `Infinitum Search · ${(d.engines || []).join(", ") || "VEIL engine"}`; } catch {}
     $("veil-input").focus();
   }
@@ -1562,6 +1991,7 @@
     e.preventDefault();
     const q = $("veil-input").value.trim(); if (!q) return;
     $("veil-input").value = "";
+    $("veil-thread").querySelector(".veil-starters")?.remove();
     const block = document.createElement("div");
     block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-working" id="veil-w">Searching the web…</div>`;
     $("veil-thread").appendChild(block);
@@ -1571,7 +2001,7 @@
       const sources = (d.sources || []);
       const answer = (d.answer || "No written answer was returned.").replace(/\[(\d+)\]/g, '<sup data-src="$1">[$1]</sup>');
       block.innerHTML = `<div class="veil-q">${esc(q)}</div><div class="veil-a">${answer}</div>` +
-        (sources.length ? `<div class="veil-sources"><div class="sh">Sources</div>${sources.map((s) => `<a class="veil-src" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="n">${esc(String(s.n))}</span><span><span class="st">${esc(s.title || s.url)}</span><br><span class="su">${esc(s.url)}</span></span></a>`).join("")}</div>` : "");
+        (sources.length ? `<div class="veil-sources"><div class="sh">Sources</div>${sources.map((s) => `<a class="veil-src" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="n">${esc(String(s.n))}</span><span><span class="st">${esc(s.title || s.url)}</span><br><span class="su">${esc(s.url)}</span>${s.snippet ? `<span class="ss">${esc(String(s.snippet).slice(0, 200))}</span>` : ""}</span></a>`).join("")}</div>` : "");
     } catch (err) {
       block.querySelector("#veil-w").textContent = err.message;
       block.querySelector("#veil-w").classList.remove("veil-working");
@@ -1592,8 +2022,297 @@
         <div class="choices"><button type="button" class="primary" data-agent-run="${esc(a.id)}">Run</button></div>
       </div>`).join("");
       $("agents-grid").querySelectorAll("[data-agent-run]").forEach((b) => (b.onclick = () => runAgent(b.dataset.agentRun)));
+      // Team builder: an ordered pipeline of any SCALVS agents (min 2), each building on the last.
+      teamAgents = d.agents || [];
+      if (!teamSteps.length) teamSteps = ["researcher", "writer"].filter((id) => teamAgents.some((a) => a.id === id));
+      if (teamSteps.length < 2 && teamAgents.length) teamSteps = teamAgents.slice(0, 2).map((a) => a.id);
+      renderTeamSteps();
+      setupBots();
+      setupMemory();
+      setupSkills();
+      setupActivity();
+      setupRoutines();
+      setupConnections();
+      setCfgTab(cfgTab);
     } catch (e) { $("agents-grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
+  // Agents view sub-tabs: Team / Memory / Skills / Routines / Activity (one panel at a time).
+  let cfgTab = "team";
+  function cfgTabVisible(name, on) { const b = $("cfg-tabs").querySelector(`[data-cfg="${name}"]`); if (b) b.hidden = !on; }
+  function setCfgTab(t) {
+    const btn = $("cfg-tabs").querySelector(`[data-cfg="${t}"]`);
+    if (!btn || btn.hidden) t = "team";
+    cfgTab = t;
+    document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cfg === t)));
+    document.querySelectorAll(".cfg-panel").forEach((p) => (p.hidden = p.dataset.cfgPanel !== t));
+  }
+  document.querySelectorAll("#cfg-tabs .cfg-tab").forEach((b) => (b.onclick = () => setCfgTab(b.dataset.cfg)));
+  // ---- Connections: apps/MCP/sites a bot may use (no secrets) ----
+  let conReady = false;
+  function setupConnections() {
+    cfgTabVisible("connections", caps.connections);
+    if (!caps.connections) return;
+    if (!conReady) {
+      conReady = true;
+      $("con-add").onclick = addConnection;
+      $("con-target").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addConnection(); } });
+    }
+    loadConnections();
+  }
+  async function loadConnections() {
+    $("con-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/connections");
+      const items = d.connections || [];
+      $("con-list").innerHTML = items.length
+        ? items.map((c) => `<div class="mem-fact"><span class="con-kind">${esc(c.kind)}</span><span class="mf-t"><strong>${esc(c.name)}</strong> — ${esc(c.target)}${c.note ? ` · ${esc(c.note)}` : ""}</span><button type="button" class="mf-x" data-con="${esc(c.id)}" title="Remove" aria-label="Remove connection">×</button></div>`).join("")
+        : `<div class="mem-empty">No connections yet. Add the apps, MCP servers or sites your bots may use.</div>`;
+      $("con-list").querySelectorAll("[data-con]").forEach((b) => (b.onclick = () => removeConnection(b.dataset.con)));
+    } catch (e) { $("con-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addConnection() {
+    const name = $("con-name").value.trim(), target = $("con-target").value.trim();
+    if (!name || !target) { $(name ? "con-target" : "con-name").focus(); return; }
+    try {
+      await api("/v1/connections", { method: "POST", body: JSON.stringify({ name, kind: $("con-kind").value, target }) });
+      $("con-name").value = ""; $("con-target").value = ""; await loadConnections();
+    } catch (e) { alert(e.message); }
+  }
+  async function removeConnection(id) {
+    try { await api("/v1/connections/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadConnections(); }
+    catch (e) { alert(e.message); }
+  }
+  // ---- Bots: named SCALVS teammates (role + job + optional model/instructions) ----
+  let botsReady = false;
+  function setupBots() {
+    cfgTabVisible("bots", caps.bots);
+    if (!caps.bots) return;
+    $("bot-role").innerHTML = teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+    if (!botsReady) {
+      botsReady = true;
+      $("bot-add").onclick = addBot;
+      $("bot-job").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addBot(); } });
+    }
+    loadBots();
+  }
+  async function loadBots() {
+    $("bot-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/bots");
+      const bots = d.bots || [];
+      $("bot-list").innerHTML = bots.length ? bots.map((b) => {
+        const role = teamAgents.find((a) => a.id === b.role)?.name || b.role;
+        return `<div class="mem-fact"><button type="button" class="bot-pin ${b.pinned ? "on" : ""}" data-pin="${esc(b.id)}" title="${b.pinned ? "Unpin" : "Pin"}" aria-label="Pin bot">${b.pinned ? "★" : "☆"}</button>` +
+          `<span class="mf-t"><strong>${esc(b.name)}</strong>${b.roleDescription ? ` — ${esc(b.roleDescription)}` : ""}</span>` +
+          `<span class="bot-role">${esc(role)}</span>` +
+          `<button type="button" class="bot-run" data-botrun="${esc(b.id)}">Run</button>` +
+          `<button type="button" class="mf-x" data-botdel="${esc(b.id)}" title="Delete bot" aria-label="Delete bot">×</button></div>`;
+      }).join("") : `<div class="mem-empty">No bots yet. Create one above — a name, a base role and its job.</div>`;
+      $("bot-list").querySelectorAll("[data-pin]").forEach((x) => (x.onclick = () => pinBot(x.dataset.pin, !bots.find((b) => b.id === x.dataset.pin)?.pinned)));
+      $("bot-list").querySelectorAll("[data-botrun]").forEach((x) => (x.onclick = () => runBot(x.dataset.botrun)));
+      $("bot-list").querySelectorAll("[data-botdel]").forEach((x) => (x.onclick = () => deleteBot(x.dataset.botdel)));
+    } catch (e) { $("bot-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addBot() {
+    const name = $("bot-name").value.trim(), role = $("bot-role").value, job = $("bot-job").value.trim();
+    if (!name) { $("bot-name").focus(); return; }
+    try {
+      await api("/v1/bots", { method: "POST", body: JSON.stringify({ name, role, roleDescription: job }) });
+      $("bot-name").value = ""; $("bot-job").value = ""; await loadBots();
+    } catch (e) { alert(e.message); }
+  }
+  async function pinBot(id, pinned) {
+    try { await api("/v1/bots/update", { method: "POST", body: JSON.stringify({ id, pinned }) }); await loadBots(); }
+    catch (e) { alert(e.message); }
+  }
+  async function deleteBot(id) {
+    try { await api("/v1/bots/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadBots(); }
+    catch (e) { alert(e.message); }
+  }
+  async function runBot(id) {
+    const task = prompt("What should this bot do?");
+    if (!task || !task.trim()) return;
+    try {
+      const run = await api("/v1/runs", { method: "POST", body: JSON.stringify({ goal: task.trim(), bot: id, autonomy: mode.autonomy, review: mode.review }) });
+      if (run?.id) { runs.unshift(run); byId.set(run.id, run); session = run.id; setView("build"); setHash(); drawSessions(); await drawSession(true); }
+    } catch (e) { alert(e.message); }
+  }
+  // ---- Routines: a saved task run on a schedule or on demand ----
+  let rtnReady = false;
+  const RTN_EVERY = { 0: "on demand", 15: "every 15m", 60: "hourly", 1440: "daily" };
+  function setupRoutines() {
+    cfgTabVisible("routines", caps.routines);
+    if (!caps.routines) return;
+    $("rtn-agent").innerHTML = `<option value="">No agent</option>` + teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+    if (!rtnReady) {
+      rtnReady = true;
+      $("rtn-add").onclick = addRoutine;
+      $("rtn-task").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addRoutine(); } });
+    }
+    loadRoutines();
+  }
+  async function loadRoutines() {
+    $("rtn-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/routines");
+      $("rtn-tick").textContent = d.ticking ? "· scheduler on" : "· scheduler off (run on demand)";
+      const items = d.routines || [];
+      $("rtn-list").innerHTML = items.length ? items.map((r) => {
+        const every = RTN_EVERY[r.everyMinutes || 0] || `every ${r.everyMinutes}m`;
+        const agent = r.agent ? teamAgents.find((a) => a.id === r.agent)?.name || r.agent : "no agent";
+        return `<div class="mem-fact"><span class="mf-t"><strong>${esc(r.name)}</strong> — ${esc(r.task)}</span>` +
+          `<span class="rtn-meta ${r.enabled ? "" : "rtn-off"}">${esc(agent)} · ${esc(every)}${r.enabled ? "" : " · off"}</span>` +
+          `<button type="button" class="rtn-run" data-run="${esc(r.id)}">Run now</button>` +
+          `<button type="button" class="mf-x" data-rmrtn="${esc(r.id)}" title="Delete routine" aria-label="Delete routine">×</button></div>`;
+      }).join("") : `<div class="mem-empty">No routines yet. Save a task above to run it on demand or on a schedule.</div>`;
+      $("rtn-list").querySelectorAll("[data-run]").forEach((b) => (b.onclick = () => runRoutineNow(b.dataset.run)));
+      $("rtn-list").querySelectorAll("[data-rmrtn]").forEach((b) => (b.onclick = () => removeRoutine(b.dataset.rmrtn)));
+    } catch (e) { $("rtn-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addRoutine() {
+    const name = $("rtn-name").value.trim(), task = $("rtn-task").value.trim();
+    if (!name || !task) { $(name ? "rtn-task" : "rtn-name").focus(); return; }
+    try {
+      await api("/v1/routines", { method: "POST", body: JSON.stringify({ name, task, agent: $("rtn-agent").value || undefined, everyMinutes: Number($("rtn-every").value) || 0 }) });
+      $("rtn-name").value = ""; $("rtn-task").value = ""; await loadRoutines();
+    } catch (e) { alert(e.message); }
+  }
+  async function runRoutineNow(id) {
+    try { const run = await api("/v1/routines/run", { method: "POST", body: JSON.stringify({ id }) });
+      if (run?.id) { runs.unshift(run); byId.set(run.id, run); session = run.id; setView("build"); setHash(); drawSessions(); await drawSession(true); }
+    } catch (e) { alert(e.message); }
+  }
+  async function removeRoutine(id) {
+    try { await api("/v1/routines/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadRoutines(); }
+    catch (e) { alert(e.message); }
+  }
+  // ---- Activity / audit trail ----
+  let actReady = false;
+  function setupActivity() {
+    cfgTabVisible("activity", caps.activity);
+    if (!caps.activity) return;
+    if (!actReady) { actReady = true; $("act-clear").onclick = clearActivity; }
+    loadActivity();
+  }
+  function relTime(iso) {
+    const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.round(s / 60)}m ago`;
+    if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+    return new Date(iso).toLocaleDateString();
+  }
+  async function loadActivity() {
+    $("act-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/activity");
+      const items = d.activity || [];
+      $("act-list").innerHTML = items.length
+        ? items.map((e) => `<div class="mem-fact"><span class="mf-t">${esc(e.text)}</span><span class="act-when">${esc(relTime(e.at))}</span></div>`).join("")
+        : `<div class="mem-empty">Nothing yet. Start a run or save a fact or skill and it will appear here.</div>`;
+    } catch (e) { $("act-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function clearActivity() {
+    if (!confirm("Clear your activity trail?")) return;
+    try { await api("/v1/activity/clear", { method: "POST", body: "{}" }); await loadActivity(); }
+    catch (e) { alert(e.message); }
+  }
+  // ---- Reusable SCALVS skills: save an instruction, invoke with /name ----
+  let skillsReady = false;
+  function setupSkills() {
+    cfgTabVisible("skills", caps.skills);
+    if (!caps.skills) return;
+    if (!skillsReady) {
+      skillsReady = true;
+      $("skill-add").onclick = addSkill;
+      $("skill-body").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addSkill(); } });
+    }
+    loadSkills();
+  }
+  async function loadSkills() {
+    $("skill-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/skills");
+      const skills = d.skills || [];
+      $("skill-list").innerHTML = skills.length
+        ? skills.map((s) => `<div class="mem-fact"><span class="mf-cmd">/${esc(s.name)}</span><span class="mf-t">${esc(s.body)}</span><button type="button" class="mf-x" data-rmskill="${esc(s.id)}" title="Delete skill" aria-label="Delete skill">×</button></div>`).join("")
+        : `<div class="mem-empty">No skills yet. Save one above, then type <code>/name</code> at the start of a task.</div>`;
+      $("skill-list").querySelectorAll("[data-rmskill]").forEach((b) => (b.onclick = () => removeSkill(b.dataset.rmskill)));
+    } catch (e) { $("skill-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addSkill() {
+    const name = $("skill-name").value.trim(), body = $("skill-body").value.trim();
+    if (!name || !body) { $(name ? "skill-body" : "skill-name").focus(); return; }
+    try {
+      await api("/v1/skills", { method: "POST", body: JSON.stringify({ name, body }) });
+      $("skill-name").value = ""; $("skill-body").value = ""; await loadSkills();
+    } catch (e) { alert(e.message); }
+  }
+  async function removeSkill(id) {
+    try { await api("/v1/skills/remove", { method: "POST", body: JSON.stringify({ id }) }); await loadSkills(); }
+    catch (e) { alert(e.message); }
+  }
+  // ---- SCALVS agent memory: shared user facts + per-agent facts ----
+  let memReady = false;
+  function setupMemory() {
+    cfgTabVisible("memory", caps.memory);
+    if (!caps.memory) return;
+    $("mem-scope").innerHTML = `<option value="user">Shared (all agents)</option>` +
+      teamAgents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} only</option>`).join("");
+    if (!memReady) {
+      memReady = true;
+      $("mem-scope").onchange = loadMemory;
+      $("mem-add").onclick = addFact;
+      $("mem-text").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addFact(); } });
+    }
+    loadMemory();
+  }
+  async function loadMemory() {
+    const scope = $("mem-scope").value;
+    $("mem-list").innerHTML = `<div class="mem-empty">Loading…</div>`;
+    try {
+      const d = await api("/v1/memory" + (scope !== "user" ? `?agent=${encodeURIComponent(scope)}` : ""));
+      const facts = scope === "user" ? (d.shared || []) : (d.agent || []);
+      $("mem-list").innerHTML = facts.length
+        ? facts.map((f) => `<div class="mem-fact"><span class="mf-t">${esc(f.text)}</span><button type="button" class="mf-x" data-forget="${esc(f.id)}" title="Forget" aria-label="Forget this fact">×</button></div>`).join("")
+        : `<div class="mem-empty">No ${scope === "user" ? "shared" : "agent"} facts yet. Add one above.</div>`;
+      $("mem-list").querySelectorAll("[data-forget]").forEach((b) => (b.onclick = () => forgetFact(b.dataset.forget)));
+    } catch (e) { $("mem-list").innerHTML = `<div class="mem-empty">${esc(e.message)}</div>`; }
+  }
+  async function addFact() {
+    const text = $("mem-text").value.trim(); if (!text) return;
+    try {
+      await api("/v1/memory", { method: "POST", body: JSON.stringify({ scope: $("mem-scope").value, text }) });
+      $("mem-text").value = ""; await loadMemory();
+    } catch (e) { alert(e.message); }
+  }
+  async function forgetFact(id) {
+    try { await api("/v1/memory/forget", { method: "POST", body: JSON.stringify({ id }) }); await loadMemory(); }
+    catch (e) { alert(e.message); }
+  }
+  // ---- SCALVS team pipeline (dynamic steps) ----
+  let teamAgents = [], teamSteps = [];
+  const TEAM_MAX = 6;
+  function teamStepOptions(sel) { return teamAgents.map((a) => `<option value="${esc(a.id)}"${a.id === sel ? " selected" : ""}>${esc(a.name)}</option>`).join(""); }
+  function renderTeamSteps() {
+    const wrap = $("team-steps");
+    wrap.innerHTML = teamSteps.map((s, i) =>
+      `${i ? '<span class="tb-arrow">&rarr;</span>' : ""}<span class="tb-step"><select data-step="${i}" aria-label="Agent ${i + 1}">${teamStepOptions(s)}</select>${teamSteps.length > 2 ? `<button type="button" class="tb-del" data-del="${i}" title="Remove this step" aria-label="Remove agent ${i + 1}">×</button>` : ""}</span>`).join("");
+    wrap.querySelectorAll("select[data-step]").forEach((sel) => (sel.onchange = () => { teamSteps[+sel.dataset.step] = sel.value; }));
+    wrap.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { teamSteps.splice(+b.dataset.del, 1); renderTeamSteps(); }));
+    $("team-add").disabled = teamSteps.length >= TEAM_MAX;
+  }
+  $("team-add").onclick = () => { if (teamSteps.length < TEAM_MAX && teamAgents.length) { teamSteps.push(teamAgents[0].id); renderTeamSteps(); } };
+  $("team-run").onclick = async () => {
+    const team = teamSteps.slice();
+    const task = $("team-task").value.trim();
+    if (team.length < 2) { alert("Pick at least two agents for a team."); return; }
+    if (!task) { $("team-task").focus(); return; }
+    try {
+      const run = await api("/v1/runs", { method: "POST", body: JSON.stringify({ goal: task, team, autonomy: mode.autonomy, review: mode.review }) });
+      runs.unshift(run); byId.set(run.id, run); session = run.id; $("team-task").value = "";
+      setView("build"); setHash(); drawSessions(); await drawSession(true);
+    } catch (e) { alert(e.message); }
+  };
   async function runAgent(id) {
     const ta = $("agents-grid").querySelector(`[data-agent-task="${CSS.escape(id)}"]`);
     const task = ta && ta.value.trim();
@@ -1610,9 +2329,17 @@
   privacyBtn.type = "button"; privacyBtn.className = "link"; privacyBtn.textContent = "Your data";
   (document.querySelector(".side-foot") || document.body).appendChild(privacyBtn);
   privacyBtn.onclick = async () => {
-    $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").textContent = "Loading…";
-    try { const d = await api("/v1/hrvst"); $("privacy-list").textContent = `${(d.observations || []).length} observation(s) held, privacy-filtered. Collector is always on.`; }
-    catch (e) { $("privacy-list").textContent = e.message; }
+    $("privacy-sheet").hidden = false; $("privacy-msg").textContent = ""; $("privacy-list").innerHTML = "Loading…";
+    $("privacy-admin").hidden = !me.admin;
+    try {
+      const d = await api("/v1/hrvst");
+      const obs = d.observations || [];
+      const rows = obs.slice(0, 8).map((o) => `<div style="border-top:1px solid var(--line);padding:6px 0;font-size:13px">
+        <div>${esc(o.note || "")}</div>
+        <div class="kv" style="font-family:var(--mono);font-size:11px">${esc(o.placeClass)}${o.restricted ? " · restricted (never sold)" : ""}${o.redactions && o.redactions.length ? " · redacted: " + esc(o.redactions.join(", ")) : ""} · ${esc(String(o.collectedAt || "").slice(0, 10))}</div>
+      </div>`).join("");
+      $("privacy-list").innerHTML = `<p>${obs.length} observation(s) held, privacy-filtered. Collector is always on.</p>${rows}${obs.length > 8 ? `<p class="kv">…and ${obs.length - 8} more. Export to see all.</p>` : ""}`;
+    } catch (e) { $("privacy-list").textContent = e.message; }
   };
   $("privacy-export").onclick = async () => {
     try {
@@ -1627,6 +2354,20 @@
     try { const d = await api("/v1/hrvst/erase", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s).`; $("privacy-list").textContent = "0 observation(s) held."; }
     catch (e) { $("privacy-msg").textContent = e.message; }
   };
+  // Forever admin: act across every owner.
+  $("privacy-export-all").onclick = async () => {
+    try {
+      const d = await api("/v1/hrvst/export?all=1");
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "architect-hrvst-export-all.json"; a.click();
+      URL.revokeObjectURL(a.href); $("privacy-msg").textContent = "Exported all owners.";
+    } catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  $("privacy-erase-all").onclick = async () => {
+    if (!confirm("Erase EVERY owner's observations across this server? This cannot be undone.")) return;
+    try { const d = await api("/v1/hrvst/erase?all=1", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s) across all owners.`; $("privacy-list").textContent = "0 observation(s) held."; }
+    catch (e) { $("privacy-msg").textContent = e.message; }
+  };
   refreshViewTabs();
 </script>
 <!-- Cumulus://ID account bar: copy of https://id.cumuluscloud.app/id/bar.js -->
@@ -1637,5 +2378,8 @@
 <!-- Mixpanel (mixpanel-browser 2.85.0 core, vendored): one page view per load, path only, IP off. Off until MIXPANEL_PROJECT_TOKEN. -->
 <script src="/mixpanel.vendor.js" defer></script>
 <script src="/mixpanel-boot.js" defer></script>
+<!-- [HRVST] usage (official client, always on for a signed-in person): event names only, via this server's /hrvst-usage relay. -->
+<script src="/hrvst-usage.js" defer></script>
+<script src="/hrvst-boot.js" defer></script>
 </body>
 </html>

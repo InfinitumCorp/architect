@@ -25,15 +25,18 @@ import { DurableRunStore } from "./stores/durable.js";
 import { conjureRoutesFromEnv } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv } from "./search/search.mjs";
+import { deepSearchRoute } from "./deep-search.js";
 import { BrowserInstrument } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
 import { GitHubInstrument } from "./instruments/github.js";
+import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 import postgres from "postgres";
 import { postgresCaller, SupabaseRunStore, type UnsafeSql } from "./stores/supabase.js";
 import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads.js";
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
+import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -64,6 +67,8 @@ export interface Env {
   /** Cloud coding: a fine-grained GitHub token (contents + pull requests) and the owner/name repos it may change. */
   GITHUB_TOKEN?: string;
   ARCHITECT_GITHUB_REPOS?: string;
+  /** Signs GitHub's pull_request webhook (Bugbot-style review). Unset: /github/webhook answers 404. */
+  GITHUB_WEBHOOK_SECRET?: string;
   /** R2 bucket architect-downloads: Architect Desktop builds served at /download. */
   DOWNLOADS?: DownloadBucket;
   /** Per-address limit on the free model at /free/v1 (src/free.ts). */
@@ -72,6 +77,8 @@ export interface Env {
   LBRNTH_ENDPOINT?: string;
   /** Service binding to lbrnth-host-us (US Labyrinth): relay calls to lbrnth-us.cumuluscloud.app stay inside Cloudflare. */
   LBRNTH_US?: Fetcher;
+  /** [HRVST] usage base (https, ending in /v1/usage). Unset: the web app sends no usage. */
+  HRVST_USAGE_ENDPOINT?: string;
   /** Central billing Worker (infinitum-revenue) the plan card talks to; default https://infinitum-revenue.infinitumcorp.workers.dev. */
   REVENUE_URL?: string;
   /** "off" turns the free model at /free/v1 off. */
@@ -101,6 +108,9 @@ async function sameToken(given: string, token: string): Promise<boolean> {
   return (crypto.subtle as unknown as { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean }).timingSafeEqual(a, b);
 }
 
+// One DeepSearch route (and its rate limit) per isolate.
+let deepRoute: ReturnType<typeof deepSearchRoute> | undefined;
+
 // One verifier per isolate, so its short cache is shared across requests.
 let verifier: { issuer: string; verify: CidVerifier } | undefined;
 const cidVerifier = (env: Env): CidVerifier => {
@@ -115,6 +125,25 @@ export default {
     if (url.pathname === "/healthz") return json(200, { ok: true, at: new Date().toISOString() });
     // Mixpanel boot from MIXPANEL_PROJECT_TOKEN / MIXPANEL_REGION / MIXPANEL (off until a token is set).
     if (url.pathname === "/mixpanel-boot.js" && req.method === "GET") return mixpanelBootResponse(env as unknown as Record<string, string | undefined>);
+    // [HRVST] usage: boot script and the same-origin relay to HRVST_USAGE_ENDPOINT (off when unset).
+    if (url.pathname === "/hrvst-boot.js" && req.method === "GET") {
+      return new Response(hrvstBoot(env as unknown as Record<string, string | undefined>), {
+        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" },
+      });
+    }
+    if (url.pathname.startsWith(`${USAGE_RELAY}/`)) {
+      const relayed = await relayUsage(req, env as unknown as Record<string, string | undefined>);
+      if (relayed) return relayed;
+    }
+    // Bugbot-style review: a signed pull_request webhook starts a review run (posting waits for approval).
+    if (url.pathname === WEBHOOK_PATH) {
+      return handleGitHubWebhook(req, env, async (goal) => {
+        const res = await env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(
+          new Request(new URL("/v1/runs", url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal, autonomy: "accompaniment" }) }),
+        );
+        return res.ok ? ((await res.json()) as { id?: string }) : undefined;
+      });
+    }
     const download = await publicDownload(req, env.DOWNLOADS);
     if (download) return download;
     // The free open-weight model that Architect Desktop and local servers use out of the box.
@@ -144,6 +173,12 @@ export default {
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
       const claw = await openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" })(req, { user: "operator" });
       if (claw) return claw;
+      // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
+      if (url.pathname === "/v1/search/deep") {
+        deepRoute ??= deepSearchRoute(env as unknown as Record<string, string | undefined>);
+        const deep = await deepRoute(req);
+        if (deep) return deep;
+      }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
       const found = await searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" })(req, { user: "operator" });
       if (found) return found;

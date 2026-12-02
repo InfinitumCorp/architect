@@ -1,0 +1,134 @@
+/**
+ * Reusable SCALVS skills — another OpenBot-style capability: a person saves a named instruction once
+ * and invokes it with a slash command in any task. "/standup" might expand to "Summarise what changed
+ * in the repo since yesterday and draft a standup note." The slug is the command; the body is prepended
+ * to whatever else the person types, so "/standup also mention the release" works.
+ *
+ * This is the "slash-command" kind of skill. Storage is a per-data-directory JSON silo (mirroring
+ * src/memory.ts and the HRVST collector) — no production host or secret is invented. Skills are keyed
+ * to the Cumulus://ID owner; the forever admin can see every owner's.
+ */
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export interface AgentSkill {
+  id: string;
+  owner: string;
+  /** Slug used as the slash command, e.g. "standup" → /standup. Lowercase, a–z 0–9 and dashes. */
+  name: string;
+  /** A short human title for the list. */
+  title: string;
+  /** The instruction the slash command expands to. */
+  body: string;
+  createdAt: string;
+}
+
+const MAX_SKILLS = 2_000;
+const MAX_BODY = 8_000;
+/** Built-in slash commands a user skill must not shadow (see src/agentic.ts COMMANDS). */
+export const RESERVED_SLUGS = new Set(["plan", "fast", "rehearse", "rehearsal", "autopilot", "browser", "ask", "auto"]);
+
+/** Normalise a name into a slash-command slug. Returns "" when nothing usable remains. */
+export function slugify(name: string): string {
+  return String(name).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+}
+
+export class AgentSkillStore {
+  private file: string;
+  private loaded = false;
+  private skills: AgentSkill[] = [];
+
+  constructor(dataDir: string) {
+    this.file = path.join(path.resolve(dataDir), "skills", "skills.json");
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) return;
+    try {
+      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      if (Array.isArray(parsed?.skills)) this.skills = parsed.skills;
+    } catch { /* no silo yet */ }
+    this.loaded = true;
+  }
+
+  private async persist(): Promise<void> {
+    await mkdir(path.dirname(this.file), { recursive: true });
+    this.skills = this.skills.slice(-MAX_SKILLS);
+    await writeFile(this.file, JSON.stringify({ version: 1, skills: this.skills }, null, 2), "utf8");
+  }
+
+  /** Save a skill. A new name for this owner adds one; an existing name replaces its body/title. */
+  async save(input: { owner?: string; name: string; title?: string; body: string }): Promise<AgentSkill> {
+    await this.load();
+    const owner = input.owner || "local";
+    const name = slugify(input.name);
+    if (!name) throw new Error("a skill needs a name (letters, numbers or dashes)");
+    if (RESERVED_SLUGS.has(name)) throw new Error(`"/${name}" is a built-in command — pick another name`);
+    const body = String(input.body ?? "").trim().slice(0, MAX_BODY);
+    if (!body) throw new Error("a skill needs some instructions");
+    const existing = this.skills.find((s) => s.owner === owner && s.name === name);
+    if (existing) {
+      existing.title = String(input.title || existing.title || name).slice(0, 120);
+      existing.body = body;
+      await this.persist();
+      return existing;
+    }
+    const skill: AgentSkill = {
+      id: `skl_${randomUUID().slice(0, 12)}`,
+      owner,
+      name,
+      title: String(input.title || name).slice(0, 120),
+      body,
+      createdAt: new Date().toISOString(),
+    };
+    this.skills.push(skill);
+    await this.persist();
+    return skill;
+  }
+
+  async remove(owner: string, id: string): Promise<{ removed: boolean }> {
+    await this.load();
+    const before = this.skills.length;
+    this.skills = this.skills.filter((s) => !(s.id === id && s.owner === owner));
+    const removed = this.skills.length < before;
+    if (removed) await this.persist();
+    return { removed };
+  }
+
+  /** The owner's skills, newest first. */
+  async list(owner: string): Promise<AgentSkill[]> {
+    await this.load();
+    return this.skills.filter((s) => s.owner === owner).reverse();
+  }
+
+  /** Look up one skill by its slash-command slug, for this owner. */
+  async get(owner: string, name: string): Promise<AgentSkill | undefined> {
+    await this.load();
+    const slug = slugify(name);
+    return this.skills.find((s) => s.owner === owner && s.name === slug);
+  }
+
+  /** Every owner's skills, newest first. For the forever admin only. */
+  async listAll(): Promise<AgentSkill[]> {
+    await this.load();
+    return this.skills.slice().reverse();
+  }
+}
+
+/**
+ * If a goal begins with a saved skill's slash command, expand it: the skill body, then any text the
+ * person typed after the command. Returns the goal unchanged when it does not start with this skill.
+ */
+export function expandSkill(goal: string, skill: AgentSkill): string {
+  const m = /^\/([a-z0-9][a-z0-9-]*)\b[ \t]*/i.exec(goal);
+  if (!m || slugify(m[1]!) !== skill.name) return goal;
+  const rest = goal.slice(m[0].length).trim();
+  return rest ? `${skill.body}\n\n${rest}` : skill.body;
+}
+
+/** The slug at the start of a goal, if any (so the caller can look up a matching skill). */
+export function leadingSlug(goal: string): string | null {
+  const m = /^\/([a-z0-9][a-z0-9-]*)\b/i.exec(goal.trim());
+  return m ? slugify(m[1]!) : null;
+}
