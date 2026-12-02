@@ -204,7 +204,7 @@ a one-screen app with four views, in the Infinitum house style:
   message, `@symbol:Name` a function's or class's definition, and `@git` the uncommitted diff and recent
   commits (Cursor's @Code and @Git), `@codebase` the passages of the project most relevant to the
   message (Cursor's @Codebase: keyword-ranked, no embeddings or paid API; ignored files are never searched), and `@web` live search results from the configured search engines
-  (Cursor's @Web; `@web/` still names a `web` folder), and `@https://…` the text of that page (Cursor's @Link: up to three links, public hosts only, every redirect re-checked, 1 MB read, marked untrusted); `!command` runs one command in the project; images can be attached.
+  (Cursor's @Web; `@web/` still names a `web` folder), and `@https://…` the text of that page (Cursor's @Link: up to three links, public hosts only, every redirect re-checked, 1 MB read, marked untrusted), and `@notepad:name` a **notepad** (Cursor's Notepads: named Markdown notes kept in the project under `.architect/notepads/`, managed at `/v1/code/notepads[/name]` with GET, PUT `{ content }` and DELETE); `!command` runs one command in the project; images can be attached.
 - **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
   file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
   jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K
@@ -233,7 +233,7 @@ a one-screen app with four views, in the Infinitum house style:
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug}`
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,

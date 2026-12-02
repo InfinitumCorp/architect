@@ -28,6 +28,7 @@ import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
+import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { commitMessage, complete as completeCode, debugOutput, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -523,8 +524,28 @@ export function createArchitectServer(opts: ServerOptions): Server {
               question: typeof b.question === "string" ? b.question : undefined,
             }));
           }
+          // Notepads (Cursor's): named project notes that @notepad:name brings into a message.
+          if (id === "notepads") {
+            if (!action && req.method === "GET") return json(res, 200, { notepads: await listNotepads(codebase.root) });
+            if (action && req.method === "GET") {
+              const content = await readNotepad(codebase.root, notepadName(decodeURIComponent(action)));
+              if (content === undefined) throw new HttpError(404, "no notepad by that name");
+              return json(res, 200, { name: action, content });
+            }
+            if (action && req.method === "PUT") {
+              needLocal();
+              const b = await body(req, 400_000);
+              return json(res, 200, await writeNotepad(codebase.root, decodeURIComponent(action), b.content));
+            }
+            if (action && req.method === "DELETE") {
+              needLocal();
+              if (!(await deleteNotepad(codebase.root, decodeURIComponent(action)))) throw new HttpError(404, "no notepad by that name");
+              return json(res, 200, { deleted: true });
+            }
+          }
         } catch (err) {
           if (err instanceof HttpError) throw err;
+          if (err instanceof NotepadError) throw new HttpError(err.status, err.message);
           const msg = err instanceof Error ? err.message : String(err);
           if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no|excluded from AI/.test(msg)) {
             throw new HttpError(400, msg);

@@ -11,6 +11,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
+import { mentionedNotepads, readNotepad } from "./notepads.js";
 import { searchFromEnv } from "./search/search.mjs";
 
 /** Separates the person's words from the attached file contents in a goal. */
@@ -255,6 +256,15 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
   const wantsCodebase = /(?:^|\s)@codebase(?=$|[\s,.;:!?)])/.test(goal) && !(await stat(path.join(root, "codebase")).catch(() => undefined));
   if (wantsCodebase) {
     const ctx = await codebaseContext(goal, root, Math.min(TOTAL / 2, TOTAL - total));
+    parts.push(ctx);
+    total += ctx.length;
+  }
+  for (const name of mentionedNotepads(goal)) {
+    const text = await readNotepad(root, name).catch(() => undefined);
+    const room = Math.min(PER_FILE, TOTAL - total);
+    if (text === undefined || room <= 0) continue;
+    const clipped = text.length > room ? `${text.slice(0, room)}\n… (${text.length - room} more characters)` : text;
+    const ctx = `@notepad:${name}:\n"""\n${clipped}\n"""`;
     parts.push(ctx);
     total += ctx.length;
   }
