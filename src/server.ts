@@ -34,7 +34,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -543,6 +543,16 @@ export function createArchitectServer(opts: ServerOptions): Server {
             needLocal();
             try {
               return json(res, 200, await findReferences(codebase, String(url.searchParams.get("name") ?? ""), Number(url.searchParams.get("max")) || 200));
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : String(err));
+            }
+          }
+          if (id === "rename" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            try {
+              // A proposal only: the person accepts the diffs through /v1/code/apply (which checkpoints them).
+              return json(res, 200, await renameSymbol(codebase, String(b.from ?? ""), String(b.to ?? "")));
             } catch (err) {
               throw new HttpError(400, err instanceof Error ? err.message : String(err));
             }

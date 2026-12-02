@@ -15,6 +15,7 @@ import type { CodebaseService } from "./code.js";
 import { truncate } from "./policy.js";
 import { aiIgnored } from "./ignore.js";
 import { symbolsIn } from "./code-symbols.js";
+import { lineDiff } from "./instruments/diff.js";
 
 export interface ReviewFinding {
   path: string;
@@ -497,6 +498,50 @@ export async function findReferences(code: CodebaseService, name: string, max = 
   for (const h of hits) refs.push({ path: h.path, line: h.line, text: h.text.trim().slice(0, 200), kind: (await defLines(h.path)).has(h.line) ? "definition" : "usage" });
   refs.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "definition" ? -1 : 1));
   return { name, references: refs.slice(0, max), truncated: refs.length > max };
+}
+
+// ───────────────────────────── Rename symbol ─────────────────────────────
+
+export interface RenameProposal {
+  from: string;
+  to: string;
+  files: Array<{ path: string; before: string; after: string; diff: string; occurrences: number }>;
+  occurrences: number;
+  /** Files that mention the name but were too large to rewrite safely; left alone. */
+  skipped: string[];
+}
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * Rename an identifier across the project (Cursor/IDE "Rename Symbol", text-based: whole words only,
+ * no language server). Returns a proposal in the composer's shape; nothing is written until the person
+ * accepts it through /v1/code/apply. Ignored files are left out, and so are files too large to read whole.
+ */
+export async function renameSymbol(code: CodebaseService, from: string, to: string): Promise<RenameProposal> {
+  if (!IDENT.test(from) || !IDENT.test(to)) throw new Error("from and to must each be a single identifier");
+  if (from === to) throw new Error("the new name is the same as the old one");
+  const ignored = await aiIgnored(code.root);
+  const hits = (await code.search("\\b" + escapeRe(from) + "\\b", { regex: true, ignoreCase: false, max: 1000 })).filter((h) => !ignored(h.path));
+  const paths = [...new Set(hits.map((h) => h.path))].slice(0, 100);
+  const re = new RegExp("(?<![\\w$])" + escapeRe(from) + "(?![\\w$])", "g");
+  const files: RenameProposal["files"] = [];
+  const skipped: string[] = [];
+  let occurrences = 0;
+  for (const p of paths) {
+    const file = await code.read(p).catch(() => null);
+    if (!file) continue;
+    if (file.truncated) {
+      skipped.push(p);
+      continue;
+    }
+    let n = 0;
+    const after = file.content.replace(re, () => (n++, to));
+    if (!n) continue;
+    occurrences += n;
+    files.push({ path: file.path, before: file.content, after, diff: lineDiff(file.content, after, file.path), occurrences: n });
+  }
+  return { from, to, files, occurrences, skipped };
 }
 
 // ───────────────────────────── Generate tests ─────────────────────────────
