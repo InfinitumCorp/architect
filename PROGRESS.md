@@ -1,0 +1,8 @@
+# ARCHITECT 24h build — progress
+
+## Gate results (2026-12-03, branch feat/architect-24h-claude-build)
+- `tsc --noEmit`: clean. `vitest run`: 70 files passed, 1 skipped (392 tests passed, 2 skipped).
+- Android: `gradlew assembleDebug testDebugUnitTest` OK (only deprecation warnings). No lint task configured.
+- Device 14840705AJ005129: debug APK installed, launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- AdMob: ARCHITECT's in-repo IDs only (AdsConfig); TEST interstitial `ca-app-pub-3940256099942544/1033173712` is TEST, debug builds only.
+- HRVST: `web/hrvst-usage.js` is byte-identical (modulo line endings) to the official `src/collector/hrvst-usage.js`; idle until a real origin is configured.
