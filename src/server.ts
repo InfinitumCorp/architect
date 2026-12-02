@@ -34,7 +34,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, prDescription, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -556,6 +556,21 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 200, await codebase.proposeComposer({
               instruction: testsInstruction(b.path, typeof b.framework === "string" ? b.framework.slice(0, 60) : undefined),
               context: [b.path],
+              model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
+            }));
+          }
+          if ((id === "fix" || id === "docstrings") && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.path !== "string") throw new HttpError(400, "path is required");
+            if (id === "fix" && (typeof b.message !== "string" || !b.message.trim())) throw new HttpError(400, "message is required");
+            // Proposals only, like inline edit: accepted through /v1/code/apply.
+            return json(res, 200, await codebase.proposeEdit({
+              path: b.path,
+              instruction: id === "fix"
+                ? fixInstruction({ message: String(b.message), line: typeof b.line === "number" ? b.line : undefined, code: typeof b.code === "string" ? b.code : undefined })
+                : DOCSTRING_INSTRUCTION,
               model: typeof b.model === "string" ? b.model : undefined,
               userRules: await rulesOf(allowed),
             }));

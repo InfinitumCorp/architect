@@ -82,3 +82,14 @@ describe("generate tests", () => {
     expect(testsInstruction("src/a.ts", "vitest")).toContain("Use vitest.");
   });
 });
+
+describe("fix and docstring tasks", () => {
+  it("builds bounded instructions", async () => {
+    const { fixInstruction, DOCSTRING_INSTRUCTION } = await import("../src/code-assist.js");
+    const t = fixInstruction({ message: "TS2322: nope", line: 7, code: "TS2322" });
+    expect(t).toContain("line 7");
+    expect(t).toContain("TS2322: nope");
+    expect(fixInstruction({ message: "x".repeat(5000) }).length).toBeLessThan(1400);
+    expect(DOCSTRING_INSTRUCTION).toContain("Do not change any code");
+  });
+});
