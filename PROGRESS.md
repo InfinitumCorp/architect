@@ -24,3 +24,6 @@
 
 ## Commit view (2026-12-03)
 - `GET /v1/code/git/show?ref=` (loopback only): one commit's header and patch, AI-ignored files left out, ref validated. Tests in test/code-git.test.ts. Gate: tsc clean, vitest 74 files / 408 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Project overview (2026-12-03)
+- `POST /v1/code/overview` {model?}: read-only onboarding summary from the top-level tree plus README/manifest files (AI-ignored files left out). Tests: test/code-overview.test.ts. Gate: tsc clean, vitest 75 files / 410 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
