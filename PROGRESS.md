@@ -36,3 +36,6 @@
 
 ## Project stats (2026-12-03)
 - `GET /v1/code/stats?max=` (loopback only): lines, blank lines, files and bytes per language, AI-ignored files left out, file cap with a truncated flag. Tests: test/code-stats.test.ts. Gate: tsc clean, vitest 77 files / 415 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Dependencies (2026-12-03)
+- `GET /v1/code/dependencies` (loopback only): declared dependencies from top-level package.json, requirements.txt, go.mod and Cargo.toml, AI-ignored manifests left out. Tests: test/code-deps.test.ts. Gate: tsc clean, vitest 78 files / 417 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.

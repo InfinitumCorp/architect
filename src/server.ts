@@ -35,7 +35,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { planTask, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -498,6 +498,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (id === "stats" && req.method === "GET") {
             needLocal();
             return json(res, 200, await projectStats(codebase, Number(url.searchParams.get("max")) || 5000));
+          }
+          if (id === "dependencies" && req.method === "GET") {
+            needLocal();
+            return json(res, 200, await findDependencies(codebase));
           }
           if (id === "todos" && req.method === "GET") {
             needLocal();

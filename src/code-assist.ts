@@ -799,3 +799,82 @@ export async function projectStats(code: CodebaseService, maxFiles = 5000): Prom
   const totals = languages.reduce((t, s) => ({ files: t.files + s.files, lines: t.lines + s.lines, blank: t.blank + s.blank, bytes: t.bytes + s.bytes }), { files: 0, lines: 0, blank: 0, bytes: 0 });
   return { languages, totals, truncated };
 }
+
+// ───────────────────────────── Dependencies ─────────────────────────────
+
+export interface Dependency { name: string; version: string; kind: "runtime" | "dev" | "peer" | "optional" }
+export interface DependencyManifest { file: string; ecosystem: string; dependencies: Dependency[] }
+
+/** Parse a package.json's dependency tables. */
+export function parsePackageJson(text: string): Dependency[] {
+  let j: Record<string, unknown>;
+  try { j = JSON.parse(text) as Record<string, unknown>; } catch { return []; }
+  const out: Dependency[] = [];
+  const tables: Array<[string, Dependency["kind"]]> = [["dependencies", "runtime"], ["devDependencies", "dev"], ["peerDependencies", "peer"], ["optionalDependencies", "optional"]];
+  for (const [key, kind] of tables) {
+    const t = j[key];
+    if (t && typeof t === "object") for (const [name, v] of Object.entries(t as Record<string, unknown>)) out.push({ name, version: String(v), kind });
+  }
+  return out;
+}
+
+/** Parse requirements.txt lines (name with an optional version specifier). */
+export function parseRequirements(text: string): Dependency[] {
+  const out: Dependency[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\s+#.*$/, "").trim();
+    if (!line || line.startsWith("#") || line.startsWith("-")) continue;
+    const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*)$/.exec(line);
+    if (m) out.push({ name: m[1]!, version: m[2]!.trim() || "*", kind: "runtime" });
+  }
+  return out;
+}
+
+/** Parse go.mod require entries (single-line and block form). */
+export function parseGoMod(text: string): Dependency[] {
+  const out: Dependency[] = [];
+  let inBlock = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\/\/.*$/, "").trim();
+    if (line === "require (") { inBlock = true; continue; }
+    if (inBlock && line === ")") { inBlock = false; continue; }
+    const m = /^(?:require\s+)?(\S+)\s+(v\S+)$/.exec(line);
+    if (m && (inBlock || line.startsWith("require "))) out.push({ name: m[1]!, version: m[2]!, kind: "runtime" });
+  }
+  return out;
+}
+
+/** Parse Cargo.toml [dependencies] / [dev-dependencies] tables (name = "ver" or name = { version = "ver" }). */
+export function parseCargoToml(text: string): Dependency[] {
+  const out: Dependency[] = [];
+  let kind: Dependency["kind"] | undefined;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const sec = /^\[([^\]]+)\]$/.exec(line);
+    if (sec) { kind = sec[1] === "dependencies" ? "runtime" : sec[1] === "dev-dependencies" ? "dev" : undefined; continue; }
+    if (!kind) continue;
+    const m = /^([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|\{.*?version\s*=\s*"([^"]*)".*\})/.exec(line);
+    if (m) out.push({ name: m[1]!, version: m[2] ?? m[3] ?? "*", kind });
+  }
+  return out;
+}
+
+const MANIFESTS: Array<{ file: string; ecosystem: string; parse: (t: string) => Dependency[] }> = [
+  { file: "package.json", ecosystem: "npm", parse: parsePackageJson },
+  { file: "requirements.txt", ecosystem: "pip", parse: parseRequirements },
+  { file: "go.mod", ecosystem: "go", parse: parseGoMod },
+  { file: "Cargo.toml", ecosystem: "cargo", parse: parseCargoToml },
+];
+
+/** Declared dependencies from the project's top-level manifests (Cursor's dependency view). Read-only; AI-ignored files left out. */
+export async function findDependencies(code: CodebaseService): Promise<{ manifests: DependencyManifest[] }> {
+  const ignored = await aiIgnored(code.root);
+  const manifests: DependencyManifest[] = [];
+  for (const m of MANIFESTS) {
+    if (ignored(m.file)) continue;
+    let f;
+    try { f = await code.read(m.file); } catch { continue; }
+    manifests.push({ file: m.file, ecosystem: m.ecosystem, dependencies: m.parse(f.content) });
+  }
+  return { manifests };
+}
