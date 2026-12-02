@@ -48,6 +48,13 @@ describe("AI ignore across the IDE", () => {
     await expect(code.proposeEdit({ path: "private/keys.ts", instruction: "x" })).rejects.toThrow(/excluded from AI/);
     // The editor itself can still open it.
     expect((await code.read("private/keys.ts")).content).toContain("secretKey");
+    // Agent runs: the workspace instrument refuses to read it and leaves it out of search.
+    const { WorkspaceInstrument } = await import("../src/instruments/workspace.js");
+    const ws = new WorkspaceInstrument(dir);
+    const ctx = { runId: "r", stepId: "s", runDir: dir, putFile: async () => {}, addEvidence: (e: unknown) => e } as never;
+    expect((await ws.execute("workspace_read", { path: "private/keys.ts" }, ctx)).isError).toBe(true);
+    expect((await ws.execute("workspace_read", { path: "open.ts" }, ctx)).text).toContain("openThing");
+    expect((await ws.execute("workspace_search", { pattern: "SECRET-123" }, ctx)).text).toBe("open.ts:1: export function openThing() { return 'SECRET-123'; }");
     const diff = "diff --git a/private/keys.ts b/private/keys.ts\n+leak\ndiff --git a/open.ts b/open.ts\n+fine\n";
     expect(dropIgnored(diff, (p) => isIgnored(parseIgnore("private/"), p))).toBe("diff --git a/open.ts b/open.ts\n+fine\n");
   });

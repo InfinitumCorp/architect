@@ -12,6 +12,7 @@ import {
   type SandboxMode,
 } from "../sandbox/runtime.js";
 import type { RunSupervisor } from "../supervisor.js";
+import { aiIgnored } from "../ignore.js";
 import { lineDiff } from "./diff.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
@@ -237,6 +238,8 @@ export class WorkspaceInstrument implements Instrument {
       }
       case "workspace_read": {
         const file = await this.resolve(String(input.path), root);
+        const relr = path.relative(root, file).replace(/\\/g, "/");
+        if ((await aiIgnored(root))(relr)) return { text: `${relr} is excluded from AI by the project's .architectignore / .cursorignore.`, isError: true };
         const info = await stat(file);
         if (info.size > 2_000_000) return { text: "File is larger than 2 MB; read a smaller file.", isError: true };
         return { text: truncate(await readFile(file, "utf8"), 40_000) };
@@ -288,7 +291,9 @@ export class WorkspaceInstrument implements Instrument {
         const pattern = (base ? `${base}/` : "") + String(input.glob ?? "**/*");
         const max = Math.min(Math.max(Number(input.max) || 100, 1), 500);
         const hits: string[] = [];
+        const ignored = await aiIgnored(root);
         for (const rel of await this.files(root, pattern, 20_000)) {
+          if (ignored(rel)) continue;
           const full = path.join(root, rel);
           const info = await stat(full).catch(() => undefined);
           if (!info?.isFile() || info.size > 1_000_000) continue;
