@@ -14,6 +14,7 @@ import { CodebaseService } from "./code.js";
 import { scalvsAgent, scalvsCatalogue, scalvsGoal } from "./scalvs.js";
 import { withMemory } from "./memory.js";
 import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skills.js";
+import { runHooks } from "./project-hooks.js";
 import { expandCommand, listCommands, readCommand } from "./project-commands.js";
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
@@ -391,7 +392,11 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (!loopback(req)) throw new HttpError(403, "commands run only from this computer");
         const command = String((await body(req)).command ?? "").trim();
         if (!command || command.length > 4000) throw new HttpError(400, "command is required (at most 4000 characters)");
-        return json(res, 200, await runShell(command, project));
+        const gate = await runHooks(project, "beforeShellExecution", { command, cwd: project });
+        if (!gate.allowed) throw new HttpError(403, gate.message ?? "blocked by a project hook");
+        const result = await runShell(command, project);
+        await runHooks(project, "afterShellExecution", { command, cwd: project, exit_code: result.code });
+        return json(res, 200, result);
       }
 
       // ── Coding IDE (file tree, editor, inline edit, composer) — local project only ──
@@ -480,6 +485,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             for (const f of files as Array<{ path: unknown; content: unknown }>) {
               if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
               written.push(await codebase.write(String(f.path), f.content));
+              await runHooks(codebase.root, "afterFileEdit", { file_path: String(f.path) });
             }
             return json(res, 200, { written, checkpoint: checkpoint.id });
           }

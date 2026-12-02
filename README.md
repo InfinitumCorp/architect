@@ -228,7 +228,7 @@ a one-screen app with four views, in the Infinitum house style:
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
-  when relevant. **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
+  when relevant. **Hooks** (Cursor's hooks: `.architect/hooks.json` or `.cursor/hooks.json`, `{ "version": 1, "hooks": { "beforeShellExecution": [{ "command": "…" }] } }`) run around `!` shell commands and IDE file writes; the event arrives as JSON on stdin and a before-hook blocks by exiting 2 or printing `{"permission":"deny","message":"…"}` (events: `beforeShellExecution`, `afterShellExecution`, `afterFileEdit`). **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
   has the model read the manifest, README, layout and existing rules and propose one new `.mdc` rule file
   (in `.cursor/rules/` if the project uses it, else `.architect/rules/`) as a diff you accept with `/v1/code/apply`.
   **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
