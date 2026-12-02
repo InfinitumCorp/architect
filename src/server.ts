@@ -29,6 +29,7 @@ import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { complete as completeCode, reviewChanges } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
+import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -280,6 +281,31 @@ export function createArchitectServer(opts: ServerOptions): Server {
           res.end(await relayed.text());
           return;
         }
+      }
+      // Bugbot-style review: a signed GitHub pull_request webhook starts a review run (posting waits for approval).
+      if (url.pathname === WEBHOOK_PATH) {
+        const raw = req.method === "POST" ? await rawBody(req, 1_000_001) : "";
+        const env = { ...process.env, GITHUB_TOKEN: process.env.ARCHITECT_GITHUB_REPOS ? process.env.GITHUB_TOKEN : undefined };
+        const answer = await handleGitHubWebhook(
+          new Request(`http://localhost${url.pathname}`, {
+            method: req.method,
+            headers: {
+              "content-type": "application/json",
+              "x-github-event": String(req.headers["x-github-event"] ?? ""),
+              "x-hub-signature-256": String(req.headers["x-hub-signature-256"] ?? ""),
+            },
+            body: req.method === "POST" ? raw : undefined,
+          }),
+          env,
+          async (goal) => {
+            const run = await architect.start(goal, { autonomy: "accompaniment" });
+            if (!architect.awaitingPlanReview(run)) background(architect.perform(run));
+            return run;
+          },
+        );
+        res.writeHead(answer.status, { "content-type": "application/json", "cache-control": "no-store" });
+        res.end(await answer.text());
+        return;
       }
       if (req.method === "GET" && url.pathname === "/mixpanel-boot.js") {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });

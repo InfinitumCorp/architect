@@ -300,8 +300,8 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 | `ARCHITECT_CID_OWNERS` | — | Cumulus IDs (or usernames, handles, emails) who may use `/v1` |
 | `CID_ISSUER` | `https://id.cumuluscloud.app/realms/cumulus` | Cumulus://ID issuer, e.g. a mirror |
 | `ARCHITECT_API_TOKEN` | — | machine bearer token for `serve` (scripts, MCP) |
-| `GITHUB_TOKEN` + `ARCHITECT_GITHUB_REPOS` | — | hosted Worker: cloud coding on GitHub (edits on its own `architect/<run>` branch, `repo_diff`, opening a PR, and Bugbot-style PR review with `repo_pr_diff` / `repo_pr_review`; opening a PR and posting a review wait for approval) |
-| `GITHUB_WEBHOOK_SECRET` | — | hosted Worker: automatic PR review (Bugbot-style). Point a GitHub `pull_request` webhook (JSON, this secret) at `/github/webhook`; opened, updated and ready PRs in `ARCHITECT_GITHUB_REPOS` start a review run, and posting the review waits for approval |
+| `GITHUB_TOKEN` + `ARCHITECT_GITHUB_REPOS` | — | cloud coding on GitHub (hosted Worker; locally only when both are set) (edits on its own `architect/<run>` branch, `repo_diff`, opening a PR, and Bugbot-style PR review with `repo_pr_diff` / `repo_pr_review`; opening a PR and posting a review wait for approval) |
+| `GITHUB_WEBHOOK_SECRET` | — | hosted Worker or `architect serve`: automatic PR review (Bugbot-style). Point a GitHub `pull_request` webhook (JSON, this secret) at `/github/webhook`; opened, updated and ready PRs in `ARCHITECT_GITHUB_REPOS` start a review run, and posting the review waits for approval |
 | `HRVST_USAGE_ENDPOINT` | — | [HRVST] usage base (`https://…/v1/usage`); unset sends no usage |
 | `ARCHITECT_BRAIN` | automatic | `anthropic` forces one Claude model; `auto` requires routed models |
 | `OMNIROUTE_URL` | — | route through OmniRoute, e.g. `http://localhost:20128/v1` (see below) |

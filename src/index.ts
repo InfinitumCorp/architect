@@ -5,6 +5,7 @@ import { Architect, type ArchitectOptions } from "./architect.js";
 import { BrowserInstrument, type BrowserInstrumentOptions } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
+import { GitHubInstrument } from "./instruments/github.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { HrvstCollector } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
@@ -98,6 +99,11 @@ export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "
   safety?: boolean;
   http?: boolean;
   ecosystem?: boolean;
+  /**
+   * Cloud coding on GitHub (repo_* tools, PR review). On when GITHUB_TOKEN and ARCHITECT_GITHUB_REPOS are
+   * both set (a token alone is common on developer machines, so the repo list is the opt-in); false turns it off.
+   */
+  github?: false;
 }
 
 /** An Architect with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
@@ -117,6 +123,8 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   }
   if (opts.http !== false) instruments.push(new HttpInstrument());
   if (opts.ecosystem !== false) instruments.push(new EcosystemInstrument());
+  const ghRepos = (process.env.ARCHITECT_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
+  if (opts.github !== false && process.env.GITHUB_TOKEN && ghRepos.length) instruments.push(new GitHubInstrument({ token: process.env.GITHUB_TOKEN, repos: ghRepos }));
   return new Architect({
     ...opts,
     dataDir,
