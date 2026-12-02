@@ -13,7 +13,8 @@ import path from "node:path";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
 import { truncate } from "./policy.js";
-import { toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
 
 const SKIP = new Set([
@@ -244,6 +245,22 @@ export class CodebaseService {
     await rm(full, { force: true });
   }
 
+  /**
+   * Standing project rules for an edit to these files: the root rule files (AGENTS.md, CLAUDE.md,
+   * .cursorrules…) and the .cursor/rules / .architect/rules entries that always apply or whose globs
+   * match. Empty when the project has none. Ends with a blank line so it can prefix a prompt.
+   */
+  async rulesFor(paths: readonly string[]): Promise<string> {
+    const parts: string[] = [];
+    for (const name of RULE_FILES) {
+      const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
+      if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 6_000)}`);
+    }
+    const scoped = rulesPrompt(await loadRules(this.root).catch(() => []), paths.map((p) => p.replace(/\\/g, "/")), { listOthers: false });
+    if (scoped) parts.push(scoped);
+    return parts.length ? `Project rules (standing instructions from the project; follow them):\n${parts.join("\n\n")}\n\n` : "";
+  }
+
   /** Refuse to send a file listed in .architectignore / .cursorignore to a model. */
   async assertAiAllowed(rel: string): Promise<void> {
     if ((await aiIgnored(this.root))(rel)) throw new Error(`${rel} is excluded from AI by the project's ignore file`);
@@ -275,7 +292,7 @@ export class CodebaseService {
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -300,7 +317,7 @@ export class CodebaseService {
       ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
     }
     const system = COMPOSER_SYSTEM;
-    const user = `Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
+    const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
     const files = await this.runComposer(brain, system, user);
     if (!files.length) throw new Error("the model proposed no file changes");
     const withDiffs = await Promise.all(

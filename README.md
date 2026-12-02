@@ -215,7 +215,11 @@ a one-screen app with four views, in the Infinitum house style:
   types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **AI review**
   (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
   line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
-  suggests the text to insert at the cursor. Paths listed in **`.architectignore`** or **`.cursorignore`**
+  suggests the text to insert at the cursor. **Project rules** come from the root rule files (`AGENTS.md`,
+  `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
+  Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
+  into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
+  when relevant. Paths listed in **`.architectignore`** or **`.cursorignore`**
   (gitignore syntax) never reach a model from the IDE: they are left out of search, symbols, @-mentions,
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not

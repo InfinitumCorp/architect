@@ -13,6 +13,7 @@ import {
 } from "../sandbox/runtime.js";
 import type { RunSupervisor } from "../supervisor.js";
 import { aiIgnored } from "../ignore.js";
+import { loadRules, rulesPrompt } from "../project-rules.js";
 import { lineDiff } from "./diff.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
@@ -160,10 +161,9 @@ export class WorkspaceInstrument implements Instrument {
       const text = await readFile(path.join(root, name), "utf8").catch(() => "");
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 8_000)}`);
     }
-    for (const rel of await this.files(root, ".cursor/rules/*", 20).catch(() => [])) {
-      const text = await readFile(path.join(root, rel), "utf8").catch(() => "");
-      if (text.trim()) parts.push(`--- ${rel} ---\n${truncate(text.trim(), 4_000)}`);
-    }
+    // .cursor/rules and .architect/rules: always rules in full, the rest listed for the agent to read.
+    const rules = rulesPrompt(await loadRules(root).catch(() => []));
+    if (rules) parts.push(rules);
     return parts.join("\n\n");
   }
 
