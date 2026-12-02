@@ -650,6 +650,13 @@ export function refactorInstruction(kind: string, args: { name?: string; languag
   }
 }
 
+// ───────────────────────────── Merge conflicts ─────────────────────────────
+
+/** The inline-edit task for "Resolve conflicts with AI": a proposal the person reviews like any inline edit. */
+export const CONFLICT_INSTRUCTION =
+  "This file has merge conflict markers (<<<<<<<, =======, >>>>>>>). Resolve every conflict by combining both sides' intent where they are compatible, " +
+  "and otherwise keep the side that is consistent with the rest of the file. Remove all conflict markers, leave no duplicated lines, and do not change code outside the conflicts.";
+
 // ───────────────────────────── Plan mode ─────────────────────────────
 
 const PLAN_SYSTEM =

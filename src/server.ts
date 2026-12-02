@@ -1,4 +1,4 @@
-import { gitStatus, gitBranches, gitLog, gitBlame } from "./code-git.js";
+import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, countConflictBlocks } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -35,7 +35,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { planTask, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { planTask, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -553,6 +553,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
               if (action === "status") return json(res, 200, await gitStatus(codebase));
               if (action === "branches") return json(res, 200, await gitBranches(codebase));
               if (action === "log") return json(res, 200, await gitLog(codebase, { path: url.searchParams.get("path") || undefined, max: Number(url.searchParams.get("max")) || undefined }));
+              if (action === "conflicts") return json(res, 200, await gitConflicts(codebase));
               if (action === "blame") {
                 const p = String(url.searchParams.get("path") ?? "");
                 if (!p) throw new HttpError(400, "path is required");
@@ -624,6 +625,21 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 200, await codebase.proposeEdit({
               path: b.path,
               instruction,
+              model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
+            }));
+          }
+          if (id === "resolve" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.path !== "string") throw new HttpError(400, "path is required");
+            const rel = codebase.rel(await codebase.resolve(b.path));
+            await codebase.assertAiAllowed(rel);
+            if (!countConflictBlocks((await codebase.read(rel)).content)) throw new HttpError(400, "no merge conflict markers in that file");
+            // A proposal only: accepted through /v1/code/apply, which checkpoints it.
+            return json(res, 200, await codebase.proposeEdit({
+              path: rel,
+              instruction: CONFLICT_INSTRUCTION,
               model: typeof b.model === "string" ? b.model : undefined,
               userRules: await rulesOf(allowed),
             }));

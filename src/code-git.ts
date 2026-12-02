@@ -128,3 +128,27 @@ export async function gitBlame(code: CodebaseService, relPath: string): Promise<
   const out = await run(root, ["blame", "--line-porcelain", "--", rel]);
   return { git: true, path: rel, lines: out ? parseBlame(out) : [] };
 }
+
+// ───────────────────────────── Merge conflicts ─────────────────────────────
+
+const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+
+/** Number of conflict blocks (a `<<<<<<<` line at the start of a line) in a file's text. */
+export function countConflictBlocks(text: string): number {
+  return (text.match(/^<<<<<<< /gm) ?? []).length;
+}
+
+/** Files with unmerged paths (a merge, rebase or cherry-pick in progress) and how many conflict blocks each still holds. */
+export async function gitConflicts(code: CodebaseService): Promise<{ git: boolean; files: Array<{ path: string; state: string; blocks: number }> }> {
+  const st = await gitStatus(code);
+  if (!st.git) return { git: false, files: [] };
+  const files: Array<{ path: string; state: string; blocks: number }> = [];
+  for (const f of st.files) {
+    const state = f.index + f.worktree;
+    if (!UNMERGED.has(state)) continue;
+    let blocks = 0;
+    try { blocks = countConflictBlocks((await code.read(f.path)).content); } catch { /* deleted or unreadable on one side */ }
+    files.push({ path: f.path, state, blocks });
+  }
+  return { git: true, files };
+}

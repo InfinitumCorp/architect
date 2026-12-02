@@ -18,3 +18,6 @@
 
 ## Plan mode (2026-12-03)
 - `POST /v1/code/plan` {request, context?, model?}: Cursor-style Plan mode. Reads project passages (AI-ignored files excluded) and returns a Markdown plan plus the files it relies on; no edits (building goes through compose + apply). Tests: test/code-plan.test.ts. Gate: tsc clean, vitest 74 files / 405 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Merge conflict resolution (2026-12-03)
+- `GET /v1/code/git/conflicts` lists unmerged files with their remaining conflict blocks; `POST /v1/code/resolve` {path} returns a reviewable proposal that removes the markers (accepted through /v1/code/apply, like inline edit). Tests added in test/code-git.test.ts. Gate: tsc clean, vitest 74 files / 407 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.

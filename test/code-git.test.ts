@@ -63,3 +63,28 @@ describe("source control (read-only)", () => {
     expect(parseBlame("abcdef12 1 1 1\nauthor A\nauthor-time 0\nsummary s\n\tline")).toEqual([{ line: 1, sha: "abcdef12", author: "A", date: "1970-01-01T00:00:00.000Z", summary: "s" }]);
   });
 });
+
+describe("merge conflicts", () => {
+  it("counts conflict blocks", async () => {
+    const { countConflictBlocks } = await import("../src/code-git.js");
+    expect(countConflictBlocks("a\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> b\n<<<<<<< HEAD\n1\n=======\n2\n>>>>>>> b\n")).toBe(2);
+    expect(countConflictBlocks("no markers\n=======\n")).toBe(0);
+  });
+  it("lists unmerged files after a conflicting merge", async () => {
+    const { gitConflicts } = await import("../src/code-git.js");
+    const d = await mkdtemp(path.join(tmpdir(), "code-conf-"));
+    try {
+      const g = (...a: string[]) => { try { return execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=T", "-c", "commit.gpgsign=false", ...a], { cwd: d, stdio: "pipe" }); } catch { return Buffer.from(""); } };
+      g("init", "-q", "-b", "main");
+      await writeFile(path.join(d, "f.txt"), "base\n"); g("add", "."); g("commit", "-qm", "base");
+      g("checkout", "-qb", "other");
+      await writeFile(path.join(d, "f.txt"), "other\n"); g("commit", "-qam", "other");
+      g("checkout", "-q", "main");
+      await writeFile(path.join(d, "f.txt"), "main\n"); g("commit", "-qam", "main");
+      g("merge", "other");
+      const r = await gitConflicts(new CodebaseService(d));
+      expect(r.files).toEqual([{ path: "f.txt", state: "UU", blocks: 1 }]);
+      expect((await gitConflicts(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).files).toEqual([]);
+    } finally { await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  });
+});
