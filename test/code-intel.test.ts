@@ -138,3 +138,20 @@ describe("file outline", () => {
     }
   });
 });
+
+describe("go to definition", () => {
+  it("returns exact-name declarations only and rejects non-identifiers", async () => {
+    const { findDefinitions } = await import("../src/code-symbols.js");
+    const d3 = await mkdtemp(path.join(tmpdir(), "def-"));
+    await mkdir(path.join(d3, "src"));
+    await writeFile(path.join(d3, "src", "a.ts"), "export function parseOrder(x: string) {\n  return x;\n}\nexport function parseOrderLine() {}\n");
+    await writeFile(path.join(d3, "src", "b.py"), "def parseOrder(x):\n    pass\n");
+    try {
+      const r = await findDefinitions(new CodebaseService(d3), "parseOrder");
+      expect(r.definitions.map((s) => `${s.path}:${s.line}`).sort()).toEqual(["src/a.ts:1", "src/b.py:1"]);
+      await expect(findDefinitions(new CodebaseService(d3), "a b")).rejects.toThrow(/identifier/);
+    } finally {
+      await rm(d3, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});

@@ -42,3 +42,6 @@
 
 ## File outline (2026-12-03)
 - `GET /v1/code/outline?path=` (loopback only): one file's symbols in source order, AI-ignored files refused. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 78 files / 418 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Go to definition (2026-12-03)
+- `GET /v1/code/definition?name=&max=` (loopback only): exact-name declarations across the project (F12), AI-ignored files left out, identifier-only input. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 78 files / 419 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.

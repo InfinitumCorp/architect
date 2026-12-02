@@ -30,7 +30,7 @@ import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
-import { fileOutline, searchSymbols } from "./code-symbols.js";
+import { fileOutline, findDefinitions, searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
@@ -494,6 +494,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const q = String(url.searchParams.get("q") ?? "");
             const max = Number(url.searchParams.get("max")) || 100;
             return json(res, 200, { symbols: await searchSymbols(codebase, q, max) });
+          }
+          if (id === "definition" && req.method === "GET") {
+            needLocal();
+            try {
+              return json(res, 200, await findDefinitions(codebase, String(url.searchParams.get("name") ?? ""), Number(url.searchParams.get("max")) || 20));
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : "cannot look that up");
+            }
           }
           if (id === "outline" && req.method === "GET") {
             needLocal();
