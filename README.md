@@ -222,7 +222,9 @@ a one-screen app with four views, in the Infinitum house style:
   writes a message for the staged diff (or the working tree when nothing is staged) in the style of recent
   subjects; **terminal command** (`POST /v1/code/terminal { request, shell? }`) turns a plain-language request
   into one shell command, flags destructive ones as `risky`, and never runs it; **explain**
-  (`POST /v1/code/explain { path, start?, end?, question? }`) explains a file or a selected range. **Project rules** come from the root rule files (`AGENTS.md`,
+  (`POST /v1/code/explain { path, start?, end?, question? }`) explains a file or a selected range; **debug with AI**
+  (`POST /v1/code/debug { output, command? }`) reads a failed command's output, attaches the project lines its stack
+  frames and compiler errors point at, and explains the root cause with the smallest fix as a diff (nothing is written). **Project rules** come from the root rule files (`AGENTS.md`,
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
@@ -231,7 +233,7 @@ a one-screen app with four views, in the Infinitum house style:
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain}`
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,

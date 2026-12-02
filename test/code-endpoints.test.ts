@@ -98,5 +98,6 @@ describe("coding IDE HTTP endpoints", () => {
     expect(await cm.json()).toMatchObject({ git: false, empty: true, message: "" });
     expect((await call("/v1/code/terminal", { method: "POST", body: JSON.stringify({ request: " " }) })).status).toBe(400);
     expect((await call("/v1/code/explain", { method: "POST", body: "{}" })).status).toBe(400);
+    expect((await call("/v1/code/debug", { method: "POST", body: JSON.stringify({ output: "" }) })).status).toBe(400);
   });
 });

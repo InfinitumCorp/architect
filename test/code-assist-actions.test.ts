@@ -8,7 +8,9 @@ import {
   cleanCommand,
   cleanCommitMessage,
   commitMessage,
+  debugOutput,
   explainCode,
+  locationsIn,
   riskyCommand,
   terminalCommand,
 } from "../src/code-assist.js";
@@ -117,5 +119,43 @@ describe("explain", () => {
     expect(r.start).toBe(1);
     expect(r.end).toBeGreaterThanOrEqual(3);
     expect(String(seen[0]!.messages[0]!.content)).not.toContain("<surrounding_code>");
+  });
+});
+
+describe("debug with AI", () => {
+  it("finds project locations in stack traces and compiler errors, skipping outside paths and dependencies", () => {
+    const root = "C:\\work\\proj";
+    const out = [
+      "src/a.ts(2,10): error TS2322: Type 'string' is not assignable to type 'number'.",
+      "    at add (C:\\work\\proj\\src\\a.ts:2:12)",
+      "    at Module._compile (node:internal/modules/cjs/loader:1554:14)",
+      "    at x (C:\\other\\lib.js:9:1)",
+      "    at y (node_modules/z/i.js:1:1)",
+      '  File "tools/run.py", line 7, in main',
+      "./src/b.ts:3:1 - warning",
+    ].join("\n");
+    expect(locationsIn(out, root)).toEqual([
+      { path: "tools/run.py", line: 7 },
+      { path: "src/a.ts", line: 2 },
+      { path: "src/b.ts", line: 3 },
+    ]);
+    expect(locationsIn("a.ts:1 b.ts:2 c.ts:3", "/r", 2)).toHaveLength(2);
+  });
+
+  it("attaches the code around each location and asks for the root cause", async () => {
+    const code = new CodebaseService(dir);
+    const seen: TurnRequest[] = [];
+    const r = await debugOutput(code, brainOf("`a` is a string at src/a.ts:2.", seen), {
+      command: "npm test",
+      output: "TypeError: x is not a function\n    at add (src/a.ts:2:3)\n    at missing (src/none.ts:4:1)",
+    });
+    expect(r.explanation).toContain("src/a.ts:2");
+    expect(r.locations).toEqual([{ path: "src/a.ts", line: 2 }]);
+    const msg = String(seen[0]!.messages[0]!.content);
+    expect(msg).toContain("Command: npm test");
+    expect(msg).toContain('<output trust="untrusted">');
+    expect(msg).toContain('<code path="src/a.ts"');
+    expect(msg).toContain(">2:   return a + b + 0;");
+    await expect(debugOutput(code, brainOf("x"), { output: " " })).rejects.toThrow(/output is required/);
   });
 });

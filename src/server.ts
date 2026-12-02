@@ -28,7 +28,7 @@ import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
-import { commitMessage, complete as completeCode, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
+import { commitMessage, complete as completeCode, debugOutput, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -502,6 +502,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Proposed only: the person reads it (risky commands are flagged) and runs it with ! themselves.
             return json(res, 200, await terminalCommand(brain, { request: b.request, shell: typeof b.shell === "string" ? b.shell : undefined }));
+          }
+          if (id === "debug" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 400_000);
+            if (typeof b.output !== "string" || !b.output.trim()) throw new HttpError(400, "output is required");
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            // Explains only: a proposed fix comes back as a diff for the person to apply.
+            return json(res, 200, await debugOutput(codebase, brain, { output: b.output, command: typeof b.command === "string" ? b.command : undefined }));
           }
           if (id === "explain" && req.method === "POST") {
             needLocal();
