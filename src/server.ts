@@ -34,7 +34,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { commitMessage, complete as completeCode, debugOutput, explainCode, reviewChanges, terminalCommand } from "./code-assist.js";
+import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, prDescription, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -531,6 +531,34 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const b = await body(req);
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await commitMessage(codebase, brain, { staged: typeof b.staged === "boolean" ? b.staged : undefined }));
+          }
+          if (id === "pr-description" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            // Text only: nothing is pushed and no pull request is opened.
+            return json(res, 200, await prDescription(codebase, brain, { base: typeof b.base === "string" ? b.base : undefined }));
+          }
+          if (id === "references" && req.method === "GET") {
+            needLocal();
+            try {
+              return json(res, 200, await findReferences(codebase, String(url.searchParams.get("name") ?? ""), Number(url.searchParams.get("max")) || 200));
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : String(err));
+            }
+          }
+          if (id === "tests" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            if (typeof b.path !== "string") throw new HttpError(400, "path is required");
+            await codebase.assertAiAllowed(codebase.rel(await codebase.resolve(b.path)));
+            // A proposal like any composer change: the person accepts the diff through /v1/code/apply.
+            return json(res, 200, await codebase.proposeComposer({
+              instruction: testsInstruction(b.path, typeof b.framework === "string" ? b.framework.slice(0, 60) : undefined),
+              context: [b.path],
+              model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
+            }));
           }
           if (id === "terminal" && req.method === "POST") {
             needLocal();

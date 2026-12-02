@@ -239,7 +239,8 @@ a one-screen app with four views, in the Infinitum house style:
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads,docs,diagnostics,rules/generate}`
+  **PR description** (`POST /v1/code/pr-description { base? }`) writes a title and Markdown body for the current branch against its base (reads git only; nothing is pushed or opened); **find references** (`GET /v1/code/references?name=`) lists every whole-word use of an identifier, definitions first; **generate tests** (`POST /v1/code/tests { path, framework? }`) proposes a test file for one file as a diff you accept with `/v1/code/apply`.
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads,docs,diagnostics,rules/generate,pr-description,references,tests}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,
