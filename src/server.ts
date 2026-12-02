@@ -35,7 +35,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
-import { commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
+import { planTask, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
 
@@ -628,6 +628,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
               userRules: await rulesOf(allowed),
             }));
           }
+          if (id === "plan" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 200_000);
+            if (typeof b.request !== "string" || !b.request.trim()) throw new HttpError(400, "request is required");
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            // Read-only: the plan is text; building it goes through /v1/code/compose and /apply.
+            return json(res, 200, await planTask(codebase, brain, { request: b.request, context: Array.isArray(b.context) ? b.context.map(String) : [] }));
+          }
           if (id === "terminal" && req.method === "POST") {
             needLocal();
             const b = await body(req, 100_000);
@@ -706,7 +714,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (err instanceof NotepadError) throw new HttpError(err.status, err.message);
           if (err instanceof DocsError) throw new HttpError(err.status, err.message);
           const msg = err instanceof Error ? err.message : String(err);
-          if (/outside the project|is not a file|binary file|larger than|did not return|no AI model|made no change|proposed no|excluded from AI/.test(msg)) {
+          if (/outside the project|is not a file|binary file|larger than|did not return|request is required|no AI model|made no change|proposed no|excluded from AI/.test(msg)) {
             throw new HttpError(400, msg);
           }
           throw err;

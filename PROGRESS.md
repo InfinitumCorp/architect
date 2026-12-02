@@ -15,3 +15,6 @@
 
 ## Source control, read-only (2026-12-03)
 - `GET /v1/code/git/{status|branches|log|blame}` (loopback only): changed files (AI-ignored hidden), branches with upstream, history (per file, follows renames), line blame. `git` via execFile only; nothing staged or changed. Tests: test/code-git.test.ts. Gate: tsc clean, vitest 73 files / 403 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Plan mode (2026-12-03)
+- `POST /v1/code/plan` {request, context?, model?}: Cursor-style Plan mode. Reads project passages (AI-ignored files excluded) and returns a Markdown plan plus the files it relies on; no edits (building goes through compose + apply). Tests: test/code-plan.test.ts. Gate: tsc clean, vitest 74 files / 405 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched, process alive after 6s, 0 FATAL EXCEPTION.
