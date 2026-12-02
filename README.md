@@ -224,7 +224,7 @@ a one-screen app with four views, in the Infinitum house style:
   (gitignore syntax) never reach a model from the IDE: they are left out of search, symbols, @-mentions,
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
-  filtered). Endpoints:
+  filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
   `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,checkpoints,restore,review,complete}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered

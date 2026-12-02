@@ -1,6 +1,7 @@
 import { truncate } from "../policy.js";
 import { lineDiff } from "./diff.js";
 import { parseRule, RULE_DIRS, rulesPrompt, type ProjectRule } from "../project-rules.js";
+import { IGNORE_FILES, isIgnored, parseIgnore } from "../ignore.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 /**
@@ -202,6 +203,25 @@ export class GitHubInstrument implements Instrument {
     return parts.join("\n\n");
   }
 
+  private ignoreCache = new Map<string, { at: number; p: Promise<(rel: string) => boolean> }>();
+
+  /** The repository's .architectignore / .cursorignore at a ref, as a predicate (cached for a minute). */
+  private ignored(repo: string, ref: string): Promise<(rel: string) => boolean> {
+    const key = `${repo}@${ref}`;
+    const cached = this.ignoreCache.get(key);
+    let hit = cached && Date.now() - cached.at < 60_000 ? cached.p : undefined;
+    if (!hit) {
+      hit = (async () => {
+        let text = "";
+        for (const name of IGNORE_FILES) text += `${(await this.readFileAt(repo, name, ref).catch(() => undefined))?.text ?? ""}\n`;
+        const rules = parseIgnore(text);
+        return rules.length ? (rel: string) => isIgnored(rules, rel) : () => false;
+      })();
+      this.ignoreCache.set(key, { at: Date.now(), p: hit });
+    }
+    return hit;
+  }
+
   private static prNumber(v: unknown): number {
     const n = Number(v);
     if (!Number.isInteger(n) || n < 1) throw new Error("number must be a pull request number");
@@ -221,6 +241,7 @@ export class GitHubInstrument implements Instrument {
         return { text: items.map((i: any) => (i.type === "dir" ? `${i.name}/` : i.name)).join("\n") || "(empty)" };
       }
       case "repo_read": {
+        if ((await this.ignored(repo, ref))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         return f ? { text: truncate(f.text, 40_000) } : { text: `${path} does not exist on ${ref}.`, isError: true };
       }
@@ -228,7 +249,8 @@ export class GitHubInstrument implements Instrument {
         const q = encodeURIComponent(`${String(input.query)} repo:${repo}`);
         const r = await this.gh(`/search/code?q=${q}&per_page=50`);
         if (r.status !== 200) return { text: `Search failed: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 200)}`, isError: true };
-        const paths = (r.data.items ?? []).map((i: any) => i.path as string);
+        const skip = await this.ignored(repo, ref);
+        const paths = (r.data.items ?? []).map((i: any) => i.path as string).filter((p: string) => !skip(p));
         return { text: paths.length ? paths.join("\n") : "No matches (code search covers the default branch only)." };
       }
       case "repo_edit": {
@@ -257,8 +279,9 @@ export class GitHubInstrument implements Instrument {
         if (!b.exists) return { text: "No changes yet: the run's branch does not exist." };
         const r = await this.gh(`/repos/${repo}/compare/${encodeURIComponent(b.base)}...${encodeURIComponent(b.name)}`);
         if (r.status !== 200) return { text: `Compare failed: HTTP ${r.status}`, isError: true };
+        const skip = await this.ignored(repo, ref);
         const files = (r.data.files ?? []) as Array<{ filename: string; status: string; patch?: string }>;
-        return { text: truncate(files.map((x) => `${x.status} ${x.filename}\n${x.patch ?? ""}`).join("\n\n") || "No changes.", 30_000) };
+        return { text: truncate(files.map((x) => `${x.status} ${x.filename}\n${skip(x.filename) ? "(excluded from AI)" : x.patch ?? ""}`).join("\n\n") || "No changes.", 30_000) };
       }
       case "repo_pr_diff": {
         const n = GitHubInstrument.prNumber(input.number);
@@ -266,8 +289,9 @@ export class GitHubInstrument implements Instrument {
         if (pr.status !== 200) return { text: `Cannot read pull request #${n}: HTTP ${pr.status}`, isError: true };
         const files = await this.gh(`/repos/${repo}/pulls/${n}/files?per_page=100`);
         if (files.status !== 200) return { text: `Cannot read the files of #${n}: HTTP ${files.status}`, isError: true };
+        const skip = await this.ignored(repo, ref);
         const patch = (files.data as Array<{ filename: string; status: string; patch?: string }>)
-          .map((x) => `${x.status} ${x.filename}\n${x.patch ?? "(no textual patch)"}`)
+          .map((x) => `${x.status} ${x.filename}\n${skip(x.filename) ? "(excluded from AI)" : x.patch ?? "(no textual patch)"}`)
           .join("\n\n");
         return { text: truncate(`#${n} ${pr.data.title}\n${pr.data.body ?? ""}\n\n${patch}`, 40_000) };
       }

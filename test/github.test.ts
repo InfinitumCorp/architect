@@ -68,6 +68,17 @@ describe("GitHub cloud coding", () => {
     expect(await repo.rules()).toContain("Prefer const.");
   });
 
+  it("keeps .cursorignore'd files away from cloud runs", async () => {
+    const gh = fakeGitHub();
+    gh.branches.get("main")!.set(".cursorignore", "secrets/\n");
+    gh.branches.get("main")!.set("secrets/key.ts", "KEY");
+    const repo = new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl });
+    const r = await repo.execute("repo_read", { repo: "acme/app", path: "secrets/key.ts" }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("excluded from AI");
+    expect((await repo.execute("repo_read", { repo: "acme/app", path: "src/a.ts" }, ctx)).text).toContain("const x = 1;");
+  });
+
   it("gives cloud runs the repo's rule files and .cursor/rules (always in full, the rest listed)", async () => {
     const gh = fakeGitHub();
     const rules = await new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl }).rules();
