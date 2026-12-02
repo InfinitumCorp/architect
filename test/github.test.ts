@@ -23,6 +23,11 @@ function fakeGitHub() {
       branches.set(body.ref.replace("refs/heads/", ""), new Map(branches.get("main")));
       return ok(201, {});
     }
+    if (u.pathname === "/repos/acme/app/contents/.cursor/rules") {
+      return ok(200, [{ type: "file", name: "always.mdc" }, { type: "file", name: "api.mdc" }, { type: "dir", name: "nested" }]);
+    }
+    if (u.pathname === "/repos/acme/app/contents/.cursor/rules/always.mdc") return ok(200, { content: b64("---\nalwaysApply: true\n---\nRULE-ALWAYS"), sha: "r1" });
+    if (u.pathname === "/repos/acme/app/contents/.cursor/rules/api.mdc") return ok(200, { content: b64("---\ndescription: API handlers\nglobs: src/api/**\n---\nRULE-API"), sha: "r2" });
     if ((m = u.pathname.match(/^\/repos\/acme\/app\/contents\/(.+)$/))) {
       const path = decodeURIComponent(m[1]!);
       if (method === "PUT") {
@@ -61,6 +66,16 @@ describe("GitHub cloud coding", () => {
     expect((await repo.execute("repo_open_pr", { repo: "acme/app", title: "Bump x" }, ctx)).text).toBe("Opened https://github.com/acme/app/pull/7");
     expect(repo.tools.find((t) => t.name === "repo_open_pr")!.risk).toBe("irreversible");
     expect(await repo.rules()).toContain("Prefer const.");
+  });
+
+  it("gives cloud runs the repo's rule files and .cursor/rules (always in full, the rest listed)", async () => {
+    const gh = fakeGitHub();
+    const rules = await new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl }).rules();
+    expect(rules).toContain("Prefer const.");
+    expect(rules).toContain("RULE-ALWAYS");
+    expect(rules).not.toContain("RULE-API");
+    expect(rules).toContain(".cursor/rules/api.mdc: API handlers");
+    expect(rules).toContain("repo_read");
   });
 
   it("reads a pull request and posts a comment-only review (irreversible, so it is gated)", async () => {

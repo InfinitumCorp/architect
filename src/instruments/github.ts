@@ -1,5 +1,6 @@
 import { truncate } from "../policy.js";
 import { lineDiff } from "./diff.js";
+import { parseRule, RULE_DIRS, rulesPrompt, type ProjectRule } from "../project-rules.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 /**
@@ -185,6 +186,19 @@ export class GitHubInstrument implements Instrument {
       const f = await this.readFileAt(repo, name, base).catch(() => undefined);
       if (f?.text.trim()) parts.push(`--- ${repo}/${name} ---\n${truncate(f.text.trim(), 8_000)}`);
     }
+    // .cursor/rules and .architect/rules (top level of each, up to 20 files): always rules in full, the rest listed.
+    const rules: ProjectRule[] = [];
+    for (const dir of RULE_DIRS) {
+      const list = await this.gh(`/repos/${repo}/contents/${GitHubInstrument.path(dir)}?ref=${encodeURIComponent(base)}`).catch(() => undefined);
+      if (list?.status !== 200 || !Array.isArray(list.data)) continue;
+      const files = (list.data as Array<{ type: string; name: string }>).filter((i) => i.type === "file" && /\.(mdc|md)$/i.test(i.name)).slice(0, 20);
+      for (const item of files) {
+        const f = await this.readFileAt(repo, `${dir}/${item.name}`, base).catch(() => undefined);
+        if (f?.text.trim()) rules.push(parseRule(`${dir}/${item.name}`, f.text));
+      }
+    }
+    const scoped = rulesPrompt(rules);
+    if (scoped) parts.push(scoped.replace("read one with workspace_read", "read one with repo_read"));
     return parts.join("\n\n");
   }
 
