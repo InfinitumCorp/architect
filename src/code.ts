@@ -343,6 +343,50 @@ export class CodebaseService {
     };
   }
 
+  /**
+   * Generate rules, like Cursor's /Generate Cursor Rules: the model reads the project's manifest,
+   * README, layout and existing rules (plus an optional instruction) and proposes one rule file under
+   * .architect/rules/ (or .cursor/rules/ when the project already uses it) with Cursor's frontmatter.
+   * Nothing is written: the proposal is accepted through /v1/code/apply like any other change.
+   */
+  async proposeRules(args: { instruction?: string; model?: string; userRules?: string }): Promise<EditProposal> {
+    const brain = this.brainOf(args.model);
+    const ignored = await aiIgnored(this.root);
+    const parts: string[] = [];
+    for (const name of ["package.json", "pyproject.toml", "go.mod", "Cargo.toml", "README.md", "tsconfig.json"]) {
+      if (ignored(name)) continue;
+      const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
+      if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text, 6_000)}`);
+    }
+    const top = await readdir(this.root, { withFileTypes: true }).catch(() => []);
+    const layout = top
+      .filter((e) => !e.name.startsWith(".") && e.name !== "node_modules" && !ignored(e.name))
+      .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
+      .sort()
+      .slice(0, 80);
+    const existing = await loadRules(this.root).catch(() => []);
+    const dir = existing.some((r) => r.path.startsWith(".cursor/rules/")) ? ".cursor/rules" : ".architect/rules";
+    const system = RULES_SYSTEM.replace("{dir}", dir);
+    const user =
+      `${userRulesPrompt(args.userRules)}Project layout (top level):\n${layout.join("\n") || "(empty)"}\n\n` +
+      `${existing.length ? `Existing rules (do not repeat them): ${existing.map((r) => r.path).join(", ")}\n\n` : ""}` +
+      `${parts.join("\n\n") || "No manifest or README was found."}\n\n` +
+      `Task: ${args.instruction?.trim() || "Write the project rules a new contributor's AI assistant should follow here: stack, conventions, commands to build and test, and pitfalls."}\n\n` +
+      `Call write_file exactly once with a new file under ${dir}/ ending in .mdc, then explain it in one sentence.`;
+    const proposed = await this.runComposer(brain, system, user);
+    const files = proposed.filter((f) => {
+      const p = f.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      return (p.startsWith(".architect/rules/") || p.startsWith(".cursor/rules/")) && /\.mdc?$/.test(p) && !p.includes("..");
+    });
+    if (!files.length) throw new Error("the model proposed no rule file");
+    const f = files[0]!;
+    const full = await this.resolve(f.path);
+    const before = await readFile(full, "utf8").catch(() => "");
+    const rel = this.rel(full);
+    const diff = lineDiff(before, f.content, rel);
+    return { path: rel, before, after: f.content, diff, note: proposed.note, files: [{ path: rel, before, after: f.content, diff }] };
+  }
+
   /** One focused turn that must call write_file for a single file, then explain. */
   private async runEdit(
     brain: Brain,
@@ -458,6 +502,13 @@ const INLINE_SYSTEM =
   "Return the COMPLETE updated file via the write_file tool — never a fragment, never a diff. Preserve the file's existing style, imports, " +
   "formatting and indentation. Make the smallest change that satisfies the instruction. Do not add commentary inside the code. " +
   "Then call explain with one sentence describing what you changed.";
+
+const RULES_SYSTEM =
+  "You write project rules for AI coding assistants, like Cursor's Generate Rules. Write ONE rule file under {dir}/ named for its topic " +
+  "(kebab-case, ending in .mdc). Start it with frontmatter: ---, description: <one line>, globs: <comma-separated globs or empty>, " +
+  "alwaysApply: <true|false>, ---. Then short, concrete Markdown bullets drawn only from what the project shows: stack and versions, " +
+  "conventions, the exact build/test/lint commands, and pitfalls. No invented facts, no secrets, no generic advice. Call write_file with the " +
+  "whole file, then call explain with one sentence.";
 
 const COMPOSER_SYSTEM =
   "You are Architect's composer, Infinitum's multi-file coding agent, like Cursor's composer and Codex. You carry out a coding task that may " +

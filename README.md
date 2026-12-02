@@ -228,7 +228,10 @@ a one-screen app with four views, in the Infinitum house style:
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
-  when relevant. **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
+  when relevant. **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
+  has the model read the manifest, README, layout and existing rules and propose one new `.mdc` rule file
+  (in `.cursor/rules/` if the project uses it, else `.architect/rules/`) as a diff you accept with `/v1/code/apply`.
+  **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
   guidance, written once and kept with their Cumulus://ID across projects (`GET`/`PUT { text }`/`DELETE /v1/user-rules`,
   up to 4,000 characters, secrets refused): they go into every agent run, routine, inline edit and composer change for them.
   Paths listed in **`.architectignore`** or **`.cursorignore`**
@@ -236,7 +239,7 @@ a one-screen app with four views, in the Infinitum house style:
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads,diagnostics}`
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads,docs,diagnostics,rules/generate}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,

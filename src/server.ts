@@ -447,6 +447,16 @@ export function createArchitectServer(opts: ServerOptions): Server {
               userRules: await rulesOf(allowed),
             }));
           }
+          // Generate rules (Cursor's /Generate Cursor Rules): a proposed .architect/rules/*.mdc, accepted via /apply.
+          if (id === "rules" && action === "generate" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 100_000);
+            return json(res, 200, await codebase.proposeRules({
+              instruction: typeof b.instruction === "string" ? b.instruction.slice(0, 4_000) : undefined,
+              model: typeof b.model === "string" ? b.model : undefined,
+              userRules: await rulesOf(allowed),
+            }));
+          }
           if (id === "apply" && req.method === "POST") {
             needLocal();
             const b = await body(req, 16_000_000);
