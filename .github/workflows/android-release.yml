@@ -49,7 +49,7 @@ jobs:
         run: |
           export ARCHITECT_KEYSTORE="$RUNNER_TEMP/upload.jks"
           printf '%s' "$KS" | base64 -d > "$ARCHITECT_KEYSTORE"
-          ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease bundleRelease
           rm -f "$ARCHITECT_KEYSTORE"
           apk=$(find build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -1)
           [ -n "$apk" ] || { echo "::error::No signed APK was produced"; exit 1; }
@@ -58,6 +58,16 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/Architect-Android-$version.apk"
           echo "APK=$RUNNER_TEMP/Architect-Android-$version.apk" >> "$GITHUB_ENV"
           echo "APK_NAME=Architect-Android-$version.apk" >> "$GITHUB_ENV"
+          # Google Play takes an Android App Bundle; the signed .aab is a build artifact, never committed.
+          aab=$(find build/outputs/bundle/release -name '*.aab' | head -1)
+          [ -n "$aab" ] || { echo "::error::No app bundle was produced"; exit 1; }
+          cp "$aab" "$RUNNER_TEMP/Architect-Android-$version.aab"
+          echo "AAB=$RUNNER_TEMP/Architect-Android-$version.aab" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architect-android-aab
+          path: ${{ env.AAB }}
+          if-no-files-found: error
       - uses: actions/setup-node@v4
         with:
           node-version: 22

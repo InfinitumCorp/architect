@@ -48,3 +48,11 @@
 
 ## Ignore status (2026-12-03)
 - `GET /v1/code/ignored?path=` (loopback only, up to 100 paths): which paths `.architectignore`/`.cursorignore` keep away from models, plus the ignore files present. Tests: test/code-ignore.test.ts. Gate: tsc clean, vitest 79 files / 420 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Store launch rules: account deletion, privacy, AAB (2026-12-03)
+- `POST /v1/account/delete` {confirm:"DELETE"} (server and Worker): erases the signed-in person's SCALVS memory, skills, routines, rules, [HRVST] observations and activity; says run records and the Cumulus ID itself are removed by the request to the contact address (the issuer has no documented deletion endpoint, none was invented). In-app control: Your data, then Delete account (web and the Android WebView). Public page https://rchtch.app/account/delete (`web/account/delete.html`) for Google Play. Tests: test/account.test.ts.
+- Android sign-in screen: "Use your Cumulus ID, Google or Apple account" (no app-local Google/Apple SDK, no hard-coded provider buttons until the authorize `provider` hint exists); privacy policy and deletion links before sign-in. Web sign-in sheet says the same.
+- Privacy page now discloses AdMob in the Android app and the deletion route. `docs/play-data-safety.md` added and matches the code. Release workflow now also builds `bundleRelease` (AAB) and uploads it as an artifact; targetSdk is 35.
+- Not applicable here (no iOS target in this repo): PrivacyInfo.xcprivacy, ATT.
+- **Consent gate needed for store review:** [HRVST] always-on usage collection (web/WebView, Android, Chrome extension) and AdMob's personalised ads (UMP already runs first). Code left as is, per the open decision.
+- Gate: tsc clean, vitest 80 files / 424 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.

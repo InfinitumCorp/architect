@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
     private static final int ACCENT = Color.parseColor("#111820");
 
     private static final String CID_CLIENT = "architect";
+    private static final String PRIVACY_URL = "https://rchtch.app/privacy.html";
+    private static final String DELETE_URL = "https://rchtch.app/account/delete";
     /** The OIDC issuer. A mirror host may serve it; the ID token still names this issuer. */
     private static final String DEFAULT_ISSUER = CidIdToken.ISSUER;
     private static final String REALM_PATH = "/realms/cumulus";
@@ -224,7 +226,7 @@ public class MainActivity extends Activity {
         tag.setPadding(0, dp(6), 0, dp(24));
         box.addView(tag);
 
-        box.addView(label("Sign in with your Cumulus ID. No Cumulus ID yet? Create one here; you come straight back signed in.", TEXT, 15, false));
+        box.addView(label("Use your Cumulus ID, Google or Apple account. No Cumulus ID yet? Create one here; you come straight back signed in.", TEXT, 15, false));
 
         Button signIn = button("Sign in with Cumulus ID", true);
         LinearLayout.LayoutParams first = (LinearLayout.LayoutParams) signIn.getLayoutParams();
@@ -262,7 +264,27 @@ public class MainActivity extends Activity {
         signIn.setOnClickListener(v -> { saveServer(server.getText().toString()); startSignIn(false); });
         create.setOnClickListener(v -> { saveServer(server.getText().toString()); startSignIn(true); });
 
+        // Store rules: the privacy policy and the deletion page are one tap away before signing in.
+        TextView privacy = label("Privacy policy", ACCENT, 14, false);
+        privacy.setPadding(0, dp(28), 0, 0);
+        privacy.setContentDescription("Privacy policy");
+        privacy.setOnClickListener(v -> openLink(PRIVACY_URL));
+        box.addView(privacy);
+        TextView delete = label("Delete your account", ACCENT, 14, false);
+        delete.setPadding(0, dp(12), 0, 0);
+        delete.setContentDescription("How to delete your account");
+        delete.setOnClickListener(v -> openLink(DELETE_URL));
+        box.addView(delete);
+
         root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void openLink(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            // No browser: nothing to open.
+        }
     }
 
     private void saveServer(String raw) {

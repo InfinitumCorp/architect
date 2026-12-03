@@ -707,6 +707,7 @@
     <div class="choices">
       <button type="button" id="privacy-export">Export my data</button>
       <button type="button" id="privacy-erase">Erase my data</button>
+      <button type="button" id="account-delete">Delete account</button>
       <button type="button" class="primary" data-close>Close</button>
     </div>
     <div class="choices" id="privacy-admin" hidden style="margin-top:4px">
@@ -721,7 +722,7 @@
 <div class="sheet" id="signin-sheet" hidden>
   <div>
     <h2>Sign in to :\ARCHITECT\</h2>
-    <p>Use your Cumulus ID. No Cumulus ID yet? Create one here; you come straight back signed in.</p>
+    <p>Use your Cumulus ID, Google or Apple account. No Cumulus ID yet? Create one here; you come straight back signed in.</p>
     <div data-cumulus-bar></div>
     <p class="empty" id="signin-msg" role="alert"></p>
   </div>
@@ -2353,6 +2354,16 @@
     if (!confirm("Erase every observation the collector holds for you? This cannot be undone.")) return;
     try { const d = await api("/v1/hrvst/erase", { method: "POST", body: "{}" }); $("privacy-msg").textContent = `Erased ${d.erased} observation(s).`; $("privacy-list").textContent = "0 observation(s) held."; }
     catch (e) { $("privacy-msg").textContent = e.message; }
+  };
+  // Delete account: erase everything this server holds, sign out, and point at the Cumulus ID request.
+  $("account-delete").onclick = async () => {
+    if (!confirm("Delete your account? This erases your memory, skills, routines, rules, [HRVST] observations and activity from this server, and signs you out. It cannot be undone.")) return;
+    try {
+      const d = await api("/v1/account/delete", { method: "POST", body: JSON.stringify({ confirm: "DELETE" }) });
+      $("privacy-list").textContent = "0 observation(s) held.";
+      $("privacy-msg").innerHTML = `Your data is erased and you will be signed out in a few seconds. To delete the Cumulus ID itself, email <a href="mailto:${esc(d.cumulusId.contact)}?subject=Delete%20my%20Cumulus%20ID">${esc(d.cumulusId.contact)}</a> (<a href="${esc(d.cumulusId.page)}">details</a>).`;
+      setTimeout(() => window.CumulusID?.signOut?.(), 10000);
+    } catch (e) { $("privacy-msg").textContent = e.message; }
   };
   // Forever admin: act across every owner.
   $("privacy-export-all").onclick = async () => {

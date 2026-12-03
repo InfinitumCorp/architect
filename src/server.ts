@@ -1,3 +1,4 @@
+import { DELETE_CONFIRMATION, deleteAccountData } from "./account.js";
 import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, countConflictBlocks } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -58,6 +59,8 @@ const WEB_ASSETS: Record<string, { file: string; type: string }> = {
   // [HRVST] usage: the official client (verbatim copy of HRVST's src/collector/hrvst-usage.js).
   "/hrvst-usage.js": { file: "hrvst-usage.js", type: "text/javascript; charset=utf-8" },
   "/privacy.html": { file: "privacy.html", type: "text/html; charset=utf-8" },
+  // Public account-deletion page (Google Play requires a web URL for deletion requests).
+  "/account/delete": { file: "account/delete.html", type: "text/html; charset=utf-8" },
   "/cid-return.html": { file: "cid-return.html", type: "text/html; charset=utf-8" },
   // Interface language (@infinitum/i18n): runtime and build-time catalogs, no model calls.
   "/i18n/i18n.js": { file: "i18n/i18n.js", type: "text/javascript; charset=utf-8" },
@@ -1016,6 +1019,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (err instanceof HrvstRuleError) throw new HttpError(err.status, err.message);
           throw err;
         }
+      }
+
+      // ── Account deletion: erases everything this server holds for the signed-in person ──
+      if (resource === "account" && id === "delete" && !action) {
+        if (req.method !== "POST") throw new HttpError(405, "POST");
+        const b = await body(req, 10_000);
+        if (b.confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
+        return json(res, 200, await deleteAccountData(architect, ownerOf(allowed)));
       }
 
       if (resource === "conjure") {

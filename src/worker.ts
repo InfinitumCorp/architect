@@ -15,6 +15,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { launch, type BrowserWorker } from "@cloudflare/playwright";
 import type { Browser } from "playwright";
+import { accountDeletionNotice, DELETE_CONFIRMATION } from "./account.js";
 import { Architect, type PerformOptions } from "./architect.js";
 import { brainFromEnv, hasExplicitModelConfig } from "./brains/config.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
@@ -258,6 +259,12 @@ export class Conductor extends DurableObject<Env> {
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
         return parsed as Record<string, unknown>;
       };
+
+      if (resource === "account" && id === "delete" && !action) {
+        if (req.method !== "POST") throw new HttpError(405, "POST");
+        if ((await body()).confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
+        return json(200, accountDeletionNotice());
+      }
 
       if (resource === "models" && req.method === "GET") return json(200, { ...a.models(), files: false, shell: false, labyrinth: Boolean(this.env.LBRNTH_ENDPOINT), revenueUrl: this.env.REVENUE_URL || undefined });
 
