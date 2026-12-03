@@ -66,3 +66,10 @@
 ## Import diagram (2026-12-03)
 - `GET /v1/code/diagram?max=` (loopback only): Mermaid flowchart of relative JS/TS imports between project files (import, export-from, require, dynamic import), deterministic with no model call, AI-ignored files left out, scan cap with a truncated flag. Tests: test/code-diagram.test.ts. Gate: tsc clean, vitest 81 files / 430 tests pass (one evals sandbox test timed out once under load and passed alone), Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched, process alive after 7s, 0 FATAL EXCEPTION.
 - Cognito: still removed (no sign-in path; only tests that reject Cognito-issued tokens remain). Sign-in stays Cumulus ID; the Android screen names Google and Apple without hard-coded provider buttons, as STORE-LAUNCH-RULES §1 requires until the authorize `provider` hint exists in infinitum-nexus (not in this repo).
+
+## Store rules check (2026-12-03, 04:16 MSK)
+- Cognito: no sign-in surface names it (new test/store-rules.test.ts scans web, desktop, Android, server and extension sources). Only the server's rejection of Cognito-issued tokens remains, in test/cid.test.ts and test/extension.test.ts.
+- No app-local Google or Apple SDK in Android, web, desktop or extension. Google and Apple are named inside Cumulus ID copy only, as STORE-LAUNCH-RULES §1 allows until the infinitum-nexus `provider=` hint exists (outside this repo; not changed here).
+- Account deletion, privacy link, UMP consent, targetSdk 35 and AAB were already in place and were re-checked.
+- Open for store review (not changed): HRVST always-on usage needs a consent gate (§5). `usesCleartextTraffic="true"` in the Android manifest should go to HTTPS-only for release.
+- Gate: tsc clean; vitest 82 files, 434 tests pass (2 skipped); Android assembleDebug + testDebugUnitTest + lintDebug OK; debug APK installed on device 14840705AJ005129, launched, process alive after 8s, 0 FATAL EXCEPTION.
