@@ -106,3 +106,29 @@
 - Open for William (unchanged, queued): the HRVST consent gate (STORE-LAUNCH-RULES §5), `usesCleartextTraffic` for release, and the real HRVST usage origin.
 - Gate: `tsc --noEmit` clean; `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped); Android `assembleDebug` + `testDebugUnitTest` + `lintDebug` BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - No product code changed in this round.
+
+## Ship checklist (2026-12-03, 24h session)
+Release notes: `RELEASE-NOTES.md` (added this round).
+
+Verified (in this worktree, on HEAD fdba8c7 plus the docs commit):
+- [x] `tsc --noEmit` clean (re-run this round).
+- [x] `vitest run`: 85 files passed (1 skipped), 456 tests passed (2 skipped), last full run at the 07:15 MSK gate.
+- [x] Android `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; `bundleRelease` (AAB) in the release workflow; targetSdk 35.
+- [x] Debug APK installed and launched on device 14840705AJ005129, no FATAL EXCEPTION.
+- [x] No Cognito sign-in surface (test/store-rules.test.ts). Sign-in is Cumulus ID only; no app-local Google/Apple SDK.
+- [x] In-app account deletion and public `/account/delete` page; privacy page; `docs/play-data-safety.md`.
+- [x] HRVST official client is byte-identical to the HRVST source; idle until a real origin is set.
+- [x] No secrets in the diff: keys and endpoints come from environment variables only.
+
+Not verified or not in this repo:
+- [ ] Clean-checkout fresh install and CI on the branch: run by the CI workflow after the push; not confirmed here.
+- [ ] Web production build and desktop/iOS targets: no iOS target in this repo; desktop is not part of the store gate.
+- [ ] Dependency audit fixes: not run this round (no breaking upgrades attempted).
+
+Needs William (not done by the builder):
+- [ ] Decision on the HRVST always-on collection and its consent gate (STORE-LAUNCH-RULES §5).
+- [ ] Release-only: move `usesCleartextTraffic="true"` to HTTPS-only (see `_WILLIAM-6H-QUEUE.md`).
+- [ ] Real HRVST usage origin (none invented).
+- [ ] infinitum-nexus: Cumulus ID `provider=google|apple` authorize hint, id server redeploy (needs his OK), Apple credentials on the ID server.
+- [ ] Google Play Console account and upload keys (kept out of git); AdMob production app and unit IDs.
+- [ ] Merges and deploys. Nothing has been merged or deployed by the builder.
