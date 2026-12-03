@@ -140,3 +140,4 @@ Needs William (not done by the builder):
 - Debug APK (built 03:17, unchanged sources) installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - Store rules: unchanged; open items remain the William decisions in `_WILLIAM-6H-QUEUE.md` (HRVST consent gate, `usesCleartextTraffic`, real HRVST origin, Cumulus ID `provider=` hint and ID redeploy in infinitum-nexus).
 - Not run this round: clean-checkout fresh install, web build, dependency audit.
+- Dependency audit (production): `npm audit fix` (non-breaking, semver-compatible) cleared a critical cross-spawn advisory (GHSA on 7.0.0–7.0.6, transitive) and a low node-forge advisory (transitive via @anthropic-ai/sandbox-runtime). `npm audit --omit=dev` now reports 0 vulnerabilities. After the lockfile change: `tsc --noEmit` clean, vitest 85 files passed, 456 tests passed.
