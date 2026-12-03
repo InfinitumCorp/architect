@@ -220,3 +220,10 @@ Needs William (not done by the builder):
 - Tests: test/code-git.test.ts adds a write-path test covering confinement and each refusal.
 - Gate: `tsc --noEmit` clean. `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped). Android `assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (Android sources unchanged this round, so the device install was not repeated). The repo has no `npm run lint` script, so there is no JS lint step.
 - Still open for William (unchanged, see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate, Mixpanel keep-or-remove, `usesCleartextTraffic` in the main manifest, real HRVST origin, Cumulus ID `provider=` hint and ID redeploy, Apple credentials on the ID server, Play Console and AdMob production IDs.
+
+## Parity map sync and gate (2026-12-03, 24h session, Haiku 5.5 run)
+- `docs/cursor-grok-parity.md`: worktree create/remove row now matches the shipped write path (commit 822bbab). The two worktree rows are merged into one "In repo" row.
+- Store rules section 0: re-checked. No Cognito sign-in surface or provider; only server rejection tests and test/store-rules.test.ts remain.
+- Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped).
+- Android Gradle gate (`assembleDebug`, `testDebugUnitTest`, `lintDebug`) and device install were NOT re-run in this round; Android sources are unchanged since the last green gate.
+- Still open for William (see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs, merges and deploys.
