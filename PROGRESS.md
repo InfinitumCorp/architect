@@ -81,3 +81,8 @@
 - Android manifest keeps `usesCleartextTraffic="true"` on purpose: the app reaches an Architect server on the phone (adb reverse) or the local network. Tightening it for release is a product decision for William, not changed here.
 - Consent gate (STORE-LAUNCH-RULES §5): still pending William's decision. No HRVST code removed or weakened.
 - Gate: tsc --noEmit clean; vitest 82 files passed, 434 tests passed, 2 skipped; Android assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION in logcat.
+
+## Gate round (2026-12-03, 04:50 MSK)
+- Re-ran the full gate on the pushed HEAD: `tsc --noEmit` clean; `vitest run` 82 files passed (1 skipped), 434 tests passed (2 skipped); Android `assembleDebug` + `testDebugUnitTest` BUILD SUCCESSFUL (Gradle cache up to date).
+- Device 14840705AJ005129: debug APK `android/build/outputs/apk/debug/architect-debug.apk` installed (`install -r`, Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- No code changed in this round. Open items are William decisions, queued in `_WILLIAM-6H-QUEUE.md`: release `usesCleartextTraffic`, the real HRVST usage origin, and the consent gate (STORE-LAUNCH-RULES §5). The Cumulus ID `provider=` hint lives in infinitum-nexus, outside this repo.
