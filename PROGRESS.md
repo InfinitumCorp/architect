@@ -154,3 +154,9 @@ Needs William (not done by the builder):
 - The limiter (`src/rate-limit.ts`) is in memory with a bounded key table. On the hosted Worker it is per isolate, a floor against abuse rather than a global quota.
 - Tests: test/rate-limit.test.ts (limiter window, reset, key bound, env parsing, live 429 on the server). Full suite: 86 files passed (1 skipped), 463 tests passed (2 skipped).
 - Gate: `tsc --noEmit` clean; `npm run build` OK; Android `cleanTestDebugUnitTest testDebugUnitTest assembleDebug` BUILD SUCCESSFUL and `lintDebug` OK; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION`. Android sources unchanged this round.
+
+## Store-rules gate round (2026-12-03, 24h build)
+- Section 0 (Cognito): re-checked. No Cognito sign-in surface, provider, COGNITO_* setting or Amplify dependency in src/, web/, android/ or docs. Only server-side issuer rejection tests remain (test/cid.test.ts, test/extension.test.ts), and test/store-rules.test.ts asserts Cognito is not offered. No user records touched.
+- Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` 86 files passed (1 skipped), 463 tests passed (2 skipped).
+- Android: `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL. Device 14840705AJ005129 is connected; the debug APK was not reinstalled this round because Android sources are unchanged.
+- No product code changed this round. Open items unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES §5), Cumulus ID `provider=` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs.
