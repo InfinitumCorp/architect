@@ -332,11 +332,14 @@ Architect uses open-weight models only by default. Claude is used only if `archi
 
 **Full control** comes from a `architect.models.json` file (copy `architect.models.example.json`). It lists models with a `tier`, an optional `price` in USD per million tokens, a `vision` flag for models that can read screenshots, and `apiKeyEnv`, the *name* of the env var that holds the key. Keys themselves are rejected in this file. You can also override the routing `policy`.
 
-Google Gemini on the AI Studio free tier (a plain key, not Vertex AI) is an OpenAI-compatible entry like any other. Add it to the file and set `GEMINI_API_KEY`:
+**Google Gemini free tier (default first).** Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), a plain Google AI Studio key from the theinfinitumcorp@gmail.com project, not Vertex AI, and Google becomes the first provider. Nothing is hard-coded to one model. On first use Architect lists the models your key can call (cached about 6 hours), drops embedding, tts, image, audio, live, robotics and computer-use models, and ranks the rest:
 
-```json
-{ "provider": "openai", "id": "gemini/flash-lite", "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.5-flash-lite", "tier": "fast", "apiKeyEnv": "GEMINI_API_KEY" }
-```
+- **best** (plan and verify): newest Gemini Pro, then newest Flash, then the largest Gemma.
+- **auto** (ordinary steps): newest Flash-Lite, then newest Flash, then Gemma.
+
+A model that answers 429, 403, 404, 5xx or times out sits out (for `Retry-After`, else 60 s) and the next ranked Google model is tried; when Google has nothing left, the call falls through to OmniRoute, Workers AI and the other providers, which stay as the fallback chain. `GEMINI_SMART_MODEL` and `GEMINI_FAST_MODEL` pin a model, `GEMINI_MODELS_JSON` is the list to use if the model-list call fails (default `["gemini-flash-latest","gemini-flash-lite-latest"]`), and `ARCHITECT_GOOGLE=off` turns it off. In a models file use `{ "provider": "google", "tier": "strong", "pick": "best" }` (see `architect.models.example.json`). Free-tier quota belongs to the Google project and is shared by every product that uses the key.
+
+The key lives only on the server (the Worker, or the desktop app's local server); the Android app and the browser never hold it. The Gemini API is not served in every country (Russia included): Architect does not proxy around that, a "User location is not supported" answer just cools Google for an hour and the other providers answer. On the free tier Google may use prompts to improve its products, so do not send end-to-end-encrypted content, secrets or keys through it.
 
 When the free tier answers HTTP 429, the router falls back to the next model in that tier. If every model fails and at least one failure looks temporary (a dropped connection, a timeout, HTTP 429 or 5xx), the router waits and tries them all again, after 2 s and then 6 s, before the step fails; set `"retryDelaysMs": []` under `policy` in the models file to turn that off.
 
