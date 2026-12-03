@@ -227,3 +227,10 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped).
 - Android Gradle gate (`assembleDebug`, `testDebugUnitTest`, `lintDebug`) and device install were NOT re-run in this round; Android sources are unchanged since the last green gate.
 - Still open for William (see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs, merges and deploys.
+
+## Gate round (2026-12-03, 11:11 MSK, 24h session, clean build check)
+- Baseline on feat/architect-24h-claude-build at 732dd60 (pulled from origin, fast-forward only). Product code unchanged this round.
+- Section 0 (Cognito): re-checked. Only server-side rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts remain.
+- Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped).
+- Android: `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- Still open for William (see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, `usesCleartextTraffic` in the main manifest, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy, Apple credentials on the ID server, Play Console and AdMob production IDs, merges and deploys.
