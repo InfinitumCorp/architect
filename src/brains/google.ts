@@ -2,8 +2,9 @@
  * Google AI Studio free tier (Gemini API, plain key, NOT Vertex AI) with "auto/best" model choice.
  *
  * The model list is fetched on first use (cached ~6 h) and ranked:
- *   best (smart tier): newest Pro, then newest Flash, then Gemma (largest first)
- *   auto (fast tier):  newest Flash-Lite, then newest Flash, then Gemma
+ *   best (smart tier): gemini-4-*, Flash, Pro, gemma-4-31b, Flash-Lite, other Gemma
+ *   auto (fast tier):  Flash-Lite, flash-lite-latest, small Gemma, big Gemma, then Flash
+ * A 429 with zero quota (Pro on the free plan) cools that model for 24 h; 503 "high demand" for ~60 s.
  * A model that rate-limits (429), is gone (403/404), fails (5xx) or times out is cooled down and the
  * next ranked Google model is tried. When Google has nothing left the router falls through to the
  * product's other providers. Free-tier quota is per Google project, so failover must be quick.
@@ -23,6 +24,57 @@ export const STATIC_FALLBACK = ["gemini-flash-latest", "gemini-flash-lite-latest
 const LIST_TTL_MS = 6 * 3_600_000;
 const GEO_COOLDOWN_MS = 3_600_000;
 const DEFAULT_COOLDOWN_MS = 60_000;
+/** A zero-quota 429 means this model has no free-tier quota at all (Pro on the free plan). */
+const NO_QUOTA_COOLDOWN_MS = 24 * 3_600_000;
+const ZERO_QUOTA = /limit:\s*0\b|"limit"\s*:\s*0\b|check your plan and billing/i;
+
+/** How long a failed model sits out: a day with no quota, else Retry-After, else a minute (503 "high demand"). */
+export function cooldownFor(err: unknown, retryAfterMs?: number): number {
+  const status = err instanceof ModelCallError ? err.status : undefined;
+  if (status === 429 && err instanceof Error && ZERO_QUOTA.test(err.message)) return NO_QUOTA_COOLDOWN_MS;
+  return retryAfterMs ?? DEFAULT_COOLDOWN_MS;
+}
+
+/** Gemma answers start with a <thought>...</thought> block; drop it (and <think>) from the reply. */
+export function stripThought(text: string): string {
+  return text.replace(/^\s*<(thought|think)>[\s\S]*?<\/(?:thought|think)>\s*/i, "");
+}
+
+/** Streaming form of stripThought: feed chunks, get the visible text; buffers until the closing tag. */
+export class ThoughtStripper {
+  private buf = "";
+  private state: "start" | "inside" | "out" = "start";
+  push(chunk: string): string {
+    if (this.state === "out") return chunk;
+    this.buf += chunk;
+    if (this.state === "start") {
+      const t = this.buf.trimStart();
+      if (!t) return "";
+      const open = /^<(thought|think)>/i.exec(t);
+      if (!open) {
+        if ("<thought>".startsWith(t.toLowerCase()) || "<think>".startsWith(t.toLowerCase())) return ""; // might still become a tag
+        return this.release();
+      }
+      this.state = "inside";
+    }
+    const m = /<\/(thought|think)>\s*/i.exec(this.buf);
+    if (!m) return "";
+    const rest = this.buf.slice(m.index + m[0].length);
+    this.buf = "";
+    this.state = "out";
+    return rest;
+  }
+  /** Stream ended: whatever is still buffered (an unclosed thought is dropped). */
+  end(): string {
+    return this.state === "inside" ? "" : this.release();
+  }
+  private release(): string {
+    const out = this.buf;
+    this.buf = "";
+    this.state = "out";
+    return out;
+  }
+}
 
 export type Pick = "best" | "auto";
 export interface GeminiModelInfo {
@@ -30,23 +82,22 @@ export interface GeminiModelInfo {
   supportedGenerationMethods?: string[];
 }
 
-const EXCLUDED = /embed|tts|image|imagen|audio|live|robotics|computer-use|aqa|veo|learnlm|vision-only|transcribe/i;
+const EXCLUDED =
+  /embed|tts|image|imagen|nano-banana|lyria|omni|audio|live|robotics|computer-use|antigravity|deep-research|customtools|transcribe|aqa|veo|learnlm|vision-only/i;
 const NUM = "(\\d+(?:\\.\\d+)?)";
-const FAMILIES: Array<{ family: "pro" | "flash-lite" | "flash" | "gemma"; re: RegExp }> = [
+type Family = "gemini4" | "pro" | "flash-lite" | "flash" | "gemma";
+const FAMILIES: Array<{ family: Family; re: RegExp }> = [
+  { family: "gemini4", re: /^gemini-(4)-(?:argon|carbon|hydrogen|neon)/ },
   { family: "pro", re: new RegExp(`^gemini-${NUM}-pro`) },
   { family: "flash-lite", re: new RegExp(`^gemini-${NUM}-flash-lite`) },
   { family: "flash", re: new RegExp(`^gemini-${NUM}-flash(?!-lite)`) },
   { family: "gemma", re: new RegExp(`^gemma-${NUM}`) },
 ];
-const ALIASES: Array<{ family: "pro" | "flash-lite" | "flash"; id: string }> = [
-  { family: "pro", id: "gemini-pro-latest" },
-  { family: "flash-lite", id: "gemini-flash-lite-latest" },
-  { family: "flash", id: "gemini-flash-latest" },
-];
+const ALIAS: Partial<Record<Family, string>> = { pro: "gemini-pro-latest", "flash-lite": "gemini-flash-lite-latest", flash: "gemini-flash-latest" };
 
 export interface Ranked {
   id: string;
-  family: "pro" | "flash-lite" | "flash" | "gemma";
+  family: Family;
   version: number;
   size: number;
   stable: boolean;
@@ -68,19 +119,30 @@ export function parseModels(list: GeminiModelInfo[]): Ranked[] {
   return [...out.values()];
 }
 
-function byFamily(models: Ranked[], family: Ranked["family"]): string[] {
-  return models
+/** Newest version first, stable before preview, then by size (largest first unless smallFirst). */
+function byFamily(models: Ranked[], family: Family, smallFirst = false): string[] {
+  const dir = smallFirst ? -1 : 1;
+  const ids = models
     .filter((m) => m.family === family)
-    .sort((a, b) => b.version - a.version || Number(b.stable) - Number(a.stable) || b.size - a.size)
+    .sort((a, b) => b.version - a.version || Number(b.stable) - Number(a.stable) || dir * (b.size - a.size) || a.id.localeCompare(b.id))
     .map((m) => m.id);
+  const alias = ALIAS[family];
+  return alias ? [...ids, alias] : ids;
 }
 
-/** Ranked model ids for a pick. Static "-latest" aliases come last so a missing list still works. */
+/**
+ * Ranked model ids for a pick; the static "-latest" aliases ride along so a missing list still works.
+ *   best: gemini-4-*, Flash, Pro, biggest Gemma, Flash-Lite, other Gemma
+ *   auto: Flash-Lite, Gemma (small first), Flash
+ */
 export function rankModels(models: Ranked[], pick: Pick): string[] {
-  const order: Ranked["family"][] = pick === "best" ? ["pro", "flash", "gemma"] : ["flash-lite", "flash", "gemma"];
-  const ids = order.flatMap((f) => byFamily(models, f));
-  const aliases = ALIASES.filter((a) => order.includes(a.family)).map((a) => a.id);
-  return [...new Set([...ids, ...aliases])];
+  const gemmaBig = byFamily(models, "gemma");
+  const gemmaSmall = byFamily(models, "gemma", true);
+  const order =
+    pick === "best"
+      ? [byFamily(models, "gemini4"), byFamily(models, "flash"), byFamily(models, "pro"), gemmaBig.slice(0, 1), byFamily(models, "flash-lite"), gemmaBig.slice(1)]
+      : [byFamily(models, "flash-lite"), gemmaSmall, byFamily(models, "flash")];
+  return [...new Set(order.flat())];
 }
 
 export interface GooglePoolOptions {
@@ -135,7 +197,7 @@ export class GooglePool {
       // Keep a stale list if we have one; otherwise the configured or static fallback.
       if (this.list) return this.list.models;
       const ids = this.opts.fallbackModels?.length ? this.opts.fallbackModels : STATIC_FALLBACK;
-      return ids.map((id) => ({ id, family: /lite/.test(id) ? "flash-lite" : /pro/.test(id) ? "pro" : /gemma/.test(id) ? "gemma" : "flash", version: 0, size: 0, stable: true }) as Ranked);
+      return ids.map((id) => ({ id, family: /gemini-4-/.test(id) ? "gemini4" : /lite/.test(id) ? "flash-lite" : /pro/.test(id) ? "pro" : /gemma/.test(id) ? "gemma" : "flash", version: 0, size: 0, stable: true }) as Ranked);
     }
   }
 
@@ -152,7 +214,7 @@ export class GooglePool {
     const pinned = pick === "best" ? this.opts.smartModel : this.opts.fastModel;
     if (pinned) return pinned;
     if (this.list) return rankModels(this.list.models, pick)[0] ?? STATIC_FALLBACK[0]!;
-    return pick === "best" ? "gemini-pro-latest" : "gemini-flash-lite-latest";
+    return pick === "best" ? "gemini-flash-latest" : "gemini-flash-lite-latest";
   }
 
   /** A one-model brain; remembers Retry-After from 429/503 answers so the cooldown honours it. */
@@ -162,11 +224,26 @@ export class GooglePool {
       const res = await this.f(input, init);
       const h = Number(res.headers.get("retry-after"));
       retryAfter = Number.isFinite(h) && h > 0 ? h * 1000 : undefined;
-      return res;
+      return res.ok ? await withoutThought(res) : res;
     };
     const brain = new OpenAICompatBrain({ baseUrl: GEMINI_OPENAI_BASE, model: id, apiKey: this.opts.apiKey, fetch: f, timeoutMs: 90_000 });
     return { brain, retryAfterMs: () => retryAfter };
   }
+}
+
+/** Rewrite a JSON chat answer so no choice starts with a thought block. Other bodies pass through. */
+async function withoutThought(res: Response): Promise<Response> {
+  if (!/json/i.test(res.headers.get("content-type") ?? "")) return res;
+  const text = await res.text();
+  let out = text;
+  try {
+    const body = JSON.parse(text) as { choices?: Array<{ message?: { content?: unknown } }> };
+    for (const c of body.choices ?? []) if (typeof c.message?.content === "string") c.message.content = stripThought(c.message.content);
+    out = JSON.stringify(body);
+  } catch {
+    /* not JSON: leave it */
+  }
+  return new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 /** True when Google answered that this country is not served. Never routed around; just failed over. */
@@ -202,7 +279,7 @@ export class GoogleBrain implements Brain {
           this.pool.blockGeo();
           break;
         }
-        this.pool.cool(id, retryAfterMs() ?? DEFAULT_COOLDOWN_MS);
+        this.pool.cool(id, cooldownFor(err, retryAfterMs()));
       }
     }
     throw new ModelCallError(`google: every Google model failed (${failures.join("; ").slice(0, 400) || "all cooling down"})`);

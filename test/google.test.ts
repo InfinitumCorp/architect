@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { candidatesFrom, hasExplicitModelConfig, modelsFromEnv } from "../src/brains/config.js";
-import { GoogleBrain, GooglePool, parseModels, rankModels } from "../src/brains/google.js";
+import { GoogleBrain, GooglePool, ThoughtStripper, parseModels, rankModels, stripThought } from "../src/brains/google.js";
 
-const LIST = [
-  "gemini-2.5-pro", "gemini-3.0-pro-preview", "gemini-2.5-flash", "gemini-3.0-flash", "gemini-2.5-flash-lite",
-  "gemini-3.0-flash-lite", "gemma-3-27b-it", "gemma-3-4b-it", "gemini-embedding-001", "gemini-2.5-flash-preview-tts",
-  "gemini-2.5-flash-image", "gemini-2.0-flash-live-001", "gemini-robotics-er-1.5", "gemini-2.5-computer-use-preview",
-].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: n.includes("embedding") ? ["embedContent"] : ["generateContent"] }));
+const JUNK = [
+  "gemini-3-pro-image", "gemini-3.1-flash-tts", "nano-banana-pro", "lyria-3-pro", "gemini-omni-flash", "gemini-3-flash-transcribe",
+  "gemini-robotics-er-1.5", "gemini-2.5-computer-use-preview", "gemini-antigravity-1", "deep-research-pro", "gemini-3-pro-customtools",
+  "gemini-embedding-001", "gemini-2.0-flash-live-001", "gemini-3-native-audio",
+];
+const GOOD = [
+  "gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-pro-preview", "gemini-3.5-flash-lite",
+  "gemma-4-31b-it", "gemma-4-26b-a4b-it",
+];
+const LIST = [...GOOD, ...JUNK].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: n.includes("embedding") ? ["embedContent"] : ["generateContent"] }));
 
 const reply = (text: string) => ({ choices: [{ message: { content: text }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -32,19 +37,24 @@ const text = (r: { content: Array<{ type: string; text?: string }> }) => r.conte
 
 describe("ranking", () => {
   const models = parseModels(LIST);
-  it("drops embedding, tts, image, live, robotics and computer-use models", () => {
+  it("never picks tts, image, nano-banana, lyria, omni, transcribe, robotics, computer-use, antigravity, deep-research, customtools, embedding, live or audio", () => {
     const all = [...rankModels(models, "best"), ...rankModels(models, "auto")].join(" ");
-    expect(all).not.toMatch(/embed|tts|image|live|robotics|computer-use/);
+    expect(all).not.toMatch(/tts|image|nano-banana|lyria|omni|transcribe|robotics|computer-use|antigravity|deep-research|customtools|embed|live|audio/);
   });
-  it("best: newest pro, then flash, then gemma (largest first)", () => {
-    expect(rankModels(models, "best").slice(0, 6)).toEqual(["gemini-3.0-pro-preview", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-2.5-flash", "gemma-3-27b-it", "gemma-3-4b-it"]);
+  it("best: gemini-4, Flash, Pro, gemma-4-31b, Flash-Lite, gemma-4-26b", () => {
+    expect(rankModels(models, "best")).toEqual([
+      "gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-pro-preview",
+      "gemini-pro-latest", "gemma-4-31b-it", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemma-4-26b-a4b-it",
+    ]);
   });
-  it("auto: newest flash-lite, then flash, then gemma", () => {
-    expect(rankModels(models, "auto").slice(0, 5)).toEqual(["gemini-3.0-flash-lite", "gemini-2.5-flash-lite", "gemini-3.0-flash", "gemini-2.5-flash", "gemma-3-27b-it"]);
+  it("auto: Flash-Lite, flash-lite-latest, gemma-4-26b, gemma-4-31b, then Flash", () => {
+    expect(rankModels(models, "auto")).toEqual([
+      "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemma-4-26b-a4b-it", "gemma-4-31b-it", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest",
+    ]);
   });
   it("prefers stable over preview at the same version", () => {
     const m = parseModels([{ name: "models/gemini-3.0-pro-preview" }, { name: "models/gemini-3.0-pro" }]);
-    expect(rankModels(m, "best")[0]).toBe("gemini-3.0-pro");
+    expect(rankModels(m, "best").filter((x) => /pro/.test(x))[0]).toBe("gemini-3.0-pro");
   });
 });
 
@@ -52,28 +62,28 @@ describe("GoogleBrain", () => {
   it("lists once, answers from the top model and caches the list", async () => {
     const g = fakeGoogle({});
     const brain = new GoogleBrain(new GooglePool({ apiKey: "k", fetch: g.f }), "auto");
-    expect(text(await brain.turn(req))).toBe("from gemini-3.0-flash-lite");
+    expect(text(await brain.turn(req))).toBe("from gemini-3.5-flash-lite");
     await brain.turn(req);
     expect(g.calls.filter((c) => c === "list")).toHaveLength(1);
   });
   it("fails over on 429 (honouring Retry-After) and 5xx to the next ranked model", async () => {
     let t = 0;
     const g = fakeGoogle({
-      "gemini-3.0-flash-lite": () => json(429, { error: { message: "RESOURCE_EXHAUSTED" } }, { "retry-after": "120" }),
-      "gemini-2.5-flash-lite": () => json(503, { error: { message: "overloaded" } }),
+      "gemini-3.5-flash-lite": () => json(429, { error: { message: "RESOURCE_EXHAUSTED" } }, { "retry-after": "120" }),
+      "gemini-flash-lite-latest": () => json(503, { error: { message: "overloaded" } }),
     });
     const pool = new GooglePool({ apiKey: "k", fetch: g.f, now: () => t });
     const brain = new GoogleBrain(pool, "auto");
-    expect(text(await brain.turn(req))).toBe("from gemini-3.0-flash");
-    expect(pool.healthy("gemini-3.0-flash-lite")).toBe(false);
+    expect(text(await brain.turn(req))).toBe("from gemma-4-26b-a4b-it");
+    expect(pool.healthy("gemini-3.5-flash-lite")).toBe(false);
     t = 61_000;
-    expect(pool.healthy("gemini-2.5-flash-lite")).toBe(true); // default cooldown 60 s
-    expect(pool.healthy("gemini-3.0-flash-lite")).toBe(false); // Retry-After 120 s honoured
+    expect(pool.healthy("gemini-flash-lite-latest")).toBe(true); // default cooldown 60 s
+    expect(pool.healthy("gemini-3.5-flash-lite")).toBe(false); // Retry-After 120 s honoured
   });
   it("treats a geo-block as a failover error and cools the host for an hour", async () => {
     let t = 0;
     const g = fakeGoogle(
-      { "gemini-3.0-flash-lite": () => json(400, { error: { message: "User location is not supported for the API use." } }) },
+      { "gemini-3.5-flash-lite": () => json(400, { error: { message: "User location is not supported for the API use." } }) },
     );
     const pool = new GooglePool({ apiKey: "k", fetch: g.f, now: () => t });
     const brain = new GoogleBrain(pool, "auto");
@@ -91,6 +101,44 @@ describe("GoogleBrain", () => {
     const g2 = fakeGoogle({}, json(500, { error: {} }));
     const b2 = new GoogleBrain(new GooglePool({ apiKey: "k", fetch: g2.f }), "auto");
     expect(text(await b2.turn(req))).toBe("from gemini-flash-lite-latest");
+  });
+});
+
+describe("live-test behaviour", () => {
+  const quota0 = () => json(429, { error: { message: "Quota exceeded: limit: 0, check your plan and billing details" } });
+  it("cools a zero-quota 429 model for 24 hours and moves on", async () => {
+    let t = 0;
+    const g = fakeGoogle({ "gemini-3.1-pro-preview": quota0 });
+    const pool = new GooglePool({ apiKey: "k", fetch: g.f, now: () => t, smartModel: "gemini-3.1-pro-preview" });
+    expect(text(await new GoogleBrain(pool, "best").turn(req))).toBe("from gemini-4-hydrogen");
+    t = 23 * 3_600_000;
+    expect(pool.healthy("gemini-3.1-pro-preview")).toBe(false);
+    t = 24 * 3_600_000 + 1;
+    expect(pool.healthy("gemini-3.1-pro-preview")).toBe(true);
+  });
+  it("a 503 high-demand answer cools ~60 s and fails over", async () => {
+    let t = 0;
+    const g = fakeGoogle({ "gemini-4-hydrogen": () => json(503, { error: { message: "This model is currently experiencing high demand" } }) });
+    const pool = new GooglePool({ apiKey: "k", fetch: g.f, now: () => t });
+    expect(text(await new GoogleBrain(pool, "best").turn(req))).toBe("from gemini-4-neon");
+    t = 59_000;
+    expect(pool.healthy("gemini-4-hydrogen")).toBe(false);
+    t = 61_000;
+    expect(pool.healthy("gemini-4-hydrogen")).toBe(true);
+  });
+  it("strips a leading thought block from Gemma replies", async () => {
+    const g = fakeGoogle({ "gemma-4-26b-a4b-it": () => json(200, reply("<thought>hmm plan</thought> Hello")) });
+    const pool = new GooglePool({ apiKey: "k", fetch: g.f, smartModel: "gemma-4-26b-a4b-it", fastModel: "gemma-4-26b-a4b-it" });
+    expect(text(await new GoogleBrain(pool, "auto").turn(req))).toBe("Hello");
+    expect(stripThought("<think>x</think> Hi")).toBe("Hi");
+    expect(stripThought("no tags <thought>keep</thought>")).toBe("no tags <thought>keep</thought>");
+  });
+  it("strips thoughts across streamed chunks", () => {
+    const s = new ThoughtStripper();
+    const out = ["<tho", "ught>deep ", "thought</thou", "ght>An", "swer"].map((c) => s.push(c)).join("") + s.end();
+    expect(out).toBe("Answer");
+    const plain = new ThoughtStripper();
+    expect(plain.push("Hel") + plain.push("lo") + plain.end()).toBe("Hello");
   });
 });
 
