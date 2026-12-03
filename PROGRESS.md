@@ -56,3 +56,6 @@
 - Not applicable here (no iOS target in this repo): PrivacyInfo.xcprivacy, ATT.
 - **Consent gate needed for store review:** [HRVST] always-on usage collection (web/WebView, Android, Chrome extension) and AdMob's personalised ads (UMP already runs first). Code left as is, per the open decision.
 - Gate: tsc clean, vitest 80 files / 424 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.
+
+## Focused review (2026-12-03)
+- `POST /v1/code/review` accepts `focus`: `security`, `performance` or `tests` narrows the diff review to that concern; unknown values fall back to the general review. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 80 files / 425 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.

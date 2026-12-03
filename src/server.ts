@@ -560,7 +560,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             needLocal();
             const b = await body(req);
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
-            return json(res, 200, await reviewChanges(codebase, brain, { path: typeof b.path === "string" ? b.path : undefined }));
+            return json(res, 200, await reviewChanges(codebase, brain, { path: typeof b.path === "string" ? b.path : undefined, focus: typeof b.focus === "string" ? b.focus : undefined }));
           }
           if (id === "complete" && req.method === "POST") {
             needLocal();
