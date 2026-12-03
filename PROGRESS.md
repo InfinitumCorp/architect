@@ -132,3 +132,11 @@ Needs William (not done by the builder):
 - [ ] infinitum-nexus: Cumulus ID `provider=google|apple` authorize hint, id server redeploy (needs his OK), Apple credentials on the ID server.
 - [ ] Google Play Console account and upload keys (kept out of git); AdMob production app and unit IDs.
 - [ ] Merges and deploys. Nothing has been merged or deployed by the builder.
+
+## Gate round (2026-12-03, ~07:40 MSK, 24h session)
+- No product code changed in this round; HEAD 9d75fea equals origin/feat/architect-24h-claude-build.
+- `tsc --noEmit` clean; `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped).
+- Android `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL (Gradle up to date).
+- Debug APK (built 03:17, unchanged sources) installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- Store rules: unchanged; open items remain the William decisions in `_WILLIAM-6H-QUEUE.md` (HRVST consent gate, `usesCleartextTraffic`, real HRVST origin, Cumulus ID `provider=` hint and ID redeploy in infinitum-nexus).
+- Not run this round: clean-checkout fresh install, web build, dependency audit.
