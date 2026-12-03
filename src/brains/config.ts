@@ -25,6 +25,7 @@ import { AnthropicBrain, type Brain } from "../brain.js";
 import { FREE_BASE_URL } from "../free.js";
 import { GoogleBrain, googleKey, googlePoolFromEnv } from "./google.js";
 import { OpenAICompatBrain } from "./openai.js";
+import { customCandidates } from "./providers.js";
 import { DEFAULT_POLICY, RouterBrain, type Candidate } from "./router.js";
 
 const Tier = z.enum(["fast", "balanced", "strong"]);
@@ -88,7 +89,7 @@ export function candidatesFrom(file: ModelsFile, env: Env = process.env): Candid
       const p = m.apiKeyEnv ? googlePoolFromEnv({ ...env, GEMINI_API_KEY: env[m.apiKeyEnv] }) : pool;
       if (!p) return [];
       const pick = m.pick ?? (m.tier === "strong" ? "best" : "auto");
-      return [{ id: m.id ?? `google/${pick}#${m.tier}`, tier: m.tier, cost: 0, brain: new GoogleBrain(p, pick) }];
+      return [{ id: m.id ?? `google/${pick}#${m.tier}`, tier: m.tier, cost: 0, priority: 10, brain: new GoogleBrain(p, pick) }];
     }
     return [candidatesForOne(m, env)];
   });
@@ -181,6 +182,8 @@ export function hasExplicitModelConfig(env: Env = process.env): boolean {
       (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) ||
       env.GROQ_API_KEY ||
       googleKey(env) ||
+      env.AI_PROVIDERS_JSON ||
+      env.AI_PROVIDERS_FILE ||
       env.ARCHITECT_MODELS_FILE,
   );
 }
@@ -204,5 +207,5 @@ export function brainFromEnv(env: Env = process.env, cwd = process.cwd()): Brain
   if (env.ARCHITECT_BRAIN === "anthropic") return new AnthropicBrain();
   const file = env.ARCHITECT_MODELS_FILE ?? path.join(cwd, "architect.models.json");
   const config = existsSync(file) ? loadModelsFile(file) : modelsFromEnv(env);
-  return new RouterBrain(candidatesFrom(config, env), { ...DEFAULT_POLICY, ...config.policy });
+  return new RouterBrain([...candidatesFrom(config, env), ...customCandidates(env)], { ...DEFAULT_POLICY, ...config.policy });
 }

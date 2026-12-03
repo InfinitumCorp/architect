@@ -20,6 +20,8 @@ export interface Candidate {
   brain: Brain;
   /** Relative cost, lower is preferred within a tier. Default 0 (free / self-hosted). */
   cost?: number;
+  /** Order next to other providers within a tier, lower first (Google 10, custom 50, built-ins unset = 100). */
+  priority?: number;
 }
 
 export interface RouterPolicy {
@@ -98,7 +100,7 @@ export class RouterBrain implements Brain {
     const pinned = (c: Candidate) => Number(c.id === this.pin);
     return [...this.candidates].sort(
       (a, b) =>
-        Number(healthy(b)) - Number(healthy(a)) || pinned(b) - pinned(a) || rank(a) - rank(b) || (a.cost ?? 0) - (b.cost ?? 0),
+        Number(healthy(b)) - Number(healthy(a)) || pinned(b) - pinned(a) || rank(a) - rank(b) || (a.priority ?? 100) - (b.priority ?? 100) || (a.cost ?? 0) - (b.cost ?? 0),
     );
   }
 

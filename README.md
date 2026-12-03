@@ -334,14 +334,25 @@ Architect uses open-weight models only by default. Claude is used only if `archi
 
 **Google Gemini free tier (default first).** Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), a plain Google AI Studio key from the theinfinitumcorp@gmail.com project, not Vertex AI, and Google becomes the first provider. Nothing is hard-coded to one model. On first use Architect lists the models your key can call (cached about 6 hours), drops embedding, tts, image, audio, live, robotics and computer-use models, and ranks the rest:
 
-- **best** (plan and verify): newest Gemini Pro, then newest Flash, then the largest Gemma.
-- **auto** (ordinary steps): newest Flash-Lite, then newest Flash, then Gemma.
+- **best** (plan and verify): `gemini-4-*`, newest Flash (stable before preview), newest Pro (a zero-quota 429 cools it for 24 h), `gemma-4-31b-it`, newest Flash-Lite, then `gemma-4-26b-a4b-it`.
+- **auto** (ordinary steps): newest Flash-Lite (stable first), `gemini-flash-lite-latest`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, then newest Flash.
 
 A model that answers 429, 403, 404, 5xx or times out sits out (for `Retry-After`, else 60 s) and the next ranked Google model is tried; when Google has nothing left, the call falls through to OmniRoute, Workers AI and the other providers, which stay as the fallback chain. `GEMINI_SMART_MODEL` and `GEMINI_FAST_MODEL` pin a model, `GEMINI_MODELS_JSON` is the list to use if the model-list call fails (default `["gemini-flash-latest","gemini-flash-lite-latest"]`), and `ARCHITECT_GOOGLE=off` turns it off. In a models file use `{ "provider": "google", "tier": "strong", "pick": "best" }` (see `architect.models.example.json`). Free-tier quota belongs to the Google project and is shared by every product that uses the key.
 
 The key lives only on the server (the Worker, or the desktop app's local server); the Android app and the browser never hold it. The Gemini API is not served in every country (Russia included): Architect does not proxy around that, a "User location is not supported" answer just cools Google for an hour and the other providers answer. On the free tier Google may use prompts to improve its products, so do not send end-to-end-encrypted content, secrets or keys through it.
 
 When the free tier answers HTTP 429, the router falls back to the next model in that tier. If every model fails and at least one failure looks temporary (a dropped connection, a timeout, HTTP 429 or 5xx), the router waits and tries them all again, after 2 s and then 6 s, before the step fails; set `"retryDelaysMs": []` under `policy` in the models file to turn that off.
+
+**Add any LLM by configuration.** Set `AI_PROVIDERS_JSON` (or `AI_PROVIDERS_FILE` pointing at a JSON file) to an array of providers. No code change. `kind` is `openai` (any OpenAI-compatible server), `anthropic` (Messages API) or `gemini`. `smart` and `fast` are a list of model ids tried in order, or `"auto"` to discover them through the provider's `GET /models`. The key is read from the env var named in `apiKeyEnv`; a literal key in the JSON is rejected (the entry is skipped with one warning) and keys are never logged. `priority` orders providers within a tier: Google is 10, custom providers default to 50, built-in providers come after. A bad entry is skipped with a warning, never a crash, and custom providers use the same failover and cool-down rules as every other provider.
+
+```bash
+# 1. An OpenAI-compatible host (OpenRouter, Groq, Together, DeepSeek, Mistral, xAI, vLLM, OmniRoute...)
+AI_PROVIDERS_JSON='[{"name":"mistral","kind":"openai","baseUrl":"https://api.mistral.ai/v1","apiKeyEnv":"MISTRAL_API_KEY","smart":["mistral-large-latest"],"fast":["mistral-small-latest"],"priority":20}]'
+# 2. Anthropic (x-api-key plus anthropic-version)
+AI_PROVIDERS_JSON='[{"name":"claude","kind":"anthropic","baseUrl":"https://api.anthropic.com/v1","apiKeyEnv":"ANTHROPIC_API_KEY","smart":"auto","fast":"auto","priority":30}]'
+# 3. A local Ollama (no key needed)
+AI_PROVIDERS_JSON='[{"name":"ollama","kind":"openai","baseUrl":"http://localhost:11434/v1","smart":["qwen3:32b"],"fast":["qwen3:8b"],"priority":60}]'
+```
 
 ```bash
 architect models     # routing table, and whether each model is reachable
