@@ -181,3 +181,13 @@ Needs William (not done by the builder):
 ## Dev-dependency audit (2026-12-03, 12-hour build)
 - `npm audit` reported 3 high advisories, all dev-only and transitive through wrangler/miniflare (`ws` 8.0.0–8.22.2, memory exhaustion via unbounded pong responses). The audit's suggested fix was a wrangler downgrade to 3.x (breaking, wrong direction), so it was not taken. Instead `package.json` `overrides` pins `ws` to 8.23.1 (non-breaking, same major). `npm audit` now reports 0 vulnerabilities; `npm audit --omit=dev` still 0.
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` 86 files passed (1 skipped), 464 tests passed (2 skipped); Android `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL.
+
+## Gate round (2026-12-03, 09:10 local, 12-hour build)
+- Baseline on HEAD 7c4ea15 (in sync with origin/feat/architect-24h-claude-build). Product code unchanged this round.
+- Store rules, section 0 (Cognito): still no sign-in surface, provider, COGNITO_* setting or Amplify dependency. Only server rejection tests and test/store-rules.test.ts remain.
+- Ads: AdsConfig.ADS_ENABLED is true with UMP consent before any request; debuggable builds use Google TEST units, release uses the in-repo ARCHITECT banner unit; release has no interstitial unit.
+- Gate: `tsc --noEmit` clean; `vitest run` 86 files passed (1 skipped), 464 tests passed (2 skipped).
+- Android: `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process 22754 alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- Open for William (unchanged, queued in `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, `usesCleartextTraffic` for release, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs.
+- Not done this round, and why: the "combine all Cursor and Grok features" item is large. The coding suite already has MCP (src/mcp.ts), checkpoints (src/code-checkpoints.ts), user rules, TODO scan and PR/commit assistants. A feature-by-feature gap list has not been written yet; it is the next item for a round with time for it.
+- `web/firm-suite.js` shows "Coming soon" on the early-access state. This is a deliberate product state label, not a dead end, so it was left unchanged (changing it would change UI).
