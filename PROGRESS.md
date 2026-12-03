@@ -160,3 +160,13 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` 86 files passed (1 skipped), 463 tests passed (2 skipped).
 - Android: `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL. Device 14840705AJ005129 is connected; the debug APK was not reinstalled this round because Android sources are unchanged.
 - No product code changed this round. Open items unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES §5), Cumulus ID `provider=` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs.
+
+## Gate round (2026-12-03, 08:20 MSK, 24h session)
+- Baseline re-checked on HEAD de753e6 (in sync with origin/feat/architect-24h-claude-build). No product code changed this round.
+- Section 0 (Cognito): still no sign-in surface, provider, COGNITO_* setting or Amplify dependency in src/, web/, android/ or docs. Remaining mentions are server rejection tests and test/store-rules.test.ts.
+- Billing: feat/billing-cumulus-id commit 02e3c1d is already an ancestor of this branch.
+- Ads: AdsConfig keeps the in-repo ARCHITECT IDs (App ID, RELEASE_BANNER, TEST_BANNER); the interstitial uses the official Google TEST ID, marked TEST.
+- HRVST: official usage client in place (see the HRVST entries above); no production origin is set.
+- Gate: `tsc --noEmit` clean; `vitest run` 86 files passed (1 skipped), 463 tests passed (2 skipped).
+- Android: `cleanTestDebugUnitTest testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process 15804 alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- Still open for William (unchanged, queued in `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove decision, `usesCleartextTraffic` for release, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs, upload keystore.
