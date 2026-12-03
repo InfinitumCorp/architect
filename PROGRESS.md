@@ -62,3 +62,7 @@
 
 ## Stash list (2026-12-03)
 - `GET /v1/code/git/stashes?max=` (loopback only, read-only): saved stashes with ref, branch, date and message. Tests in test/code-git.test.ts. Cognito: already removed from the repo; only tests that reject Cognito-issued tokens remain. Gate: tsc clean, vitest 80 files / 426 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.
+
+## Import diagram (2026-12-03)
+- `GET /v1/code/diagram?max=` (loopback only): Mermaid flowchart of relative JS/TS imports between project files (import, export-from, require, dynamic import), deterministic with no model call, AI-ignored files left out, scan cap with a truncated flag. Tests: test/code-diagram.test.ts. Gate: tsc clean, vitest 81 files / 430 tests pass (one evals sandbox test timed out once under load and passed alone), Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched, process alive after 7s, 0 FATAL EXCEPTION.
+- Cognito: still removed (no sign-in path; only tests that reject Cognito-issued tokens remain). Sign-in stays Cumulus ID; the Android screen names Google and Apple without hard-coded provider buttons, as STORE-LAUNCH-RULES §1 requires until the authorize `provider` hint exists in infinitum-nexus (not in this repo).

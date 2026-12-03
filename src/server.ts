@@ -37,6 +37,7 @@ import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
 import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, writeNotepad } from "./notepads.js";
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
+import { diagramFor } from "./code-diagram.js";
 import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -532,6 +533,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (id === "dependencies" && req.method === "GET") {
             needLocal();
             return json(res, 200, await findDependencies(codebase));
+          }
+          if (id === "diagram" && req.method === "GET") {
+            needLocal();
+            return json(res, 200, await diagramFor(codebase, Number(url.searchParams.get("max")) || 150));
           }
           if (id === "todos" && req.method === "GET") {
             needLocal();
