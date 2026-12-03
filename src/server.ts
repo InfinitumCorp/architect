@@ -293,7 +293,18 @@ export function createArchitectServer(opts: ServerOptions): Server {
     const url = new URL(req.url ?? "/", "http://localhost");
     const parts = url.pathname.split("/").filter(Boolean);
     try {
-      if (url.pathname === "/api/labyrinth") return await serveNodeLabyrinthProxy(req, res, opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT, "architect");
+      if (url.pathname === "/api/labyrinth") {
+        // Requests that carry a bearer reach the upstream service, so they get the same per-address floor as /v1.
+        if (apiLimiter && /^Bearer /.test(String(req.headers.authorization ?? ""))) {
+          const decision = apiLimiter.hit(`addr:${req.socket.remoteAddress ?? "unknown"}`);
+          if (!decision.allowed) {
+            res.writeHead(429, { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(decision.retryAfterSec) });
+            res.end(JSON.stringify({ error: "too many requests; try again shortly" }));
+            return;
+          }
+        }
+        return await serveNodeLabyrinthProxy(req, res, opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT, "architect");
+      }
       if (req.method === "GET" && url.pathname === "/") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(await readFile(path.join(here, "..", "web", "index.html"), "utf8"));

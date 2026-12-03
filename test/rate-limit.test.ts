@@ -90,3 +90,34 @@ describe("/v1 rate limit on the server", () => {
     expect(r.status).toBe(401);
   });
 });
+
+describe("/api/labyrinth rate limit on the server", () => {
+  let dir: string;
+  let server: Server;
+  let base: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "architect-lbrnth-rate-"));
+    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
+    server = createArchitectServer({ architect, token: "t", apiRateLimitPerMin: 2 });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  });
+  afterAll(async () => {
+    await new Promise((r) => server.close(r));
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  it("answers 429 to bearer callers past the limit, and does not count bearer-less requests", async () => {
+    const auth = { authorization: "Bearer session-token", "content-type": "application/json" };
+    // No Labyrinth endpoint is configured here, so bearer requests answer 503 until the limit is passed.
+    const first = await Promise.all([0, 1].map(() => fetch(`${base}/api/labyrinth`, { method: "POST", headers: auth, body: "{}" })));
+    expect(first.map((r) => r.status)).toEqual([503, 503]);
+    const refused = await fetch(`${base}/api/labyrinth`, { method: "POST", headers: auth, body: "{}" });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    // Bearer-less requests are answered before the limiter counts them.
+    const anon = await fetch(`${base}/api/labyrinth`, { method: "POST", body: "{}" });
+    expect(anon.status).toBe(503);
+  });
+});

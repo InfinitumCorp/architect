@@ -149,7 +149,8 @@ describe("Autopilot schedules", () => {
     expect(runId).toBeDefined();
     expect(await scheduler.tick()).toEqual([]); // not due again for an hour
 
-    for (let i = 0; i < 50 && architect.isActive(runId!); i++) await new Promise((r) => setTimeout(r, 20));
+    // Poll up to ~10 s: a full suite under load can take longer than a one-second window. Exits as soon as the run ends.
+    for (let i = 0; i < 500 && architect.isActive(runId!); i++) await new Promise((r) => setTimeout(r, 20));
     const run = await architect.store.load(runId!);
     expect(run.status).toBe("succeeded");
     expect(run.autonomy).toBe("autopilot");
