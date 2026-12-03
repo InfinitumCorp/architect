@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import type { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
 import { dropIgnored, safeRef } from "./code-assist.js";
@@ -246,4 +249,53 @@ export async function gitWorktrees(code: CodebaseService): Promise<{ git: boolea
   if (!(await inRepo(root))) return { git: false, worktrees: [] };
   const out = (await run(root, ["worktree", "list", "--porcelain"])) ?? "";
   return { git: true, worktrees: parseWorktrees(out, root) };
+}
+
+/**
+ * Create a linked worktree for a parallel agent run. Writes are confined: the new branch must pass safeRef,
+ * and the worktree is always placed in a sibling folder `<repo>-worktrees/<branch with / as ->`, never at a
+ * path the caller chooses. Nothing is forced, and an existing folder or branch is refused.
+ */
+export async function gitWorktreeAdd(code: CodebaseService, opts: { branch: string; base?: string }): Promise<{ path: string; branch: string }> {
+  const root = code.root;
+  const branch = String(opts.branch ?? "");
+  if (!safeRef(branch) || branch.startsWith("-")) throw new Error("branch name is not valid");
+  if (opts.base !== undefined && (!safeRef(String(opts.base)) || String(opts.base).startsWith("-"))) throw new Error("base ref is not valid");
+  if (!(await inRepo(root))) throw new Error("this project is not a git repository");
+  const parent = path.join(path.dirname(root), `${path.basename(root)}-worktrees`);
+  const target = path.join(parent, branch.replaceAll("/", "-"));
+  if (path.dirname(target) !== parent) throw new Error("worktree path is outside the worktree folder");
+  if (existsSync(target)) throw new Error("a folder already exists at that worktree path");
+  await mkdir(parent, { recursive: true });
+  const args = ["worktree", "add", "-b", branch, target];
+  if (opts.base) args.push(String(opts.base));
+  const r = await runStrict(root, args);
+  if (!r.ok) throw new Error(r.error);
+  return { path: target, branch };
+}
+
+/**
+ * Remove a linked worktree that git lists. The main worktree and the current one are refused, and git's own
+ * safety check stays on: a worktree with uncommitted changes is not removed (no --force).
+ */
+export async function gitWorktreeRemove(code: CodebaseService, worktreePath: string): Promise<{ removed: string }> {
+  const root = code.root;
+  if (!(await inRepo(root))) throw new Error("this project is not a git repository");
+  const listed = parseWorktrees((await run(root, ["worktree", "list", "--porcelain"])) ?? "", root);
+  const norm = (p: string) => path.resolve(p).replaceAll("\\", "/").toLowerCase();
+  const target = listed.find((w) => norm(w.path) === norm(worktreePath));
+  if (!target) throw new Error("that path is not a linked worktree of this repository");
+  if (target.current || target === listed[0]) throw new Error("the main or current worktree cannot be removed");
+  const r = await runStrict(root, ["worktree", "remove", target.path]);
+  if (!r.ok) throw new Error(r.error);
+  return { removed: target.path };
+}
+
+function runStrict(root: string, args: string[]): Promise<{ ok: true; out: string } | { ok: false; error: string }> {
+  return new Promise((resolve) => {
+    execFile("git", ["--no-pager", ...args], { cwd: root, maxBuffer: 4_000_000, timeout: 60_000, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) resolve({ ok: false, error: String(stderr || err.message).trim().split("\n").slice(-1)[0] || "git failed" });
+      else resolve({ ok: true, out: String(stdout || "") });
+    });
+  });
 }

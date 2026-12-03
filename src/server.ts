@@ -1,6 +1,6 @@
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { DELETE_CONFIRMATION, deleteAccountData } from "./account.js";
-import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, gitStashes, gitWorktrees, countConflictBlocks } from "./code-git.js";
+import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, gitStashes, gitWorktrees, gitWorktreeAdd, gitWorktreeRemove, countConflictBlocks } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -661,6 +661,19 @@ export function createArchitectServer(opts: ServerOptions): Server {
                 if (!p) throw new HttpError(400, "path is required");
                 return json(res, 200, await gitBlame(codebase, p));
               }
+            } catch (err) {
+              if (err instanceof HttpError) throw err;
+              throw new HttpError(400, err instanceof Error ? err.message : String(err));
+            }
+          }
+          // Parallel-agent worktrees (writes): create one in the confined sibling folder, or remove a linked one. Local only.
+          if (id === "git" && action === "worktrees" && req.method === "POST") {
+            needLocal();
+            const b = await body(req);
+            try {
+              if (b.op === "add") return json(res, 200, await gitWorktreeAdd(codebase, { branch: String(b.branch ?? ""), base: typeof b.base === "string" ? b.base : undefined }));
+              if (b.op === "remove") return json(res, 200, await gitWorktreeRemove(codebase, String(b.path ?? "")));
+              throw new HttpError(400, 'op must be "add" or "remove"');
             } catch (err) {
               if (err instanceof HttpError) throw err;
               throw new HttpError(400, err instanceof Error ? err.message : String(err));

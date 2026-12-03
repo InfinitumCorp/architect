@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodebaseService } from "../src/code.js";
-import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStashes, gitStatus, gitWorktrees, parseBlame, parseStatus, parseWorktrees } from "../src/code-git.js";
+import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStashes, gitStatus, gitWorktrees, gitWorktreeAdd, gitWorktreeRemove, parseBlame, parseStatus, parseWorktrees } from "../src/code-git.js";
 
 let dir: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
@@ -164,6 +164,34 @@ describe("worktree list", () => {
       expect((await gitWorktrees(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
     } finally {
       await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("adds and removes a worktree only inside the confined sibling folder", async () => {
+    const d = await mkdtemp(path.join(tmpdir(), "code-wtw-"));
+    const parent = `${d}-worktrees`;
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: d });
+    try {
+      g("init", "-q", "-b", "main");
+      await writeFile(path.join(d, "f.txt"), "1");
+      g("add", "."); g("commit", "-qm", "base");
+      const code = new CodebaseService(d);
+      const added = await gitWorktreeAdd(code, { branch: "agent/one" });
+      expect(added.path).toBe(path.join(parent, "agent-one"));
+      expect((await gitWorktrees(code)).worktrees.map((w) => w.branch)).toEqual(["main", "agent/one"]);
+      // Refused: bad branch names, an existing folder, a path that is not a listed worktree, and the main worktree.
+      await expect(gitWorktreeAdd(code, { branch: "--force" })).rejects.toThrow(/not valid/);
+      await expect(gitWorktreeAdd(code, { branch: "../escape" })).rejects.toThrow(/not valid/);
+      await expect(gitWorktreeAdd(code, { branch: "agent/one" })).rejects.toThrow(/already exists/);
+      await expect(gitWorktreeRemove(code, path.join(tmpdir(), "not-a-worktree"))).rejects.toThrow(/not a linked worktree/);
+      await expect(gitWorktreeRemove(code, d)).rejects.toThrow(/cannot be removed/);
+      // Removed cleanly; a second removal is refused because it is no longer listed.
+      await gitWorktreeRemove(code, added.path);
+      expect((await gitWorktrees(code)).worktrees.map((w) => w.branch)).toEqual(["main"]);
+      await expect(gitWorktreeRemove(code, added.path)).rejects.toThrow(/not a linked worktree/);
+    } finally {
+      await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });

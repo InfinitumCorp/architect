@@ -213,3 +213,10 @@ Needs William (not done by the builder):
 - `npm audit --omit=dev` could not run from this sandbox (no route to registry.npmjs.org). Audit still open; run it on a machine with registry access.
 - CI workflows already use `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` and `concurrency` with cancel-in-progress on the PR workflows.
 - No product code changed in this round. Open items are unchanged and need William or another repo (see `_WILLIAM-6H-QUEUE.md`).
+
+## Worktree write path (2026-12-03, 24h build)
+- Closes the "creating and removing worktrees" gap in `docs/cursor-grok-parity.md`. New worktrees are created only in the sibling folder `<repo>-worktrees/<branch with / as ->`, with the branch and base validated by `safeRef`. Existing folders and branches are refused. Removal accepts only a linked worktree git lists, never the main or current one, and uses no `--force`, so a worktree with uncommitted changes is kept.
+- Route: `POST /v1/code/git/worktrees` with `{op:"add", branch, base?}` or `{op:"remove", path}`. Local only (`needLocal`).
+- Tests: test/code-git.test.ts adds a write-path test covering confinement and each refusal.
+- Gate: `tsc --noEmit` clean. `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped). Android `assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (Android sources unchanged this round, so the device install was not repeated). The repo has no `npm run lint` script, so there is no JS lint step.
+- Still open for William (unchanged, see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate, Mixpanel keep-or-remove, `usesCleartextTraffic` in the main manifest, real HRVST origin, Cumulus ID `provider=` hint and ID redeploy, Apple credentials on the ID server, Play Console and AdMob production IDs.
