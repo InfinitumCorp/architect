@@ -39,6 +39,7 @@ import { deleteNotepad, listNotepads, NotepadError, notepadName, readNotepad, wr
 import { deleteDocs, DocsError, docsName, getDocs, listDocs, saveDocs } from "./docs.js";
 import { diagramFor } from "./code-diagram.js";
 import { generateProjectImage, ImageError } from "./code-images.js";
+import { generateProjectVideo } from "./code-videos.js";
 import { runSubagents } from "./code-subagents.js";
 import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
@@ -542,6 +543,17 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const b = await body(req, 20_000);
             try {
               return json(res, 200, await generateProjectImage(codebase.root, b, { env: process.env }));
+            } catch (e) {
+              if (e instanceof ImageError) throw new HttpError(e.status, e.message);
+              throw e;
+            }
+          }
+          if (id === "videos" && req.method === "POST") {
+            // Spends the operator's video-provider key, so it runs only from this computer.
+            needLocal();
+            const b = await body(req, 20_000);
+            try {
+              return json(res, 200, await generateProjectVideo(codebase.root, b, { env: process.env }));
             } catch (e) {
               if (e instanceof ImageError) throw new HttpError(e.status, e.message);
               throw e;
