@@ -141,3 +141,10 @@ Needs William (not done by the builder):
 - Store rules: unchanged; open items remain the William decisions in `_WILLIAM-6H-QUEUE.md` (HRVST consent gate, `usesCleartextTraffic`, real HRVST origin, Cumulus ID `provider=` hint and ID redeploy in infinitum-nexus).
 - Not run this round: clean-checkout fresh install, web build, dependency audit.
 - Dependency audit (production): `npm audit fix` (non-breaking, semver-compatible) cleared a critical cross-spawn advisory (GHSA on 7.0.0–7.0.6, transitive) and a low node-forge advisory (transitive via @anthropic-ai/sandbox-runtime). `npm audit --omit=dev` now reports 0 vulnerabilities. After the lockfile change: `tsc --noEmit` clean, vitest 85 files passed, 456 tests passed.
+
+## Clean-clone check and CI concurrency (2026-12-03, 24h session)
+- Fresh `git clone` of feat/architect-24h-claude-build into a scratch directory: `npm ci` OK, `tsc --noEmit` clean, `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped).
+- `npm run build` in this worktree: OK (the web app is static, so no bundling step).
+- `.github/workflows/ci.yml` now has a concurrency group with `cancel-in-progress: true`, so superseded runs on the same ref are cancelled. YAML parses.
+- Open for William (queued in `_WILLIAM-6H-QUEUE.md`): Mixpanel is shipped in `web/` (token-gated, off without a token). Keep it and disclose it, or remove it. Not changed here.
+- Android gate for this round not re-run; Android sources are unchanged since the last green gate.
