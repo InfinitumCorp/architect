@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodebaseService } from "../src/code.js";
-import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStashes, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
+import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStashes, gitStatus, gitWorktrees, parseBlame, parseStatus, parseWorktrees } from "../src/code-git.js";
 
 let dir: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
@@ -132,6 +132,38 @@ describe("stash list", () => {
       expect(r.stashes[0]).toMatchObject({ ref: "stash@{0}", branch: "main", message: "half done" });
       expect((await gitStashes(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
     } finally {
+      await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
+
+describe("worktree list", () => {
+  it("parses porcelain records", () => {
+    const out = ["worktree /repo", "HEAD aaa", "branch refs/heads/main", "", "worktree /wt/feat", "HEAD bbb", "detached", "locked", "", "worktree /wt/bare", "bare", ""].join("\n");
+    const list = parseWorktrees(out, "/repo/");
+    expect(list).toHaveLength(3);
+    expect(list[0]).toMatchObject({ path: "/repo", branch: "main", head: "aaa", current: true });
+    expect(list[1]).toMatchObject({ path: "/wt/feat", branch: null, detached: true, locked: true, current: false });
+    expect(list[2]).toMatchObject({ path: "/wt/bare", bare: true });
+  });
+
+  it("lists the linked worktree read-only and reports no repo", async () => {
+    const d = await mkdtemp(path.join(tmpdir(), "code-wt-"));
+    const wt = await mkdtemp(path.join(tmpdir(), "code-wt-linked-"));
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: d });
+    try {
+      g("init", "-q", "-b", "main");
+      await writeFile(path.join(d, "f.txt"), "1");
+      g("add", "."); g("commit", "-qm", "base");
+      await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      g("worktree", "add", "-q", "-b", "side", wt);
+      const r = await gitWorktrees(new CodebaseService(d));
+      expect(r.git).toBe(true);
+      expect(r.worktrees.map((w) => w.branch)).toEqual(["main", "side"]);
+      expect(r.worktrees[0]!.current).toBe(true);
+      expect((await gitWorktrees(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
+    } finally {
+      await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });

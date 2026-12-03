@@ -207,3 +207,43 @@ export async function gitStashes(code: CodebaseService, max = 50): Promise<{ git
   });
   return { git: true, stashes };
 }
+
+// ───────────────────────────── Worktrees ─────────────────────────────
+
+export interface Worktree { path: string; head: string; branch: string | null; bare: boolean; detached: boolean; locked: boolean; prunable: boolean; current: boolean }
+
+/** Parse `git worktree list --porcelain` output: blank-line separated records of `key value` lines. */
+export function parseWorktrees(out: string, currentRoot?: string): Worktree[] {
+  const list: Worktree[] = [];
+  for (const block of out.split(/\n\s*\n/)) {
+    const lines = block.split("\n").map((l) => l.trimEnd()).filter(Boolean);
+    if (!lines.length) continue;
+    const w: Worktree = { path: "", head: "", branch: null, bare: false, detached: false, locked: false, prunable: false, current: false };
+    for (const l of lines) {
+      const sp = l.indexOf(" ");
+      const key = sp < 0 ? l : l.slice(0, sp), val = sp < 0 ? "" : l.slice(sp + 1);
+      if (key === "worktree") w.path = val;
+      else if (key === "HEAD") w.head = val;
+      else if (key === "branch") w.branch = val.replace(/^refs\/heads\//, "");
+      else if (key === "bare") w.bare = true;
+      else if (key === "detached") w.detached = true;
+      else if (key === "locked") w.locked = true;
+      else if (key === "prunable") w.prunable = true;
+    }
+    if (w.path) list.push(w);
+  }
+  if (currentRoot) {
+    const norm = (p: string) => p.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+    const cur = norm(currentRoot);
+    for (const w of list) w.current = norm(w.path) === cur;
+  }
+  return list;
+}
+
+/** Linked worktrees of the repo, read-only (Cursor's parallel agents each work in their own worktree). Nothing is added or removed. */
+export async function gitWorktrees(code: CodebaseService): Promise<{ git: boolean; worktrees: Worktree[] }> {
+  const root = code.root;
+  if (!(await inRepo(root))) return { git: false, worktrees: [] };
+  const out = (await run(root, ["worktree", "list", "--porcelain"])) ?? "";
+  return { git: true, worktrees: parseWorktrees(out, root) };
+}
