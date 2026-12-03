@@ -45,3 +45,6 @@
 
 ## Go to definition (2026-12-03)
 - `GET /v1/code/definition?name=&max=` (loopback only): exact-name declarations across the project (F12), AI-ignored files left out, identifier-only input. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 78 files / 419 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+
+## Ignore status (2026-12-03)
+- `GET /v1/code/ignored?path=` (loopback only, up to 100 paths): which paths `.architectignore`/`.cursorignore` keep away from models, plus the ignore files present. Tests: test/code-ignore.test.ts. Gate: tsc clean, vitest 79 files / 420 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.

@@ -30,6 +30,7 @@ import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
+import { ignoreStatus } from "./code-ignore.js";
 import { fileOutline, findDefinitions, searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
@@ -501,6 +502,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
               return json(res, 200, await findDefinitions(codebase, String(url.searchParams.get("name") ?? ""), Number(url.searchParams.get("max")) || 20));
             } catch (err) {
               throw new HttpError(400, err instanceof Error ? err.message : "cannot look that up");
+            }
+          }
+          if (id === "ignored" && req.method === "GET") {
+            needLocal();
+            try {
+              return json(res, 200, await ignoreStatus(codebase, url.searchParams.getAll("path")));
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : "cannot check those paths");
             }
           }
           if (id === "outline" && req.method === "GET") {
