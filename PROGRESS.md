@@ -59,3 +59,6 @@
 
 ## Focused review (2026-12-03)
 - `POST /v1/code/review` accepts `focus`: `security`, `performance` or `tests` narrows the diff review to that concern; unknown values fall back to the general review. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 80 files / 425 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.
+
+## Stash list (2026-12-03)
+- `GET /v1/code/git/stashes?max=` (loopback only, read-only): saved stashes with ref, branch, date and message. Tests in test/code-git.test.ts. Cognito: already removed from the repo; only tests that reject Cognito-issued tokens remain. Gate: tsc clean, vitest 80 files / 426 tests pass, Android assembleDebug + testDebugUnitTest + lintDebug OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION.

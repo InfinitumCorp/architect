@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodebaseService } from "../src/code.js";
-import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
+import { gitBlame, gitBranches, gitDiff, gitLog, gitShow, gitStashes, gitStatus, parseBlame, parseStatus } from "../src/code-git.js";
 
 let dir: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
@@ -113,5 +113,26 @@ describe("working-tree diff", () => {
     await expect(gitDiff(c, { path: "../x" })).rejects.toThrow("invalid path");
     await expect(gitDiff(c, { path: "--output=x" })).rejects.toThrow("invalid path");
     expect((await gitDiff(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
+  });
+});
+
+describe("stash list", () => {
+  it("lists stashes read-only and reports no repo", async () => {
+    const d = await mkdtemp(path.join(tmpdir(), "code-stash-"));
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=Tess", "-c", "commit.gpgsign=false", ...a], { cwd: d });
+    try {
+      g("init", "-q", "-b", "main");
+      await writeFile(path.join(d, "f.txt"), "1");
+      g("add", "."); g("commit", "-qm", "base");
+      expect((await gitStashes(new CodebaseService(d))).stashes).toEqual([]);
+      await writeFile(path.join(d, "f.txt"), "2");
+      g("stash", "push", "-m", "half done");
+      const r = await gitStashes(new CodebaseService(d));
+      expect(r.stashes).toHaveLength(1);
+      expect(r.stashes[0]).toMatchObject({ ref: "stash@{0}", branch: "main", message: "half done" });
+      expect((await gitStashes(new CodebaseService(await mkdtemp(path.join(tmpdir(), "code-nogit-"))))).git).toBe(false);
+    } finally {
+      await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 });

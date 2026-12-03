@@ -190,3 +190,20 @@ export async function gitDiff(code: CodebaseService, opts: { path?: string; stag
   const max = opts.maxBytes ?? 200_000, truncated = kept.length > max;
   return { git: true, staged, path: rel, patch: truncated ? kept.slice(0, max) : kept, truncated };
 }
+
+export interface Stash { ref: string; branch: string; date: string; message: string }
+
+/** Saved stashes, newest first (read-only; nothing is applied or dropped). */
+export async function gitStashes(code: CodebaseService, max = 50): Promise<{ git: boolean; stashes: Stash[] }> {
+  const root = code.root;
+  if (!(await inRepo(root))) return { git: false, stashes: [] };
+  const n = Math.min(Math.max(Math.floor(max) || 50, 1), 200);
+  const out = (await run(root, ["stash", "list", `-${n}`, "--format=%gd%x09%aI%x09%gs"])) ?? "";
+  const stashes = out.split("\n").filter(Boolean).map((l) => {
+    const [ref, date, ...rest] = l.split("\t");
+    const subject = rest.join("\t");
+    const m = /^(?:WIP on|On) ([^:]+): ?(.*)$/.exec(subject);
+    return { ref: ref!, branch: m ? m[1]! : "", date: date!, message: m ? m[2]! : subject };
+  });
+  return { git: true, stashes };
+}
