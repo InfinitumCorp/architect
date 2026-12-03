@@ -204,3 +204,12 @@ Needs William (not done by the builder):
 - Cursor/Grok parity map added: `docs/cursor-grok-parity.md`. Most Cursor and Grok features are already in repo (tab completion, agent loop, Bugbot-style review, MCP, rules, subagents, routines, memory, deep search, image/video). Real gaps: voice input (needs a UI decision), background cloud agents (needs a runner design), creating/removing git worktrees (needs a confined write path and UI decision).
 - New read-only `gitWorktrees` (`src/code-git.ts`), exposed as `GET /v1/code/git/worktrees`. Tests in test/code-git.test.ts (porcelain parsing, live linked worktree, no-repo case).
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` full suite passed (see line above for counts); Android `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION`.
+
+## Gate round (2026-12-03, 09:45 MSK, 12-hour build)
+- Branch level with origin/feat/architect-24h-claude-build at the start (0 ahead, 0 behind). feat/billing-cumulus-id is already an ancestor (nothing to bring in).
+- Cognito: still no sign-in surface; only server rejection tests and test/store-rules.test.ts remain.
+- `tsc --noEmit`: exit 0. `vitest run`: 86 files passed (1 skipped), 466 tests passed (2 skipped).
+- Android: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- `npm audit --omit=dev` could not run from this sandbox (no route to registry.npmjs.org). Audit still open; run it on a machine with registry access.
+- CI workflows already use `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` and `concurrency` with cancel-in-progress on the PR workflows.
+- No product code changed in this round. Open items are unchanged and need William or another repo (see `_WILLIAM-6H-QUEUE.md`).
