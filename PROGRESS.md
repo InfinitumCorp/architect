@@ -234,3 +234,11 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped).
 - Android: `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - Still open for William (see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, `usesCleartextTraffic` in the main manifest, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy, Apple credentials on the ID server, Play Console and AdMob production IDs, merges and deploys.
+
+## Gate round 2026-12-03 11:26 MSK (24h session, Haiku 5.5 run)
+- Baseline at HEAD 1acbb7e: `npm run typecheck` clean (exit 0); `npx vitest run`: 86 files passed, 1 skipped; 467 tests passed, 2 skipped. Fresh gate unchanged from 11:11.
+- `npm audit` (all deps and prod-only): 0 vulnerabilities. No dependency change was needed.
+- Cognito (STORE-LAUNCH-RULES section 0): no sign-in path, provider, COGNITO_* setting or Amplify dependency in src/, web/, android/ or docs. Remaining hits are server rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts, which assert Cognito is not offered.
+- Not re-run this round: Android assembleDebug, testDebugUnitTest and lintDebug (the Gradle online resolution to repo.maven.apache.org failed on this PC on 11:21 MSK; the offline build passed). Device launch not repeated. No code changed this round, so the 11:11 Android results still describe HEAD.
+- Open items that need William, unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES section 5); voice input UI decision; background cloud agent runner design (server-side runs already execute detached via `background(architect.perform(run))` in src/server.ts; a hosted runner is not built); Cumulus ID provider hint and id server redeploy.
+- Network: `git fetch` from github.com failed once with a Schannel TLS handshake error and then succeeded on retry. The branch was in sync with origin before this commit.
