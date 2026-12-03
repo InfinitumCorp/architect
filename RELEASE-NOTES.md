@@ -14,6 +14,9 @@ Status: release candidate for William's review. Not merged, not deployed. See th
 - Project hooks, slash commands, project rules (`.architect/rules`, `.cursor/rules`), user rules, notepads, `@docs`, `@link`, `@codebase`, `@problems`, `@run:<id>`, `@web`.
 - Think mode in the model picker.
 
+## Added (security and limits)
+- Per-caller request limit on the `/v1` API: 429 with `Retry-After` past 600 requests a minute by default (`ARCHITECT_RATE_LIMIT_PER_MIN`; `off` disables it). Counted only after authentication.
+
 ## Added (store launch)
 - In-app account deletion (Your data, then Delete account) and a public deletion page at `/account/delete`.
 - Privacy page discloses AdMob (Android) and HRVST usage events.
