@@ -198,6 +198,8 @@ function ensureSettings() {
       env,
       [
         "# :\\ARCHITECT\\ Desktop settings. Add one model key, save, then restart the app (Server > Restart).",
+        "# Free: Google AI Studio key (Gemini free tier, tried first, best model chosen automatically):",
+        "# GEMINI_API_KEY=",
         "# ANTHROPIC_API_KEY=",
         "# Or an OpenAI-compatible gateway (OmniRoute, LM Studio, Ollama):",
         "# OMNIROUTE_URL=http://localhost:20128/v1",
