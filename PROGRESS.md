@@ -1,5 +1,13 @@
 # ARCHITECT 24h build — progress
 
+## Gate round (2026-12-03, 09:40 local, 12-hour build, clean checkout of this branch)
+- Store rules section 0 (Cognito): re-checked. Cognito appears only in server rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts, which asserts it is not offered. No sign-in surface, provider, COGNITO_* setting or Amplify dependency remains.
+- `tsc --noEmit`: exit 0. `vitest run`: 86 files passed, 1 skipped; 466 tests passed, 2 skipped.
+- Android: `gradlew assembleDebug testDebugUnitTest` BUILD SUCCESSFUL (exit 0). No device attached in this round, so no install or launch check.
+- TODO-like scan of src/: only the TODO-scan feature itself (src/code-assist.ts) and input `placeholder` attributes. No stubs found in shipped paths.
+- Branch was level with origin/feat/architect-24h-claude-build (0 ahead, 0 behind) at the start of this round.
+- Open items still need William: HRVST consent gate decision (STORE-LAUNCH-RULES §5), Cumulus ID `provider=` authorize hint and Apple credentials (infinitum-nexus), merges and deploys.
+
 ## Gate results (2026-12-03, branch feat/architect-24h-claude-build)
 - `tsc --noEmit`: clean. `vitest run`: 70 files passed, 1 skipped (392 tests passed, 2 skipped).
 - Android: `gradlew assembleDebug testDebugUnitTest` OK (only deprecation warnings). No lint task configured.
