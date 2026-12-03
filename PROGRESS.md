@@ -148,3 +148,9 @@ Needs William (not done by the builder):
 - `.github/workflows/ci.yml` now has a concurrency group with `cancel-in-progress: true`, so superseded runs on the same ref are cancelled. YAML parses.
 - Open for William (queued in `_WILLIAM-6H-QUEUE.md`): Mixpanel is shipped in `web/` (token-gated, off without a token). Keep it and disclose it, or remove it. Not changed here.
 - Android gate for this round not re-run; Android sources are unchanged since the last green gate.
+
+## Request rate limit on /v1 (2026-12-03, 24h session)
+- Every authenticated `/v1` request now counts against its caller: a signed-in Cumulus ID, or the loopback/token address. Over the limit the API answers 429 with `Retry-After`. Default 600 a minute; `ARCHITECT_RATE_LIMIT_PER_MIN` sets it, `off` or `0` disables it. Unauthenticated requests are not counted; `/healthz` is not limited.
+- The limiter (`src/rate-limit.ts`) is in memory with a bounded key table. On the hosted Worker it is per isolate, a floor against abuse rather than a global quota.
+- Tests: test/rate-limit.test.ts (limiter window, reset, key bound, env parsing, live 429 on the server). Full suite: 86 files passed (1 skipped), 463 tests passed (2 skipped).
+- Gate: `tsc --noEmit` clean; `npm run build` OK; Android `cleanTestDebugUnitTest testDebugUnitTest assembleDebug` BUILD SUCCESSFUL and `lintDebug` OK; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION`. Android sources unchanged this round.

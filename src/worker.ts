@@ -41,6 +41,7 @@ import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
+import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
@@ -61,6 +62,8 @@ export interface Env {
   HYPERDRIVE?: Hyperdrive;
   /** Machine token for scripts and MCP. People sign in with Cumulus ID instead (src/cid.ts). */
   ARCHITECT_API_TOKEN?: string;
+  /** Requests per minute per caller on /v1 (default 600; "off" or 0 disables). Per isolate. */
+  ARCHITECT_RATE_LIMIT_PER_MIN?: string;
   /** Who may use the hosted server: Cumulus IDs, usernames, handles or emails, comma separated. */
   ARCHITECT_CID_OWNERS?: string;
   /** Cumulus://ID issuer (default https://id.cumuluscloud.app/realms/cumulus); a mirror can go here. */
@@ -85,6 +88,15 @@ export interface Env {
   /** "off" turns the free model at /free/v1 off. */
   ARCHITECT_FREE?: string;
   [key: string]: unknown;
+}
+
+/** One limiter per configured limit, kept for the isolate's life (the env is read per request). */
+let apiLimiterState: { limit: number; hits: FixedWindowRateLimiter } | undefined;
+function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | undefined {
+  const limit = apiRateLimitFromEnv(value);
+  if (!limit) return undefined;
+  if (!apiLimiterState || apiLimiterState.limit !== limit) apiLimiterState = { limit, hits: new FixedWindowRateLimiter({ limit }) };
+  return apiLimiterState.hits;
 }
 
 const json = (status: number, data: unknown) =>
@@ -166,6 +178,17 @@ export default {
         tokenMatches: sameToken,
       });
       if (!access.ok) return json(access.status, { error: access.error });
+      const limiter = apiLimiterFor(env.ARCHITECT_RATE_LIMIT_PER_MIN);
+      if (limiter) {
+        const key = access.by === "cid" && access.profile?.cid ? `cid:${access.profile.cid}` : `addr:${req.headers.get("cf-connecting-ip") ?? "unknown"}`;
+        const decision = limiter.hit(key);
+        if (!decision.allowed) {
+          return new Response(JSON.stringify({ error: { message: "too many requests; try again shortly" } }), {
+            status: 429,
+            headers: { "content-type": "application/json; charset=utf-8", "retry-after": String(decision.retryAfterSec) },
+          });
+        }
+      }
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.

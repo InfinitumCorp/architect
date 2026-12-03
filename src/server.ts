@@ -1,3 +1,4 @@
+import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { DELETE_CONFIRMATION, deleteAccountData } from "./account.js";
 import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, gitStashes, countConflictBlocks } from "./code-git.js";
 import { serveNodeLabyrinthProxy } from "./labyrinth/node.js";
@@ -76,6 +77,8 @@ const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
 export interface ServerOptions {
   architect: Architect;
+  /** Requests per minute per caller on /v1; 0 turns the limit off. Defaults to ARCHITECT_RATE_LIMIT_PER_MIN (600). */
+  apiRateLimitPerMin?: number;
   /** The project folder for @-mentions and ! commands. Defaults to the workspace instrument's folder. */
   workspace?: string;
   /** CID repository service; independent of the legacy product API bearer. */
@@ -181,6 +184,9 @@ function permissions(v: unknown): Permission[] | undefined {
  */
 export function createArchitectServer(opts: ServerOptions): Server {
   const { architect } = opts;
+  // Per-caller request limit on /v1 (429 + Retry-After). `apiRateLimitPerMin` wins; otherwise the env default.
+  const perMinute = opts.apiRateLimitPerMin ?? apiRateLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT_PER_MIN);
+  const apiLimiter = perMinute ? new FixedWindowRateLimiter({ limit: perMinute }) : undefined;
   const triggers = opts.triggers ?? new TriggerRouter();
   const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"));
   const schedules = opts.schedules ?? new ScheduleStore(architect.store.root);
@@ -353,6 +359,15 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (parts[0] !== "v1") throw new HttpError(404, "not found");
       const allowed = await access(req, url);
       if (!allowed.ok) throw new HttpError(allowed.status, allowed.error);
+      if (apiLimiter) {
+        // Counted per signed-in Cumulus ID; machine tokens and loopback callers share one key per address.
+        const key = allowed.by === "cid" && allowed.profile?.cid ? `cid:${allowed.profile.cid}` : `addr:${req.socket.remoteAddress ?? "unknown"}`;
+        const decision = apiLimiter.hit(key);
+        if (!decision.allowed) {
+          res.setHeader("retry-after", String(decision.retryAfterSec));
+          throw new HttpError(429, "too many requests; try again shortly");
+        }
+      }
 
       const [, resource, id, action, file] = parts;
       const project = opts.workspace ?? architect.workspaceRoot;
