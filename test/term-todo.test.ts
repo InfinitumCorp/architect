@@ -59,3 +59,19 @@ describe("todo progress and footer", () => {
     expect(formatTodoLines(list)).toEqual(["Plan 2/4 done (50%)", "  ☑ a", "  ◐ b", "  ☐ c", "  ☑ d"]);
   });
 });
+
+describe("plan block in a reply", () => {
+  it("turns a reply's checklist into progress and glyph lines", () => {
+    const reply = "Here is the plan.\n- [x] read the code\n- [~] wire the view\n- [ ] add tests";
+    expect(formatTodoLines(parseTodoMarkdown(reply))).toEqual([
+      "Plan 1/3 done (33%)",
+      "  ☑ read the code",
+      "  ◐ wire the view",
+      "  ☐ add tests",
+    ]);
+  });
+
+  it("draws nothing for a reply without a checklist", () => {
+    expect(formatTodoLines(parseTodoMarkdown("Just prose, no boxes."))).toEqual([]);
+  });
+});

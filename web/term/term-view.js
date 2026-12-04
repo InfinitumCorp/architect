@@ -7,6 +7,7 @@ import { renderMarkdown, escapeHtml } from "./term-markdown.js";
 import { eventJson } from "./term-stream.js";
 import { splitDiffBlocks, diffSummary } from "./term-diff.js";
 import { parseUnifiedDiff } from "./term-render.js";
+import { parseTodoMarkdown, formatTodoLines } from "./term-todo.js";
 
 const SESSIONS_KEY = "architect.term.sessions.v1";
 const MEMORY_KEY = "architect.term.memory.v1";
@@ -96,7 +97,19 @@ export function mountTerminal({ root, api, stream = null, caps = {}, onExit = ()
         node.appendChild(md);
       } else node.appendChild(diffCard(seg.diff));
     }
+    const plan = planBlock(text);
+    if (plan) node.appendChild(plan);
     return node;
+  }
+
+  /** A checklist in a reply becomes a plan block: a progress line, then one glyph line per item. */
+  function planBlock(text) {
+    const items = parseTodoMarkdown(text);
+    if (!items.length) return null;
+    const block = document.createElement("div");
+    block.className = "t-plan";
+    block.textContent = formatTodoLines(items).join("\n");
+    return block;
   }
 
   /** A proposed change in the transcript. Approve sends it through /v1/code/patch (strict, checkpointed). */
