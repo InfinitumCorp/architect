@@ -8,6 +8,9 @@ import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "../src/rate-limit.j
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 describe("FixedWindowRateLimiter", () => {
   it("allows the limit per window, then refuses with a retry time", () => {
     let t = 0;

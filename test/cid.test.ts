@@ -8,6 +8,9 @@ import { checkAccess, cidIssuer, cidOwners, createCidVerifier, FOREVER_ADMIN, is
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 const OWNER = "cid-token-of-the-owner-0123456789";
 const STRANGER = "cid-token-of-a-stranger-0123456789";
 const verify: CidVerifier = async (t) =>
@@ -51,7 +54,9 @@ describe("Cumulus ID access", () => {
     expect(await checkAccess(OWNER, opts)).toMatchObject({ ok: true, by: "cid", profile: { cid: "C123" } });
     expect(await checkAccess(STRANGER, opts)).toMatchObject({ ok: false, status: 403 });
     expect(await checkAccess("nonsense", opts)).toMatchObject({ ok: false, status: 401 });
-    expect(await checkAccess("", opts)).toMatchObject({ ok: false, status: 401 });
+    expect(await checkAccess("", { ...opts, guest: false })).toMatchObject({ ok: false, status: 401 });
+    // Signing in is optional by default: no bearer means a guest, never an admin.
+    expect(await checkAccess("", opts)).toMatchObject({ ok: true, by: "guest" });
   });
 
   it("always admits the forever admin and flags admin, even when not listed", async () => {
@@ -207,5 +212,21 @@ describe("forever admin and per-person HRVST", () => {
     // The forever admin sees everyone.
     const all = (await (await fetch(`${base}/v1/hrvst?all=1`, { headers: h(ADMIN) })).json()) as { observations: unknown[] };
     expect(all.observations.length).toBe(2);
+  });
+});
+
+describe("guest access (signing in is optional)", () => {
+  it("lets a request with no bearer in as a guest with its own data bucket", async () => {
+    const { checkAccess, guestKey } = await import("../src/cid.js");
+    const base = { owners: ["x"], verify: async () => null, tokenMatches: () => false };
+    const r = await checkAccess("", { ...base, guest: { id: "0123456789abcdef0123" } });
+    expect(r).toMatchObject({ ok: true, by: "guest", guestId: "guest:0123456789abcdef0123" });
+    expect(guestKey("bad id!")).toBe("guest:anon");
+    expect((await checkAccess("", { ...base, guest: false })).ok).toBe(false);
+  });
+  it("still rejects a bad token and never makes a guest an admin", async () => {
+    const { checkAccess } = await import("../src/cid.js");
+    const r = await checkAccess("junk", { owners: ["x"], verify: async () => null, tokenMatches: () => false, guest: {} });
+    expect(r.ok).toBe(false);
   });
 });

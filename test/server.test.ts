@@ -9,6 +9,9 @@ import { createArchitectServer } from "../src/server.js";
 import { ArchitectClient, ArchitectError } from "../src/sdk.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 let dir: string;
 let server: Server;
 let client: ArchitectClient;

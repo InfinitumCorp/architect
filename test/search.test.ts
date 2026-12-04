@@ -9,6 +9,9 @@ import { createArchitectServer } from "../src/server.js";
 import { createSearch, createSearchRoutes } from "../src/search/search.mjs";
 import { ScriptedBrain } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 const engine = { name: "test", search: async () => [{ title: "Release notes", url: "https://docs.example/releases", snippet: "v2 ships Friday" }] };
 const pages = (async () => new Response("<title>Release notes</title><article>v2 ships Friday.</article>", { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
 

@@ -172,7 +172,7 @@ export function createCidVerifier(
 export class CidUnavailable extends Error {}
 
 export type Access =
-  | { ok: true; by: "token" | "cid" | "open"; profile?: CidProfile; admin?: boolean }
+  | { ok: true; by: "token" | "cid" | "open" | "guest"; profile?: CidProfile; admin?: boolean; guestId?: string }
   | { ok: false; status: 401 | 403 | 502 | 503; error: string };
 
 /**
@@ -187,6 +187,8 @@ export async function checkAccess(
     verify: CidVerifier;
     tokenMatches: (given: string, token: string) => boolean | Promise<boolean>;
     open?: boolean;
+    /** Signing in is optional: a request with no bearer is let in as a guest (own data bucket, never admin). Default on; ARCHITECT_REQUIRE_SIGNIN=1 turns it off. */
+    guest?: { id?: string } | false;
     /** The forever admins, always admitted and flagged admin. Defaults to the Infinitum forever admin. */
     admins?: readonly string[];
   },
@@ -196,7 +198,10 @@ export async function checkAccess(
   if (!apiToken && !owners.length) {
     return opts.open ? { ok: true, by: "open" } : { ok: false, status: 503, error: "This server has no ARCHITECT_CID_OWNERS (or ARCHITECT_API_TOKEN) yet." };
   }
-  if (!given) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
+  if (!given) {
+    if (opts.guest === false) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
+    return { ok: true, by: "guest", guestId: guestKey(opts.guest?.id) };
+  }
   if (apiToken && (await opts.tokenMatches(given, apiToken))) return { ok: true, by: "token" };
   if (!owners.length) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
   let profile: CidProfile | null;
@@ -211,6 +216,9 @@ export async function checkAccess(
   if (!admin && !isCidOwner(profile, owners)) return { ok: false, status: 403, error: "This Cumulus ID doesn't have access to this Architect server." };
   return { ok: true, by: "cid", profile, admin };
 }
+
+/** A guest's private data bucket: a random id the browser keeps (x-architect-guest), else one shared "guest:anon". */
+export const guestKey = (id?: string): string => `guest:${id && /^[a-z0-9-]{16,64}$/i.test(id) ? id.toLowerCase() : "anon"}`;
 
 /** The bearer a request carries: Authorization header, else ?token= (EventSource and <img> can't set headers). */
 export const presentedToken = (authorization: string | null | undefined, url: URL): string =>

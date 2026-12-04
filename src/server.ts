@@ -288,10 +288,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
   };
   // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
   const access = (req: IncomingMessage, url: URL) =>
-    checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true });
+    checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true, guest: process.env.ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: String(req.headers["x-architect-guest"] ?? "") } });
   type Allowed = Extract<Awaited<ReturnType<typeof access>>, { ok: true }>;
   /** The Cumulus://ID owner of a request, or "local" when signed out / single-user. */
-  const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local");
+  const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : allowed.by === "guest" ? (allowed.guestId ?? "guest:anon") : "local");
   /** The person's user rules text, if any. */
   const rulesOf = async (allowed: Allowed): Promise<string | undefined> => (await architect.userRules?.get(ownerOf(allowed)))?.text;
   /** A task that still starts with /slug expands with the project's command of that name, if any. */
@@ -976,7 +976,7 @@ data: ${JSON.stringify(data)}
       if (resource === "memory") {
         if (!architect.memory) throw new HttpError(404, "memory is not available on this server");
         const mem = architect.memory;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         if (!id && req.method === "GET") {
@@ -1012,7 +1012,7 @@ data: ${JSON.stringify(data)}
       if (resource === "skills") {
         if (!architect.skills) throw new HttpError(404, "skills are not available on this server");
         const store = architect.skills;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         if (!id && req.method === "GET") return json(res, 200, { skills: all ? await store.listAll() : await store.list(owner), admin });
@@ -1041,7 +1041,7 @@ data: ${JSON.stringify(data)}
       if (resource === "activity") {
         if (!architect.activity) throw new HttpError(404, "the activity trail is not available on this server");
         const log = architect.activity;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         if (!id && req.method === "GET") return json(res, 200, { activity: all ? await log.listAll() : await log.list(owner), admin });
@@ -1053,7 +1053,7 @@ data: ${JSON.stringify(data)}
       if (resource === "routines") {
         if (!architect.routines) throw new HttpError(404, "routines are not available on this server");
         const store = architect.routines;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         if (!id && req.method === "GET") return json(res, 200, { routines: all ? await store.listAll() : await store.list(owner), ticking: Boolean(process.env.ARCHITECT_ROUTINES_TICK), admin });
@@ -1087,7 +1087,7 @@ data: ${JSON.stringify(data)}
       if (resource === "bots") {
         if (!architect.bots) throw new HttpError(404, "bots are not available on this server");
         const store = architect.bots;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         const roleOk = (r: unknown) => typeof r === "string" && Boolean(scalvsAgent(r));
@@ -1158,7 +1158,7 @@ data: ${JSON.stringify(data)}
       if (resource === "connections") {
         if (!architect.connections) throw new HttpError(404, "connections are not available on this server");
         const store = architect.connections;
-        const owner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
         if (!id && req.method === "GET") return json(res, 200, { connections: all ? await store.listAll() : await store.list(owner), admin });
@@ -1185,7 +1185,7 @@ data: ${JSON.stringify(data)}
       if (resource === "hrvst") {
         if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
         // Each person sees their own observations (keyed by cid); a local open server uses "local".
-        const hrvstOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+        const hrvstOwner = ownerOf(allowed);
         // The forever admin may act across every owner with ?all=1.
         const wantsAll = url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true";
         const asAdmin = wantsAll && allowed.by === "cid" && Boolean(allowed.admin);
@@ -1237,7 +1237,7 @@ data: ${JSON.stringify(data)}
           if (team.length && (team.length < 2 || !team.every((id) => scalvsAgent(id)))) {
             throw new HttpError(400, "a team needs at least two known SCALVS agents");
           }
-          const memOwner = allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : "local";
+          const memOwner = ownerOf(allowed);
           // A saved Bot (a named teammate) staffs the run with its base role plus its job and instructions.
           const bot = !team.length && typeof b.bot === "string" && b.bot && architect.bots ? await architect.bots.get(memOwner, b.bot) : undefined;
           if (b.bot && !team.length && !bot) throw new HttpError(400, `unknown bot "${b.bot}"`);

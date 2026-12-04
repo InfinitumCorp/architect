@@ -176,6 +176,8 @@ export default {
         owners: cidOwners(env.ARCHITECT_CID_OWNERS),
         verify: cidVerifier(env),
         tokenMatches: sameToken,
+        // Signing in is optional; ARCHITECT_REQUIRE_SIGNIN=1 brings the gate back. Guests share the per-address rate limit below.
+        guest: (env as unknown as Record<string, string | undefined>).ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: req.headers.get("x-architect-guest") ?? "" },
       });
       if (!access.ok) return json(access.status, { error: access.error });
       const limiter = apiLimiterFor(env.ARCHITECT_RATE_LIMIT_PER_MIN);

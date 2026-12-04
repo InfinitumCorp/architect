@@ -825,7 +825,9 @@
 
   // ---- API ----
   const cidToken = () => (window.CumulusID && window.CumulusID.token()) || "";
-  const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : {}; };
+  // A guest id keeps signed-out people's data apart from each other (stored in this browser only).
+  const guestId = () => { try { let g = localStorage.getItem("architect.guest"); if (!g || !/^[a-z0-9-]{16,64}$/i.test(g)) { g = crypto.randomUUID(); localStorage.setItem("architect.guest", g); } return g; } catch { return ""; } };
+  const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : { "x-architect-guest": guestId() }; };
   // [HRVST] usage: an action name and ok/status only — never goals, code, prompts or ids (see /hrvst-boot.js).
   const usage = (name, props) => { try { window.ArchitectUsage && window.ArchitectUsage.track(name, props); } catch {} };
   // The route's resource and, when it is a known verb, its action. Ids and names people chose never go in.
@@ -837,16 +839,13 @@
   // The hosted server refuses /v1 without a session: ask for sign-in instead of sending a request that 401s.
   const hosted = /(^|\.)rchtch\.app$|\.workers\.dev$/.test(location.hostname);
   async function api(p, opts = {}) {
-    if (hosted && !cidToken()) {
-      $("signin-msg").textContent = "";
-      $("signin-sheet").hidden = false;
-      throw new Error("Sign in with Cumulus ID.");
-    }
+    // Signing in is optional: signed-out people use the app as a guest; the account bar still offers Cumulus ID.
     const r = await fetch(p, { ...opts, headers: { "content-type": "application/json", ...authHeaders() } });
     if ((opts.method || "GET") !== "GET") usage("do." + usageRoute(p, opts.method), { ok: r.ok, status: r.status });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 401 || r.status === 403) {
-      $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "";
+    // Only a signed-in person who is refused sees the sheet; signed-out people are guests and are never blocked.
+    if (cidToken() && (r.status === 401 || r.status === 403)) {
+      $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "Your Cumulus ID session ended. Sign in again, or keep using Architect as a guest.";
       $("signin-sheet").hidden = false;
     }
     if (!r.ok) throw new Error(d.error || r.statusText);
@@ -854,7 +853,6 @@
   }
   // Server-sent-event request for the terminal's streamed replies: the same sign-in headers as api().
   async function streamApi(p, { body, signal, onEvent }) {
-    if (hosted && !cidToken()) throw new Error("Sign in with Cumulus ID.");
     const r = await fetch(p, { method: "POST", body, signal, headers: { "content-type": "application/json", ...authHeaders() } });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
