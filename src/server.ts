@@ -42,7 +42,7 @@ import { diagramFor } from "./code-diagram.js";
 import { generateProjectImage, ImageError } from "./code-images.js";
 import { generateProjectVideo } from "./code-videos.js";
 import { runSubagents } from "./code-subagents.js";
-import { chatTurn } from "./code-chat.js";
+import { chatTurn, chatTurnStream, validateChatMessages } from "./code-chat.js";
 import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -57,6 +57,7 @@ const WEB_ASSETS: Record<string, { file: string; type: string }> = {
   "/icon-512.png": { file: "icon-512.png", type: "image/png" },
   "/term/term-bridge.js": { file: "term/term-bridge.js", type: "text/javascript; charset=utf-8" },
   "/term/term-view.js": { file: "term/term-view.js", type: "text/javascript; charset=utf-8" },
+  "/term/term-stream.js": { file: "term/term-stream.js", type: "text/javascript; charset=utf-8" },
   "/term/term-input.js": { file: "term/term-input.js", type: "text/javascript; charset=utf-8" },
   "/term/term-render.js": { file: "term/term-render.js", type: "text/javascript; charset=utf-8" },
   "/term/term-session.js": { file: "term/term-session.js", type: "text/javascript; charset=utf-8" },
@@ -173,6 +174,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   GET  /v1/files?q=                   project files for @-mentions (local only)
  *   POST /v1/shell                      run one command in the project, loopback only  { command }
  *   POST /v1/code/chat                  one terminal chat turn in the project folder, loopback only  { messages: [{role,text}], model? } -> { text, model, usage }
+ *   POST /v1/code/chat/stream           the same turn as server-sent events: "delta" {text}, then "done" (reply) or "error" {message}
  *   GET  /v1/runs/:id                   one run
  *   GET  /v1/runs/:id/events            server-sent events (replay + live)
  *   GET  /v1/runs/:id/evidence/:file    evidence file (screenshots)
@@ -791,6 +793,32 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 200, await projectOverview(codebase, brain));
           }
           // The ARCHITECT terminal view: one chat turn in the project folder (local only, read-only reply).
+          // Streamed form of the same turn: server-sent events "delta" {text}, then "done" (the reply) or "error" {message}.
+          if (id === "chat" && action === "stream" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 300_000);
+            const model = typeof b.model === "string" ? b.model : undefined;
+            let messages: ReturnType<typeof validateChatMessages>;
+            try {
+              messages = validateChatMessages(b.messages);
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : "messages are not valid");
+            }
+            const brain = architect.codeBrain(model);
+            res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
+            const send = (event: string, data: unknown) => res.write(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`);
+            try {
+              send("done", await chatTurnStream(brain, { messages, cwd: path.basename(codebase.root) }, (delta) => send("delta", { text: delta })));
+            } catch (err) {
+              send("error", { message: err instanceof Error ? err.message : "the request failed" });
+            } finally {
+              res.end();
+            }
+            return;
+          }
           if (id === "chat" && req.method === "POST") {
             needLocal();
             const b = await body(req, 300_000);

@@ -840,6 +840,16 @@
     if (!r.ok) throw new Error(d.error || r.statusText);
     return d;
   }
+  // Server-sent-event request for the terminal's streamed replies: the same sign-in headers as api().
+  async function streamApi(p, { body, signal, onEvent }) {
+    if (hosted && !cidToken()) throw new Error("Sign in with Cumulus ID.");
+    const r = await fetch(p, { method: "POST", body, signal, headers: { "content-type": "application/json", ...authHeaders() } });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(d.error || r.statusText);
+    }
+    await window.ArchitectTerm.readSse(r, onEvent);
+  }
   addEventListener("cumulus-id", (e) => {
     loadMe();
     if (e.detail && signInNeeded()) { $("signin-sheet").hidden = true; refresh(); loadCaps(); }
@@ -2051,7 +2061,7 @@
   function initTerm() {
     const mount = window.ArchitectTerm && window.ArchitectTerm.mount;
     if (!mount) return setTimeout(initTerm, 200); // the module loads after this script
-    if (!termHandle) termHandle = mount({ root: $("view-term"), api, caps, onExit: () => setView("build") });
+    if (!termHandle) termHandle = mount({ root: $("view-term"), api, stream: streamApi, caps, onExit: () => setView("build") });
     if (termHandle) termHandle.focus();
   }
   // ── Agents (SCALVS) ──

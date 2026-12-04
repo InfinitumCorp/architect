@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 describe("terminal view assets", () => {
-  it.each(["term-bridge.js", "term-view.js", "term-input.js", "term-render.js", "term-session.js", "term-markdown.js"])("serves %s as JavaScript", async (f) => {
+  it.each(["term-bridge.js", "term-view.js", "term-input.js", "term-render.js", "term-session.js", "term-markdown.js", "term-stream.js"])("serves %s as JavaScript", async (f) => {
     const r = await fetch(`${base}/term/${f}`);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("javascript");

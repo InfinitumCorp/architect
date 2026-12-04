@@ -242,3 +242,12 @@ Needs William (not done by the builder):
 - Not re-run this round: Android assembleDebug, testDebugUnitTest and lintDebug (the Gradle online resolution to repo.maven.apache.org failed on this PC on 11:21 MSK; the offline build passed). Device launch not repeated. No code changed this round, so the 11:11 Android results still describe HEAD.
 - Open items that need William, unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES section 5); voice input UI decision; background cloud agent runner design (server-side runs already execute detached via `background(architect.perform(run))` in src/server.ts; a hosted runner is not built); Cumulus ID provider hint and id server redeploy.
 - Network: `git fetch` from github.com failed once with a Schannel TLS handshake error and then succeeded on retry. The branch was in sync with origin before this commit.
+
+## Terminal view: streamed replies (2026-12-04, 24h build)
+- Brain: optional `streamTurn(req, onText)` on the `Brain` interface. `AnthropicBrain` implements it with the SDK's beta message stream and shares the request parameters with `turn()` (test/brain-stream.test.ts checks both send the same request). `EffortBrain` forwards it.
+- Server: `POST /v1/code/chat/stream` (local only) returns server-sent events: `delta` {text}, then `done` (the full reply, same shape as `/v1/code/chat`) or `error` {message}. A bad transcript is a 400 JSON answer before the stream opens. `/term/term-stream.js` is served.
+- Browser: `web/term/term-stream.js` has a pure SSE parser and `readSse`. The terminal view streams text into one assistant line as it arrives and re-renders the final reply; Esc or Ctrl+C aborts the request. The page passes `streamApi` (same sign-in headers as `api`) into `mountTerminal`; without it the view uses the one-shot call.
+- Not done yet: the server does not abort the model call when the browser disconnects (the stream stops being read; the model turn finishes); tool-call blocks, diff approval and the todo list are still to do.
+- Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 94 files passed (1 skipped), 524 tests passed (2 skipped).
+- Android: not touched this round (no Android sources changed), so the last green Gradle gate still describes this code.
+- Flag for William: `AnthropicBrain` still defaults to `claude-opus-5-5` (`ARCHITECT_MODEL` overrides it). Not changed in this round; it is a product default, so it needs his word.

@@ -4,6 +4,7 @@ import { parseInput, completeSlash, completeFile, activeMention, InputHistory } 
 import { formatFooter, nextPermissionMode } from "./term-render.js";
 import { dispatchSlash, newSession, upsertSession, findSession, parseSession, titleFrom, trimMessages, MAX_MESSAGES } from "./term-session.js";
 import { renderMarkdown, escapeHtml } from "./term-markdown.js";
+import { eventJson } from "./term-stream.js";
 
 const SESSIONS_KEY = "architect.term.sessions.v1";
 const MEMORY_KEY = "architect.term.memory.v1";
@@ -49,9 +50,10 @@ export const estimateTokens = (messages) => Math.round(messages.reduce((n, m) =>
 /**
  * Mount the terminal into `root` (the #view-term section). Idempotent per root.
  * deps: api(path, opts) -> parsed JSON (throws on errors); caps ({ shell, defaultModel?, options? });
+ * stream(path, { body, signal, onEvent }) runs a server-sent-event request (optional: without it replies arrive whole);
  * onExit() leaves the view; storage and now are injectable for tests.
  */
-export function mountTerminal({ root, api, caps = {}, onExit = () => {}, storage = globalThis.localStorage, now = () => Date.now() }) {
+export function mountTerminal({ root, api, stream = null, caps = {}, onExit = () => {}, storage = globalThis.localStorage, now = () => Date.now() }) {
   if (root.dataset.termMounted) return null;
   root.dataset.termMounted = "1";
   const $ = (id) => root.querySelector(`#${id}`);
@@ -101,27 +103,64 @@ export function mountTerminal({ root, api, caps = {}, onExit = () => {}, storage
     drawFooter();
   }
 
+  /**
+   * The reply to a transcript. With a stream, text is handed to onDelta as it arrives and the final
+   * reply comes from the "done" event; without one, the whole reply comes back at once.
+   */
+  async function requestReply(messages, signal, onDelta) {
+    const model = st.model || undefined;
+    if (!stream) return api("/v1/code/chat", { method: "POST", body: JSON.stringify({ messages, model }), signal });
+    let done = null;
+    await stream("/v1/code/chat/stream", {
+      body: JSON.stringify({ messages, model }),
+      signal,
+      onEvent: (ev) => {
+        const data = eventJson(ev) || {};
+        if (ev.event === "delta") onDelta(String(data.text ?? ""));
+        else if (ev.event === "done") done = data;
+        else if (ev.event === "error") throw new Error(data.message || "The request failed.");
+      },
+    });
+    if (!done || typeof done.text !== "string") throw new Error("The reply ended early.");
+    return done;
+  }
+
   /** One chat turn. The reply joins the transcript and the session is saved either way. */
   async function ask(messages, { compact = false } = {}) {
     const controller = new AbortController();
     st.running = controller;
     drawFooter();
-    const pending = line("pending", `<span class="t-spin">◐</span> thinking…`);
+    let pending = line("pending", `<span class="t-spin">◐</span> thinking…`);
+    let live = null;
+    let streamed = "";
+    // Text shows as it arrives in one assistant line; the finished reply is rendered once at the end.
+    const onDelta = (chunk) => {
+      if (compact || !chunk) return;
+      streamed += chunk;
+      if (pending) pending.remove();
+      pending = null;
+      if (!live) live = line("assistant", `<div class="t-md"></div>`);
+      live.firstChild.innerHTML = renderMarkdown(streamed);
+      out.scrollTop = out.scrollHeight;
+    };
     try {
-      const reply = await api("/v1/code/chat", { method: "POST", body: JSON.stringify({ messages, model: st.model || undefined }), signal: controller.signal });
-      pending.remove();
+      const reply = await requestReply(messages, controller.signal, onDelta);
+      if (pending) pending.remove();
+      pending = null;
       if (compact) {
         st.session.messages = [
-          { role: "user", text: `Summary of the earlier conversation:\n${reply.text}` },
+          { role: "user", text: `Summary of the earlier conversation:
+${reply.text}` },
           { role: "assistant", text: "Understood. I will continue from that summary." },
         ];
         sys("Conversation compacted: earlier messages are now a summary.");
       } else {
         st.session.messages.push({ role: "assistant", text: reply.text });
-        assistantLine(reply.text);
+        if (live) live.firstChild.innerHTML = renderMarkdown(reply.text);
+        else assistantLine(reply.text);
       }
     } catch (err) {
-      pending.remove();
+      if (pending) pending.remove();
       if (err.name === "AbortError") sys("Stopped.");
       else error(err.message || "The request failed.");
     } finally {
