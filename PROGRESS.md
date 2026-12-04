@@ -251,3 +251,10 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 94 files passed (1 skipped), 524 tests passed (2 skipped).
 - Android: not touched this round (no Android sources changed), so the last green Gradle gate still describes this code.
 - Flag for William: `AnthropicBrain` still defaults to `claude-opus-5-5` (`ARCHITECT_MODEL` overrides it). Not changed in this round; it is a product default, so it needs his word.
+
+## Terminal view: todo / plan list (2026-12-04, 24h build)
+- `web/term/term-todo.js` (pure): normalises todo items (`pending`, `doing`, `done`; loose words such as `x`, `in_progress`, `~` accepted), parses markdown checklists (`- [ ]`, `- [~]`, `- [x]`, numbered too), accepts an array or a JSON string, caps at 50 items, computes progress and draws the footer lines (`Plan 2/4 done (50%)` then one glyph line per item).
+- Tests: `test/term-todo.test.ts` (7 tests).
+- Not yet wired into the transcript: the view does not show the plan yet, and the server does not emit plan events. Tool-call blocks with collapsible output and the inline approve/deny for diffs are still open; `parseUnifiedDiff`, `diffStats` and `toolStatus` already exist in `term-render.js`.
+- Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 95 files passed (1 skipped), 531 tests passed (2 skipped). Android `./gradlew --offline --no-daemon assembleDebug testDebugUnitTest` BUILD SUCCESSFUL (sources unchanged; no device attached this round, so no install/launch).
+- Already present and checked this round, no change needed: Cognito removed from src/, web/, android/ (only server rejection tests and test/store-rules.test.ts mention it); HRVST official client `web/hrvst-usage.js` is byte-identical to `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` and is loaded by `web/index.html`, relayed by `src/hrvst-usage.ts`.
