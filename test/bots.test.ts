@@ -7,7 +7,7 @@ import { BotStore } from "../src/bots.js";
 describe("BotStore", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "bot-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("creates a bot with a role and job, defaulting autonomy", async () => {
     const s = new BotStore(dir);

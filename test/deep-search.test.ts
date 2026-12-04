@@ -36,6 +36,42 @@ describe("DeepSearch", () => {
     expect(r.answer).toContain("[1]");
   });
 
+  it("DeeperSearch runs a second, gap-filling round over what the first found", async () => {
+    const prompts: string[] = [];
+    const chat: Chat = async (messages) => {
+      prompts.push(`${messages[0]!.content}\n${messages[1]!.content}`);
+      if (prompts.length === 1) return '["sub one"]';
+      if (prompts.length === 2) return '["sub one", "gap fill", "q"]'; // repeats are dropped
+      return "Answer [1][3].";
+    };
+    const search = finder({ q: ["https://a.example/"], "sub one": ["https://b.example/"], "gap fill": ["https://c.example/", "https://a.example"] });
+    const r = await deepSearch({ search, chat, query: "q", deeper: true });
+    expect(r.rounds).toBe(2);
+    expect(r.plan).toEqual(["q", "sub one", "gap fill"]);
+    expect(search.asked.filter((x) => x === "sub one")).toHaveLength(1);
+    expect(r.steps).toContainEqual({ query: "gap fill", found: 2, round: 2 });
+    expect(r.sources.map((s) => s.url)).toEqual(["https://a.example/", "https://b.example/", "https://c.example/"]);
+    expect(prompts[1]).toContain("biggest gaps");
+    expect(prompts[1]).toContain("about https://b.example/"); // the follow-up planner sees the sources
+    expect(r.cited).toEqual([1, 3]);
+  });
+
+  it("DeeperSearch stops after one round when nothing is missing or there is no model", async () => {
+    let n = 0;
+    const chat: Chat = async () => (++n === 1 ? "[]" : n === 2 ? "[]" : "Done [1].");
+    const r = await deepSearch({ search: finder({ q: ["https://a.example/"] }), chat, query: "q", deeper: true });
+    expect(r.rounds).toBe(1);
+    const r2 = await deepSearch({ search: finder({ q: ["https://a.example/"] }), chat: null, query: "q", deeper: true });
+    expect(r2.rounds).toBe(1);
+  });
+
+  it("DeeperSearch counts twice against the per-minute limit", async () => {
+    const route = deepSearchRoute({}, { perMinute: 2, search: finder({ hi: ["https://a.example/"] }), chat: null });
+    const post = (body: unknown) => new Request("http://x/v1/search/deep", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    expect((await route(post({ query: "hi", deeper: true })))!.status).toBe(200);
+    expect((await route(post({ query: "hi" })))!.status).toBe(429);
+  });
+
   it("works without an answer model and reports failed sub-searches", async () => {
     const r = await deepSearch({ search: finder({ q: ["https://a.example/"] }), chat: null, query: "q" });
     expect(r).toMatchObject({ plan: ["q"], answer: null, sources: [{ n: 1, url: "https://a.example/" }] });

@@ -153,7 +153,7 @@ cd android
 adb install -r build/outputs/apk/debug/architect-debug.apk
 ```
 
-**Ads (AdMob).** The Google Mobile Ads SDK and the User Messaging Platform are wired in (`Ads.java`, `AdsConfig.java`). Consent is asked through UMP first; then one adaptive banner loads into a slot under the existing screens. The slot is `GONE` until a banner has actually loaded, so with ads off, consent refused or no fill the app looks exactly as before. Debug builds use Google's TEST banner (`ca-app-pub-3940256099942544/6300978111`); release builds use Architect's unit `ca-app-pub-7308175971826620/3016316548` under App ID `ca-app-pub-7308175971826620~4710486258`. A TEST-only interstitial id is defined for debug builds; release has no interstitial until Architect has its own unit. Ads stay off until `AdsConfig.ADS_ENABLED` is set to `true` after review.
+**Ads (AdMob).** The Google Mobile Ads SDK and the User Messaging Platform are wired in (`Ads.java`, `AdsConfig.java`). Consent is asked through UMP first; then one adaptive banner loads into a slot under the existing screens. The slot is `GONE` until a banner has actually loaded, so with ads off, consent refused or no fill the app looks exactly as before. Debug builds use Google's TEST banner (`ca-app-pub-3940256099942544/6300978111`); release builds use Architect's unit `ca-app-pub-7308175971826620/3016316548` under App ID `ca-app-pub-7308175971826620~4710486258`. A TEST-only interstitial id is defined for debug builds; release has no interstitial until Architect has its own unit. `AdsConfig.ADS_ENABLED` is `true`: debug builds only ever request the TEST units, release builds the Architect banner.
 
 The app counts screen views and sessions with the official Amplitude Android SDK (`ArchitectApp.java`): no autocapture of taps or text, no session replay, no IP address, location or advertising IDs, US region.
 
@@ -188,7 +188,7 @@ People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realm
 claude mcp add architect -- node /path/to/architect/dist/cli.js mcp
 ```
 
-Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`, and the read-only `architect_deep_search`, `architect_code_symbols` and `architect_code_review`. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
+Tools: `architect_run` (with `wait`, `follow_up` to continue an earlier run, and `model`), `architect_get_run`, `architect_list_runs`, `architect_pending_approvals`, `architect_recover`, `architect_cancel`, and the read-only `architect_deep_search`, `architect_code_symbols`, `architect_code_search`, `architect_code_review` and `architect_generate_rules` (`architect_deep_search` takes `deeper: true` for DeeperSearch), plus `architect_user_rules` to read or set your user rules. There is deliberately no approve tool: a calling agent can start and watch runs, but risky actions still wait for a person in the Architect app or CLI.
 
 ### OpenClaw
 
@@ -202,8 +202,9 @@ a one-screen app with four views, in the Infinitum house style:
 - **Build** — the agentic coding chat: describe a task, Architect plans it, edits the code or drives
   the browser, verifies the result and shows every change. `@path` brings a file's contents into the
   message, `@symbol:Name` a function's or class's definition, and `@git` the uncommitted diff and recent
-  commits (Cursor's @Code and @Git), and `@web` live search results from the configured search engines
-  (Cursor's @Web; `@web/` still names a `web` folder); `!command` runs one command in the project; images can be attached.
+  commits (Cursor's @Code and @Git), `@codebase` the passages of the project most relevant to the
+  message (Cursor's @Codebase: keyword-ranked, no embeddings or paid API; ignored files are never searched), and `@web` live search results from the configured search engines
+  (Cursor's @Web; `@web/` still names a `web` folder), and `@https://…` the text of that page (Cursor's @Link: up to three links, public hosts only, every redirect re-checked, 1 MB read, marked untrusted), and `@notepad:name` a **notepad** (Cursor's Notepads: named Markdown notes kept in the project under `.architect/notepads/`, managed at `/v1/code/notepads[/name]` with GET, PUT `{ content }` and DELETE), `@docs:name` a saved **docs** source (Cursor's @Docs: a start URL plus up to two more pages kept in `.architect/docs.json`, managed at `/v1/code/docs[/name]` with GET, PUT `{ url, pages? }` and DELETE, read with the @Link reader and marked untrusted), `@run:<id>` one of your own earlier runs (Cursor's @Past Chats: its goal, plan, step results, verdict and error, marked as a record rather than instructions), and `@problems` (or `@lint`) the project's current type errors (Cursor's @Lint Errors: its own `node_modules/typescript` run with `--noEmit`, ignored files left out; also `GET /v1/code/diagnostics`); `!command` runs one command in the project; images can be attached.
 - **Code** — a Codex/Cursor-style IDE over the project folder (local only): a **file tree** (with a New
   file action), a **code editor** with **syntax highlighting**, line numbers, Tab-to-indent and
   jump-to-line, **quick-open** (Ctrl+P), **find in files** (Ctrl+Shift+F), **inline edit** (Cmd/Ctrl-K
@@ -213,24 +214,42 @@ a one-screen app with four views, in the Infinitum house style:
   since the last commit (Source-Control style). Every accepted change is **checkpointed** first, so it
   can be rolled back (`/v1/code/checkpoints`, `POST /v1/code/restore { checkpoint }`), like Cursor's
   restore checkpoint. **Go to symbol** (`/v1/code/symbols?q=`) fuzzy-searches functions, classes and
-  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **AI review**
+  types across TS/JS, Python, Go, Rust, Java, Kotlin, C#, Ruby, PHP and Swift. **Codebase search**
+  (`/v1/code/codebase?q=`) returns the passages most relevant to a question, best first. **AI review**
   (`POST /v1/code/review { path? }`) reads the working-tree diff and reports real defects with file,
   line and severity (Bugbot-style), and **Tab completion** (`POST /v1/code/complete { path, offset }`)
-  suggests the text to insert at the cursor. **Project rules** come from the root rule files (`AGENTS.md`,
+  suggests the text to insert at the cursor. **Commit message** (`POST /v1/code/commit-message { staged? }`)
+  writes a message for the staged diff (or the working tree when nothing is staged) in the style of recent
+  subjects; **terminal command** (`POST /v1/code/terminal { request, shell? }`) turns a plain-language request
+  into one shell command, flags destructive ones as `risky`, and never runs it; **explain**
+  (`POST /v1/code/explain { path, start?, end?, question? }`) explains a file or a selected range; **debug with AI**
+  (`POST /v1/code/debug { output, command? }`) reads a failed command's output, attaches the project lines its stack
+  frames and compiler errors point at, and explains the root cause with the smallest fix as a diff (nothing is written). **Project rules** come from the root rule files (`AGENTS.md`,
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
-  when relevant. Paths listed in **`.architectignore`** or **`.cursorignore`**
+  when relevant. **Hooks** (Cursor's hooks: `.architect/hooks.json` or `.cursor/hooks.json`, `{ "version": 1, "hooks": { "beforeShellExecution": [{ "command": "…" }] } }`) run around `!` shell commands and IDE file writes; the event arrives as JSON on stdin and a before-hook blocks by exiting 2 or printing `{"permission":"deny","message":"…"}` (events: `beforeShellExecution`, `afterShellExecution`, `afterFileEdit`). **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
+  has the model read the manifest, README, layout and existing rules and propose one new `.mdc` rule file
+  (in `.cursor/rules/` if the project uses it, else `.architect/rules/`) as a diff you accept with `/v1/code/apply`.
+  **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
+  guidance, written once and kept with their Cumulus://ID across projects (`GET`/`PUT { text }`/`DELETE /v1/user-rules`,
+  up to 4,000 characters, secrets refused): they go into every agent run, routine, inline edit and composer change for them.
+  Paths listed in **`.architectignore`** or **`.cursorignore`**
   (gitignore syntax) never reach a model from the IDE: they are left out of search, symbols, @-mentions,
   composer context and review diffs, and inline edit and completion refuse them; the editor still opens
   them, and agent runs cannot read or search them through the workspace tools (shell commands are not
   filtered); cloud GitHub runs honour the same files in the repository. Endpoints:
-  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,checkpoints,restore,review,complete}`
+  **PR description** (`POST /v1/code/pr-description { base? }`) writes a title and Markdown body for the current branch against its base (reads git only; nothing is pushed or opened); **release notes** (`POST /v1/code/changelog { from?, to? }`) summarises commits since the latest tag (reads git only); **ignore status** (`GET /v1/code/ignored?path=a&path=b`, local only) says which paths `.architectignore`/`.cursorignore` keep away from models; **find references** (`GET /v1/code/references?name=`) lists every whole-word use of an identifier, definitions first; **rename symbol** (`POST /v1/code/rename { from, to }`) proposes a whole-word rename across the project as per-file diffs you accept with `/v1/code/apply` (text-based, no language server); **generate tests** (`POST /v1/code/tests { path, framework? }`) proposes a test file for one file as a diff you accept with `/v1/code/apply`; **Fix with AI** (`POST /v1/code/fix { path, message, line?, code? }`) and **docstrings** (`POST /v1/code/docstrings { path }`) propose a small edit as a diff the same way; **Fix with AI** (`POST /v1/code/fix { path, message, line?, code? }`) and **docstrings** (`POST /v1/code/docstrings { path }`) propose a small edit as a diff the same way.
+  `/v1/code/{tree,file,diff,search,edit,compose,apply,symbols,codebase,checkpoints,restore,review,complete,commit-message,terminal,explain,debug,notepads,docs,diagnostics,rules/generate,pr-description,changelog,references,rename,tests,fix,docstrings}`
   plus `/v1/shell` for the terminal.
 - **VEIL** — a built-in VEIL</> browser like Perplexity: ask the web, get an answer with **numbered
   sources**, over Infinitum Search (`/v1/search`). **DeepSearch** (`POST /v1/search/deep { query }`,
   like Grok's DeepSearch) has the answer model plan up to three more searches from different angles,
   runs them all, merges and de-duplicates the sources (up to 12) and writes one answer citing them.
+  **DeeperSearch** (`{ query, deeper: true }`, like Grok's DeeperSearch) then has the model read what was
+  found and plan up to three follow-up searches for what is still missing; that second round runs and the
+  answer draws on up to 20 sources (`rounds` says how many ran; it counts twice against the rate limit).
+  The SDK (`deepSearch(q, ctx, { deeper })`) and the `architect_deep_search` MCP tool take the same flag.
 - **Agents** — **Bots** (named teammates you create: a base role + a one-line job + optional
   instructions, model and default autonomy; staffing a run with one carries all of that plus its
   memory — `/v1/bots`), and the **SCALVS** Agent Studio catalogue (Researcher, Writer, Coder, Sales

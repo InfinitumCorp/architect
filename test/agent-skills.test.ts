@@ -7,7 +7,7 @@ import { AgentSkillStore, expandSkill, leadingSlug, slugify } from "../src/agent
 describe("AgentSkillStore", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "skl-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("slugifies names and refuses built-in command names", async () => {
     expect(slugify("Daily Standup!")).toBe("daily-standup");

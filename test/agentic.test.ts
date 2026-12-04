@@ -93,7 +93,7 @@ describe("Architect agent features", () => {
     ws = new WorkspaceInstrument(path.join(dir, "ws"));
     await mkdir(ws.root, { recursive: true });
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   const draft: ScoreDraft = {
     summary: "Write a file",

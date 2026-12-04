@@ -1,0 +1,114 @@
+/**
+ * Apply a unified diff to project files, strictly. Used by the terminal's inline diff blocks:
+ * the person approves a diff in the transcript, and the server applies it here (checkpointed by
+ * the caller). Every hunk must match the file exactly where it claims; a patch that does not fit
+ * is refused, never guessed at. Deletions of whole files are refused.
+ */
+
+export interface PatchFile {
+  path: string;
+  /** Null when the diff creates the file (--- /dev/null). */
+  before: string | null;
+  /** The new content of the file after every hunk is applied. */
+  after: string;
+}
+
+interface Hunk {
+  oldStart: number;
+  lines: Array<{ op: " " | "-" | "+"; text: string }>;
+}
+
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+/** Path from a ---/+++ header: strips the a/ b/ prefix and any trailing tab-separated timestamp. */
+function headerPath(line: string): string {
+  const raw = line.slice(4).split("\t")[0].trim();
+  return raw.replace(/^[ab]\//, "");
+}
+
+/** Split a unified diff into per-file hunk lists. Throws a readable Error on malformed input. */
+export function parsePatch(diff: string): Array<{ path: string; creates: boolean; hunks: Hunk[] }> {
+  const lines = String(diff ?? "").replace(/\r\n/g, "\n").split("\n");
+  // The empty string after the final newline is not a context line: drop trailing blanks.
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const files: Array<{ path: string; creates: boolean; hunks: Hunk[] }> = [];
+  let cur: { path: string; creates: boolean; hunks: Hunk[] } | null = null;
+  let hunk: Hunk | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("--- ")) {
+      const from = headerPath(line);
+      const next = lines[i + 1] ?? "";
+      if (!next.startsWith("+++ ")) throw new Error("a --- line must be followed by +++");
+      const to = headerPath(next);
+      if (to === "/dev/null") throw new Error(`deleting ${from} is not supported by an inline patch`);
+      cur = { path: to, creates: from === "/dev/null", hunks: [] };
+      files.push(cur);
+      hunk = null;
+      i++;
+    } else if (line.startsWith("@@")) {
+      const m = HUNK_RE.exec(line);
+      if (!m || !cur) throw new Error("a hunk header must follow a file header");
+      hunk = { oldStart: Number(m[1]), lines: [] };
+      cur.hunks.push(hunk);
+    } else if (hunk && (line.startsWith(" ") || line.startsWith("-") || line.startsWith("+"))) {
+      hunk.lines.push({ op: line[0] as " " | "-" | "+", text: line.slice(1) });
+    } else if (hunk && line === "") {
+      hunk.lines.push({ op: " ", text: "" });
+    }
+  }
+  if (!files.length) throw new Error("the patch has no file headers");
+  return files;
+}
+
+/** Apply one file's hunks to its current text. Throws when a hunk does not match. */
+export function applyHunks(original: string, hunks: Hunk[]): string {
+  const src = original === "" ? [] : original.split("\n");
+  const out: string[] = [];
+  let pos = 0;
+  for (const h of hunks) {
+    const oldLines = h.lines.filter((l) => l.op !== "+").map((l) => l.text);
+    // A pure insertion has no context to match, so it anchors on its stated line.
+    const at = oldLines.length
+      ? findMatch(src, oldLines, pos)
+      : Math.min(Math.max(pos, h.oldStart), src.length);
+    if (at < 0) throw new Error(`hunk at line ${h.oldStart} does not match the file`);
+    out.push(...src.slice(pos, at));
+    let p = at;
+    for (const l of h.lines) {
+      if (l.op === "+") out.push(l.text);
+      else {
+        p++;
+        if (l.op === " ") out.push(l.text);
+      }
+    }
+    pos = p;
+  }
+  out.push(...src.slice(pos));
+  return out.join("\n");
+}
+
+function findMatch(src: string[], want: string[], from: number): number {
+  for (let s = from; s + want.length <= src.length; s++) {
+    if (want.every((w, k) => src[s + k] === w)) return s;
+  }
+  return -1;
+}
+
+/** The paths a patch touches, in order, so the caller can read their current text first. */
+export function patchPaths(diff: string): string[] {
+  return parsePatch(diff).map((f) => f.path);
+}
+
+/**
+ * Build each file's new content from its current text. `current` maps every path from patchPaths
+ * to its present content (null when the file is missing). Nothing is written here.
+ */
+export function applyPatch(diff: string, current: ReadonlyMap<string, string | null>): PatchFile[] {
+  return parsePatch(diff).map((f) => {
+    const before = current.get(f.path) ?? null;
+    if (!f.creates && before === null) throw new Error(`${f.path} does not exist`);
+    if (f.creates && before !== null) throw new Error(`${f.path} already exists`);
+    return { path: f.path, before, after: applyHunks(before ?? "", f.hunks) };
+  });
+}

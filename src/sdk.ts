@@ -108,22 +108,41 @@ export class ArchitectClient {
     );
   }
 
-  /** DeepSearch: several planned web searches, merged sources, one answer citing them by number. */
-  deepSearch(query: string, context?: string) {
+  /**
+   * DeepSearch: several planned web searches, merged sources, one answer citing them by number.
+   * deeper (Grok's DeeperSearch) adds a second round of gap-filling searches and up to 20 sources.
+   */
+  deepSearch(query: string, context?: string, opts: { deeper?: boolean } = {}) {
     return this.req<{
       query: string;
       plan: string[];
       answer: string | null;
       cited: number[];
       sources: Array<{ n: number; title: string; url: string; snippet: string }>;
-      steps: Array<{ query: string; found: number; error?: string }>;
-    }>("POST", "/v1/search/deep", { query, context });
+      steps: Array<{ query: string; found: number; error?: string; round?: number }>;
+      rounds: number;
+    }>("POST", "/v1/search/deep", { query, context, ...(opts.deeper ? { deeper: true } : {}) });
+  }
+  /** The signed-in person's user rules (Cursor User Rules / Grok custom instructions), or null. */
+  userRules() {
+    return this.req<{ rules: { owner: string; text: string; updatedAt: string } | null; max: number }>("GET", "/v1/user-rules");
+  }
+  /** Replace the person's user rules; empty text clears them. They apply to every run, routine, inline edit and composer change. */
+  setUserRules(text: string) {
+    return this.req<{ rules: { owner: string; text: string; updatedAt: string } | null; max: number }>("PUT", "/v1/user-rules", { text });
   }
   /** Go to symbol: functions, classes and types in the server's project folder, fuzzy-matched. */
   codeSymbols(query = "", max = 50) {
     return this.req<{ symbols: Array<{ name: string; kind: string; path: string; line: number }> }>(
       "GET",
       `/v1/code/symbols?q=${encodeURIComponent(query)}&max=${max}`,
+    );
+  }
+  /** Codebase search (Cursor's @Codebase): the passages of the project most relevant to a question. */
+  codeSearch(query: string, max = 8) {
+    return this.req<{ hits: Array<{ path: string; startLine: number; endLine: number; score: number; text: string }> }>(
+      "GET",
+      `/v1/code/codebase?q=${encodeURIComponent(query)}&max=${max}`,
     );
   }
   /** AI review of the project's uncommitted changes (local server only). */
@@ -133,6 +152,10 @@ export class ArchitectClient {
       "/v1/code/review",
       { path },
     );
+  }
+  /** Generate rules (Cursor's /Generate Cursor Rules): a proposed .mdc rule file as a diff; nothing is written. */
+  generateRules(instruction?: string) {
+    return this.req<{ path: string; before: string; after: string; diff: string; note: string }>("POST", "/v1/code/rules/generate", { instruction });
   }
   /** Checkpoints saved before accepted AI changes, newest first. */
   codeCheckpoints() {

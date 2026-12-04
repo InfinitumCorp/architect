@@ -3,7 +3,7 @@
  * LiteLLM, Together, Groq… Architect speaks Anthropic-shaped messages internally; this translates.
  */
 import { z } from "zod";
-import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type MessageParam, type TurnRequest, type TurnResult } from "../brain.js";
+import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type Effort, type MessageParam, type TurnRequest, type TurnResult } from "../brain.js";
 import type { TurnUsage } from "../usage.js";
 
 export interface OpenAICompatOptions {
@@ -134,6 +134,9 @@ function pushImage(b: Record<string, unknown>, vision: boolean, parts: OAPart[])
   const url = src.type === "base64" ? `data:${src.media_type};base64,${src.data}` : String(src.url ?? "");
   parts.push({ type: "image_url", image_url: { url } });
 }
+
+/** OpenAI's reasoning_effort scale stops at high. */
+export const reasoningEffort = (e: Effort): "low" | "medium" | "high" => (e === "low" || e === "medium" ? e : "high");
 
 const STOP: Record<string, string> = { tool_calls: "tool_use", function_call: "tool_use", stop: "end_turn", length: "max_tokens", content_filter: "refusal" };
 
@@ -318,6 +321,25 @@ export class OpenAICompatBrain implements Brain {
     throw new ModelCallError(`${this.model}: could not produce a valid Score (${lastErr}); last reply began: ${lastContent.replace(/\s+/g, " ").slice(0, 300)}`);
   }
 
+  /** Set once this endpoint has rejected reasoning_effort, so Think mode stops sending it. */
+  private noReasoningEffort = false;
+
+  /**
+   * A chat call with OpenAI's reasoning_effort when an effort is asked for (Think mode). An endpoint
+   * that refuses the parameter (HTTP 400 naming it) is asked again without it, and not sent it again.
+   */
+  private async withEffort(body: Record<string, unknown>, effort?: Effort): ReturnType<OpenAICompatBrain["chat"]> {
+    if (effort && !this.noReasoningEffort) {
+      try {
+        return await this.chat({ ...body, reasoning_effort: reasoningEffort(effort) });
+      } catch (err) {
+        if (!(err instanceof ModelCallError) || err.status !== 400 || !/reasoning/i.test(err.message)) throw err;
+        this.noReasoningEffort = true;
+      }
+    }
+    return this.chat(body);
+  }
+
   /** Set once this endpoint has rejected native tool history (see toTextToolHistory). */
   private textToolHistory = false;
 
@@ -325,7 +347,7 @@ export class OpenAICompatBrain implements Brain {
     const native = toOpenAIMessages(req.system, req.messages, this.opts.vision ?? false);
     const tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
     const hasToolHistory = native.some((m) => m.role === "tool");
-    const send = (messages: OAMessage[]) => this.chat({ messages, tools, tool_choice: "auto" });
+    const send = (messages: OAMessage[]) => this.withEffort({ messages, tools, tool_choice: "auto" }, req.effort);
     let reply: Awaited<ReturnType<OpenAICompatBrain["chat"]>>;
     if (this.textToolHistory && hasToolHistory) reply = await send(toTextToolHistory(native));
     else {

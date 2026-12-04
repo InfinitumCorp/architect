@@ -25,7 +25,7 @@ describe("HRVST collector (always on)", () => {
     dir = await mkdtemp(path.join(tmpdir(), "hrvst-"));
     c = new HrvstCollector(dir);
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("collects an observation, privacy-filtered, with no opt-in", async () => {
     const obs = await c.observe({ owner: "local", note: "email leak a@b.com here", placeLabel: "architect", placeClass: "field" });

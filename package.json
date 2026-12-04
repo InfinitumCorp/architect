@@ -79,6 +79,7 @@
     "README.md"
   ],
   "overrides": {
-    "zod": "$zod"
+    "zod": "$zod",
+    "ws": "8.23.1"
   }
 }

@@ -15,7 +15,9 @@ import { lineDiff } from "./instruments/diff.js";
 import { truncate } from "./policy.js";
 import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
+import { userRulesPrompt } from "./user-rules.js";
 import { aiIgnored } from "./ignore.js";
+import { memoryPrompt, readProjectMemory } from "./project-memory.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -125,9 +127,10 @@ export class CodebaseService {
    * execFile, never a shell). Returns `git: false` with an empty diff when the folder is not a
    * git repository or has no commits yet, so the UI can say "no git history" instead of erroring.
    */
-  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
+  async diff(relPath?: string, opts: { staged?: boolean } = {}): Promise<{ diff: string; path: string | null; git: boolean }> {
     const target = relPath ? this.rel(await this.resolve(relPath)) : null;
-    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    // staged: only what `git commit` would record now (the index versus HEAD).
+    const args = opts.staged ? ["--no-pager", "diff", "--cached", "--no-color"] : ["--no-pager", "diff", "HEAD", "--no-color"];
     if (target) args.push("--", target);
     return await new Promise((resolve) => {
       execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
@@ -252,6 +255,10 @@ export class CodebaseService {
    */
   async rulesFor(paths: readonly string[]): Promise<string> {
     const parts: string[] = [];
+    const memory = memoryPrompt(
+      await readProjectMemory(this.root, paths.map((p) => p.replace(/\\/g, "/")), { isIgnored: await aiIgnored(this.root) }).catch(() => []),
+    );
+    if (memory) parts.push(memory);
     for (const name of RULE_FILES) {
       const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 6_000)}`);
@@ -281,6 +288,8 @@ export class CodebaseService {
     instruction: string;
     selection?: { start: number; end: number };
     model?: string;
+    /** The person's own user rules (Cursor User Rules), applied with the project rules. */
+    userRules?: string;
   }): Promise<EditProposal> {
     const full = await this.resolve(args.path);
     const rel = this.rel(full);
@@ -292,7 +301,7 @@ export class CodebaseService {
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${userRulesPrompt(args.userRules)}${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -305,6 +314,7 @@ export class CodebaseService {
     instruction: string;
     context: string[];
     model?: string;
+    userRules?: string;
   }): Promise<EditProposal> {
     const brain = this.brainOf(args.model);
     const ctxParts: string[] = [];
@@ -317,7 +327,7 @@ export class CodebaseService {
       ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
     }
     const system = COMPOSER_SYSTEM;
-    const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
+    const user = `${userRulesPrompt(args.userRules)}${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
     const files = await this.runComposer(brain, system, user);
     if (!files.length) throw new Error("the model proposed no file changes");
     const withDiffs = await Promise.all(
@@ -336,6 +346,50 @@ export class CodebaseService {
       note: files.note,
       files: withDiffs,
     };
+  }
+
+  /**
+   * Generate rules, like Cursor's /Generate Cursor Rules: the model reads the project's manifest,
+   * README, layout and existing rules (plus an optional instruction) and proposes one rule file under
+   * .architect/rules/ (or .cursor/rules/ when the project already uses it) with Cursor's frontmatter.
+   * Nothing is written: the proposal is accepted through /v1/code/apply like any other change.
+   */
+  async proposeRules(args: { instruction?: string; model?: string; userRules?: string }): Promise<EditProposal> {
+    const brain = this.brainOf(args.model);
+    const ignored = await aiIgnored(this.root);
+    const parts: string[] = [];
+    for (const name of ["package.json", "pyproject.toml", "go.mod", "Cargo.toml", "README.md", "tsconfig.json"]) {
+      if (ignored(name)) continue;
+      const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
+      if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text, 6_000)}`);
+    }
+    const top = await readdir(this.root, { withFileTypes: true }).catch(() => []);
+    const layout = top
+      .filter((e) => !e.name.startsWith(".") && e.name !== "node_modules" && !ignored(e.name))
+      .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
+      .sort()
+      .slice(0, 80);
+    const existing = await loadRules(this.root).catch(() => []);
+    const dir = existing.some((r) => r.path.startsWith(".cursor/rules/")) ? ".cursor/rules" : ".architect/rules";
+    const system = RULES_SYSTEM.replace("{dir}", dir);
+    const user =
+      `${userRulesPrompt(args.userRules)}Project layout (top level):\n${layout.join("\n") || "(empty)"}\n\n` +
+      `${existing.length ? `Existing rules (do not repeat them): ${existing.map((r) => r.path).join(", ")}\n\n` : ""}` +
+      `${parts.join("\n\n") || "No manifest or README was found."}\n\n` +
+      `Task: ${args.instruction?.trim() || "Write the project rules a new contributor's AI assistant should follow here: stack, conventions, commands to build and test, and pitfalls."}\n\n` +
+      `Call write_file exactly once with a new file under ${dir}/ ending in .mdc, then explain it in one sentence.`;
+    const proposed = await this.runComposer(brain, system, user);
+    const files = proposed.filter((f) => {
+      const p = f.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      return (p.startsWith(".architect/rules/") || p.startsWith(".cursor/rules/")) && /\.mdc?$/.test(p) && !p.includes("..");
+    });
+    if (!files.length) throw new Error("the model proposed no rule file");
+    const f = files[0]!;
+    const full = await this.resolve(f.path);
+    const before = await readFile(full, "utf8").catch(() => "");
+    const rel = this.rel(full);
+    const diff = lineDiff(before, f.content, rel);
+    return { path: rel, before, after: f.content, diff, note: proposed.note, files: [{ path: rel, before, after: f.content, diff }] };
   }
 
   /** One focused turn that must call write_file for a single file, then explain. */
@@ -453,6 +507,13 @@ const INLINE_SYSTEM =
   "Return the COMPLETE updated file via the write_file tool — never a fragment, never a diff. Preserve the file's existing style, imports, " +
   "formatting and indentation. Make the smallest change that satisfies the instruction. Do not add commentary inside the code. " +
   "Then call explain with one sentence describing what you changed.";
+
+const RULES_SYSTEM =
+  "You write project rules for AI coding assistants, like Cursor's Generate Rules. Write ONE rule file under {dir}/ named for its topic " +
+  "(kebab-case, ending in .mdc). Start it with frontmatter: ---, description: <one line>, globs: <comma-separated globs or empty>, " +
+  "alwaysApply: <true|false>, ---. Then short, concrete Markdown bullets drawn only from what the project shows: stack and versions, " +
+  "conventions, the exact build/test/lint commands, and pitfalls. No invented facts, no secrets, no generic advice. Call write_file with the " +
+  "whole file, then call explain with one sentence.";
 
 const COMPOSER_SYSTEM =
   "You are Architect's composer, Infinitum's multi-file coding agent, like Cursor's composer and Codex. You carry out a coding task that may " +

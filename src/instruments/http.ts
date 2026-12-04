@@ -77,7 +77,8 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
+/** fetch that follows at most 5 redirects, re-checking every hop with assertPublicUrl. */
+export async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
   let url = start;
   for (let hop = 0; hop < 5; hop++) {
     const res = await fetch(url, { ...init, redirect: "manual" });

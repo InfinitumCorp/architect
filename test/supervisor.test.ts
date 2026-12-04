@@ -14,7 +14,7 @@ const exists = (p: string) => stat(p).then(() => true, () => false);
 
 describe("run supervisor", () => {
   let dir: string;
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("gives each run its own folder and keeps runs apart", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));

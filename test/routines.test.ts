@@ -7,7 +7,7 @@ import { RoutineStore } from "../src/routines.js";
 describe("RoutineStore", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "rtn-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("saves routines, clamps the interval, and sets nextRunAt when enabled", async () => {
     const s = new RoutineStore(dir);

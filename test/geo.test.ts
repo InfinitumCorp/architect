@@ -122,7 +122,7 @@ describe("geo routing switch", () => {
         "Rehearsal prepares drafts and never changes anything · geo example.com: categories example",
       );
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -157,7 +157,7 @@ describe("geo routing switch", () => {
       expect(run.actions[0]?.output).toBe("Rehearsal prepares drafts and never changes anything");
       expect(notes).toEqual([]);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -196,7 +196,7 @@ describe("geo routing switch", () => {
       expect(again.geoRouting).toBe(true);
       expect(again.geoRoutingEffective).toBe(true);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -230,7 +230,7 @@ describe("geo routing switch", () => {
       expect(bad.status).toBe(400);
     } finally {
       server.close();
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -287,7 +287,7 @@ describe("geo fetch", () => {
         fetchImpl: async () => { throw new Error("should not download"); },
       })).rejects.toThrow(/refusing/);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -323,7 +323,7 @@ describe("geo fetch", () => {
       });
       expect(new Uint8Array(await readFile(path.join(dir, "geoip.dat")))).toEqual(bytes);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });

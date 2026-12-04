@@ -23,7 +23,7 @@ describe("coding session", () => {
       await ignoreDataDir(path.join(dir, ".architect"));
       expect(await readFile(path.join(dir, ".architect", ".gitignore"), "utf8")).toBe("custom\n");
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 

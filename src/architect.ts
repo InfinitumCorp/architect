@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import type { Brain, ContentBlockParam, MessageParam, ToolDef, ToolResultBlockParam } from "./brain.js";
+import { EffortBrain } from "./brain.js";
 import { commentsMessage, followUpGoal, hostRefusal, knowledgePrompt, planReview, relatedKnowledge, validTarget } from "./agentic.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { ToolInputError, validateInput, type Instrument, type ToolContext, type ToolSpec } from "./instruments/types.js";
 import { GeoHook } from "./geo/hook.js";
 import { HrvstCollector, noteOfRun, placeOfRun } from "./hrvst/index.js";
 import { MemoryStore } from "./memory.js";
+import type { UserRulesStore } from "./user-rules.js";
 import { AgentSkillStore } from "./agent-skills.js";
 import { ActivityLog } from "./activity.js";
 import { RoutineStore } from "./routines.js";
@@ -39,6 +41,9 @@ import {
   withImplied,
 } from "./types.js";
 
+/** The model choice for Think mode: the strong tier at maximum reasoning effort. */
+export const THINK = "think";
+
 export interface ArchitectOptions {
   brain: Brain;
   instruments: Instrument[];
@@ -56,6 +61,8 @@ export interface ArchitectOptions {
   bots?: BotStore;
   /** Connections: the app/MCP/site references a person's bots may use (no secrets). */
   connections?: ConnectionStore;
+  /** User rules: one person's standing instructions for every run and edit (Cursor User Rules / Grok custom instructions). */
+  userRules?: UserRulesStore;
   /** Where runs, events and evidence are stored. */
   dataDir?: string;
   /** Storage to use instead of files under dataDir (the Worker passes a Supabase store). */
@@ -243,6 +250,8 @@ export class Architect extends EventEmitter {
   readonly bots?: BotStore;
   /** Connections, when configured (app/MCP/site references for bots). */
   readonly connections?: ConnectionStore;
+  /** User rules, when configured. */
+  readonly userRules?: UserRulesStore;
   /** Runs already observed, so a terminal status seen twice is not collected twice. */
   private observed = new Set<string>();
   private instruments: Instrument[];
@@ -269,6 +278,7 @@ export class Architect extends EventEmitter {
     this.routines = opts.routines;
     this.bots = opts.bots;
     this.connections = opts.connections;
+    this.userRules = opts.userRules;
     this.instruments = opts.instruments;
     this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
@@ -315,13 +325,22 @@ export class Architect extends EventEmitter {
 
   /** The models a person can pick for a run. A single configured model offers just that one. */
   models(): { default: string; options: Array<{ id: string; label: string; tier?: string }> } {
-    if (this.brain instanceof RouterBrain) return { default: "auto", options: this.brain.choices() };
-    return { default: "auto", options: [{ id: "auto", label: this.brain.model }] };
+    const think = { id: THINK, label: "Think" };
+    if (this.brain instanceof RouterBrain) {
+      const options = this.brain.choices();
+      // After Auto and the tiers, before single models.
+      const at = options.findIndex((o, i) => i > 0 && !["fast", "balanced", "strong"].includes(o.id));
+      options.splice(at < 0 ? options.length : at, 0, think);
+      return { default: "auto", options };
+    }
+    return { default: "auto", options: [{ id: "auto", label: this.brain.model }, think] };
   }
 
   /** The brain for a person's model choice ("auto" or absent: automatic routing). Throws on an unknown choice. */
   private brainFor(choice?: string): Brain {
     if (!choice || choice === "auto") return this.brain;
+    // Think mode (Grok's Think): the strongest tier, asked for the most reasoning on every turn.
+    if (choice === THINK) return new EffortBrain(this.brain instanceof RouterBrain ? this.brain.pinned("strong") : this.brain, "max");
     if (this.brain instanceof RouterBrain) return this.brain.pinned(choice);
     if (choice === this.brain.model) return this.brain;
     throw new Error(`unknown model "${choice}"`);

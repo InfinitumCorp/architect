@@ -28,10 +28,15 @@ export const ScoreDraftSchema = z.object({
 });
 export type ScoreDraft = z.infer<typeof ScoreDraftSchema>;
 
+/** How hard the model should think. Brains that cannot set it ignore it. */
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
 export interface TurnRequest {
   system: string;
   messages: MessageParam[];
   tools: ToolDef[];
+  /** Reasoning effort for this call only (Think mode); unset: the brain's own default. */
+  effort?: Effort;
 }
 
 export interface TurnResult {
@@ -54,6 +59,33 @@ export interface Brain {
   readonly model: string;
   compose(system: string, prompt: string): Promise<ComposeResult>;
   turn(req: TurnRequest): Promise<TurnResult>;
+  /**
+   * Optional: the same turn, with each piece of text handed to `onText` as it arrives.
+   * Brains without it answer in one piece (the caller falls back to `turn`).
+   */
+  streamTurn?(req: TurnRequest, onText: (delta: string) => void): Promise<TurnResult>;
+}
+
+/**
+ * Think mode, like Grok's Think: the same brain, asked for the given reasoning effort on every turn
+ * (a turn that already names an effort keeps it). Composing a Score is unchanged.
+ */
+export class EffortBrain implements Brain {
+  constructor(readonly inner: Brain, readonly effort: Effort) {}
+  get model(): string {
+    return this.inner.model;
+  }
+  compose(system: string, prompt: string): Promise<ComposeResult> {
+    return this.inner.compose(system, prompt);
+  }
+  turn(req: TurnRequest): Promise<TurnResult> {
+    return this.inner.turn({ ...req, effort: req.effort ?? this.effort });
+  }
+  streamTurn(req: TurnRequest, onText: (delta: string) => void): Promise<TurnResult> {
+    const inner = this.inner.streamTurn;
+    if (!inner) return this.turn(req);
+    return inner.call(this.inner, { ...req, effort: req.effort ?? this.effort }, onText);
+  }
 }
 
 function toUsage(u: {
@@ -72,7 +104,7 @@ function toUsage(u: {
 
 export interface AnthropicBrainOptions {
   model?: string;
-  effort?: "low" | "medium" | "high" | "xhigh" | "max";
+  effort?: Effort;
   /** Server-side refusal fallback ("default" routing). On by default; set false on Bedrock/Vertex/Foundry. */
   fallbacks?: boolean;
   client?: Anthropic;
@@ -110,22 +142,34 @@ export class AnthropicBrain implements Brain {
     return { draft: res.parsed_output, usage: toUsage(res.usage) };
   }
 
-  async turn(req: TurnRequest): Promise<TurnResult> {
+  /** The request for one turn. Shared by turn() and streamTurn() so both send the same thing. */
+  private turnParams(req: TurnRequest) {
     const betas = ["context-management-2025-06-27"];
     if (this.fallbacks) betas.push("server-side-fallback-2026-07-01");
-    const res = await this.client.beta.messages.create({
+    return {
       model: this.model,
       max_tokens: 16_000,
-      thinking: { type: "adaptive" },
-      output_config: { effort: this.effort },
-      system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
+      thinking: { type: "adaptive" as const },
+      output_config: { effort: req.effort ?? this.effort },
+      system: [{ type: "text" as const, text: req.system, cache_control: { type: "ephemeral" as const } }],
       tools: req.tools,
       messages: req.messages,
       betas,
       // Old tool results (page snapshots, screenshots) are cleared as the conversation grows.
-      context_management: { edits: [{ type: "clear_tool_uses_20250919" }] },
+      context_management: { edits: [{ type: "clear_tool_uses_20250919" as const }] },
       ...(this.fallbacks ? { fallbacks: "default" as const } : {}),
-    });
+    };
+  }
+
+  async turn(req: TurnRequest): Promise<TurnResult> {
+    const res = await this.client.beta.messages.create(this.turnParams(req));
+    return { content: res.content, stop_reason: res.stop_reason, usage: toUsage(res.usage) };
+  }
+
+  async streamTurn(req: TurnRequest, onText: (delta: string) => void): Promise<TurnResult> {
+    const stream = this.client.beta.messages.stream(this.turnParams(req));
+    stream.on("text", (delta: string) => onText(delta));
+    const res = await stream.finalMessage();
     return { content: res.content, stop_reason: res.stop_reason, usage: toUsage(res.usage) };
   }
 }

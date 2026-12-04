@@ -7,7 +7,7 @@ import { ConnectionStore, withConnections } from "../src/connections.js";
 describe("ConnectionStore", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "con-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("creates connections with a kind and target, scoped per owner", async () => {
     const s = new ConnectionStore(dir);
