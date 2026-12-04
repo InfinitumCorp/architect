@@ -263,3 +263,9 @@ Needs William (not done by the builder):
 - Not yet wired into the transcript: the view does not show the plan yet, and the server does not emit plan events. Tool-call blocks with collapsible output and the inline approve/deny for diffs are still open; `parseUnifiedDiff`, `diffStats` and `toolStatus` already exist in `term-render.js`.
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 95 files passed (1 skipped), 531 tests passed (2 skipped). Android `./gradlew --offline --no-daemon assembleDebug testDebugUnitTest` BUILD SUCCESSFUL (sources unchanged; no device attached this round, so no install/launch).
 - Already present and checked this round, no change needed: Cognito removed from src/, web/, android/ (only server rejection tests and test/store-rules.test.ts mention it); HRVST official client `web/hrvst-usage.js` is byte-identical to `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` and is loaded by `web/index.html`, relayed by `src/hrvst-usage.ts`.
+
+## Project memory: ARCHITECT.md (2026-12-04)
+- Backlog item 1: hierarchical `ARCHITECT.md` (root, then nearest folder last), included in every edit prompt via `rulesFor`. `GET` and `POST /v1/code/memory` (loopback only; the write is capped at 64 KB and always targets the root file). Symlinks, AI-ignored files and `..` paths are refused.
+- Tests: test/project-memory.test.ts (16 tests with test/project-rules.test.ts). Docs: docs/project-memory.md.
+- Gate: tsc clean; vitest 98 files pass, 557 tests pass, 2 skipped.
+- Not done this round: terminal `/init` still prints the draft and asks for a manual save; wiring it to `POST /v1/code/memory` is a small web follow-up. `/memory` still keeps local notes.

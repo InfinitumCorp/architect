@@ -17,6 +17,7 @@ import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { userRulesPrompt } from "./user-rules.js";
 import { aiIgnored } from "./ignore.js";
+import { memoryPrompt, readProjectMemory } from "./project-memory.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -254,6 +255,10 @@ export class CodebaseService {
    */
   async rulesFor(paths: readonly string[]): Promise<string> {
     const parts: string[] = [];
+    const memory = memoryPrompt(
+      await readProjectMemory(this.root, paths.map((p) => p.replace(/\\/g, "/")), { isIgnored: await aiIgnored(this.root) }).catch(() => []),
+    );
+    if (memory) parts.push(memory);
     for (const name of RULE_FILES) {
       const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 6_000)}`);

@@ -33,6 +33,8 @@ import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
 import { CheckpointStore } from "./code-checkpoints.js";
 import { ignoreStatus } from "./code-ignore.js";
+import { MEMORY_FILE, MEMORY_MAX_WRITE_BYTES, readProjectMemory, writeProjectMemory } from "./project-memory.js";
+import { aiIgnored } from "./ignore.js";
 import { fileOutline, findDefinitions, searchSymbols } from "./code-symbols.js";
 import { searchCodebase } from "./codebase-search.js";
 import { runDiagnostics } from "./diagnostics.js";
@@ -174,6 +176,8 @@ function permissions(v: unknown): Permission[] | undefined {
  *   GET  /v1/models                     models a person can pick  { default, options }
  *   GET  /v1/files?q=                   project files for @-mentions (local only)
  *   POST /v1/shell                      run one command in the project, loopback only  { command }
+ *   GET  /v1/code/memory?path=          ARCHITECT.md files that apply to a path, root first, loopback only -> { file, files: [{path,text,truncated}] }
+ *   POST /v1/code/memory                write the root ARCHITECT.md, loopback only  { content } (64 KB cap)
  *   POST /v1/code/chat                  one terminal chat turn in the project folder, loopback only  { messages: [{role,text}], model? } -> { text, model, usage }
  *   POST /v1/code/chat/stream           the same turn as server-sent events: "delta" {text}, then "done" (reply) or "error" {message}
  *   GET  /v1/runs/:id                   one run
@@ -631,6 +635,26 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (id === "diagram" && req.method === "GET") {
             needLocal();
             return json(res, 200, await diagramFor(codebase, Number(url.searchParams.get("max")) || 150));
+          }
+          if (id === "memory" && req.method === "GET") {
+            // Project memory (ARCHITECT.md) that applies to the given path, root first. Loopback only.
+            needLocal();
+            const rel = String(url.searchParams.get("path") ?? "");
+            const files = await readProjectMemory(codebase.root, rel ? [rel] : [], { isIgnored: await aiIgnored(codebase.root) });
+            return json(res, 200, { file: MEMORY_FILE, files });
+          }
+          if (id === "memory" && req.method === "POST") {
+            // Writes the root ARCHITECT.md only; the fixed file name is never taken from the request.
+            needLocal();
+            const b = await body(req, MEMORY_MAX_WRITE_BYTES + 1_000);
+            if (typeof b.content !== "string") throw new HttpError(400, "content is required");
+            try {
+              return json(res, 200, await writeProjectMemory(codebase.root, b.content));
+            } catch (err) {
+              if (err instanceof RangeError) throw new HttpError(413, err.message);
+              if (err instanceof Error && /regular file/.test(err.message)) throw new HttpError(409, err.message);
+              throw err;
+            }
           }
           if (id === "todos" && req.method === "GET") {
             needLocal();
