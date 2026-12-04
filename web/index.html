@@ -385,6 +385,19 @@
   .term-prompt { display:flex; align-items:center; gap:8px; border-top:1px solid var(--line); padding:8px 18px; }
   .term-ps { color:var(--accent); font:13px var(--mono); }
   #term-in { flex:1; border:0; font:13px var(--mono); background:none; outline:none; color:var(--ink); }
+  /* Terminal view theme: white background, black letters; the model panel sits on the left, the terminal fills the rest. */
+  #view-term { background:#fff; color:#000; display:flex; }
+  #view-term .term, #view-term .term-prompt, #view-term #term-in, #view-term .term-out { background:#fff; color:#000; }
+  #view-term .term-ps, #view-term .t-prompt, #view-term .t-spin, #view-term .tk-k { color:#000; }
+  #view-term .t-sys .t-text, #view-term .t-out, #view-term .term-status, #view-term .t-code { color:#555; }
+  #view-term .term-prompt, #view-term .term-status, #view-term .term-pop { border-color:#d8d8d8; }
+  #view-term .t-cmd { color:#000; }
+  .term-models { width:220px; flex:none; border-right:1px solid #d8d8d8; background:#fff; color:#000; overflow:auto; padding:12px 0; font:12px/1.5 var(--mono); }
+  .term-models h4 { margin:0 14px 8px; font:600 11px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:#555; }
+  .term-models button { display:block; width:100%; text-align:left; border:0; background:none; color:#000; font:12px var(--mono); padding:5px 14px; cursor:pointer; border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .term-models button:hover { background:#f2f2f2; }
+  .term-models button[aria-current="true"] { background:#000; color:#fff; }
+  @media (max-width: 760px) { .term-models { display:none; } }
   .ide-term-out { flex:1; overflow:auto; padding:10px 12px; font:12px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; }
   .ide-term-out .cmd { color:var(--ink); } .ide-term-out .cmd::before { content:"$ "; color:var(--accent); }
   .ide-term-out .out { color:var(--muted); margin:2px 0 10px; }
@@ -647,6 +660,7 @@
 
 <!-- ───────────── Terminal: a coding chat in the project folder (like Claude Code / Qwen Code) ───────────── -->
 <section class="view" id="view-term" aria-label="Terminal">
+  <aside class="term-models" id="term-models" aria-label="Models"></aside>
   <div class="term" id="term-root">
     <div class="term-out" id="term-out" role="log" aria-live="polite"></div>
     <div class="term-pop" id="term-pop" hidden></div>
@@ -2074,6 +2088,15 @@
     if (!mount) return setTimeout(initTerm, 200); // the module loads after this script
     if (!termHandle) termHandle = mount({ root: $("view-term"), api, stream: streamApi, caps, onExit: () => setView("build") });
     if (termHandle) termHandle.focus();
+    drawTermModels();
+  }
+  // Left panel: every model the server offers; the current one is highlighted. Clicking one switches the terminal to it.
+  function drawTermModels() {
+    const box = $("term-models"), opts = (caps && caps.options) || [];
+    if (!box) return;
+    const cur = (termHandle && termHandle.state.model) || caps.defaultModel || "auto";
+    box.innerHTML = `<h4>Models</h4>` + (opts.length ? opts : [{ id: "auto", label: "Auto" }]).map((o) => `<button type="button" data-model="${esc(o.id)}" aria-current="${o.id === cur}" title="${esc(o.id)}">${esc(o.label || o.id)}</button>`).join("");
+    box.querySelectorAll("[data-model]").forEach((b) => (b.onclick = () => { if (termHandle) termHandle.setModel(b.dataset.model); drawTermModels(); termHandle && termHandle.focus(); }));
   }
   // ── Agents (SCALVS) ──
   async function initAgents() {

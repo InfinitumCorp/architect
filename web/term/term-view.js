@@ -459,5 +459,5 @@ ${reply.text}` },
 
   sys("ARCHITECT terminal. Type a request, /help for commands, or !command for a shell command in the project folder.");
   drawFooter();
-  return { focus: () => input.focus(), stop: stopRun, state: st };
+  return { focus: () => input.focus(), stop: stopRun, state: st, setModel: (id) => { st.model = id; drawFooter(); sys(`Model set to ${id}.`); } };
 }

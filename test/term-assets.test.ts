@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -25,7 +26,9 @@ afterAll(async () => {
 });
 
 describe("terminal view assets", () => {
-  it.each(["term-bridge.js", "term-view.js", "term-input.js", "term-render.js", "term-session.js", "term-markdown.js", "term-stream.js"])("serves %s as JavaScript", async (f) => {
+  // Every file in web/term must be served, or the module graph breaks and the whole view stays blank.
+  const termFiles = readdirSync(new URL("../web/term/", import.meta.url)).filter((f) => f.endsWith(".js"));
+  it.each(termFiles)("serves %s as JavaScript", async (f) => {
     const r = await fetch(`${base}/term/${f}`);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("javascript");
