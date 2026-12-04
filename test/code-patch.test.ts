@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { applyHunks, applyPatch, parsePatch, patchPaths } from "../src/code-patch.js";
+
+const DIFF = [
+  "--- a/src/a.ts",
+  "+++ b/src/a.ts",
+  "@@ -2,3 +2,3 @@",
+  " const x = 1;",
+  "-const y = 2;",
+  "+const y = 3;",
+  " export {};",
+  "",
+].join("\n");
+
+describe("unified patch (terminal inline diffs)", () => {
+  it("parses file paths, stripping a/ and b/", () => {
+    expect(patchPaths(DIFF)).toEqual(["src/a.ts"]);
+    expect(parsePatch(DIFF)[0].creates).toBe(false);
+  });
+
+  it("applies a hunk where its context matches", () => {
+    const before = "// top\nconst x = 1;\nconst y = 2;\nexport {};\n";
+    const after = applyPatch(DIFF, new Map([["src/a.ts", before]]));
+    expect(after).toEqual([{ path: "src/a.ts", before, after: "// top\nconst x = 1;\nconst y = 3;\nexport {};\n" }]);
+  });
+
+  it("refuses a hunk whose context does not match the file", () => {
+    const before = "const x = 1;\nconst y = 9;\nexport {};\n";
+    expect(() => applyPatch(DIFF, new Map([["src/a.ts", before]]))).toThrow(/does not match/);
+  });
+
+  it("refuses a patch for a file that does not exist", () => {
+    expect(() => applyPatch(DIFF, new Map([["src/a.ts", null]]))).toThrow(/does not exist/);
+  });
+
+  it("creates a new file from /dev/null", () => {
+    const diff = ["--- /dev/null", "+++ b/notes/new.md", "@@ -0,0 +1,2 @@", "+# Notes", "+ok", ""].join("\n");
+    const [f] = applyPatch(diff, new Map([["notes/new.md", null]]));
+    expect(f.before).toBeNull();
+    expect(f.after).toBe("# Notes\nok");
+  });
+
+  it("refuses to create a file that already exists", () => {
+    const diff = ["--- /dev/null", "+++ b/a.md", "@@ -0,0 +1 @@", "+x", ""].join("\n");
+    expect(() => applyPatch(diff, new Map([["a.md", "old"]]))).toThrow(/already exists/);
+  });
+
+  it("refuses an inline deletion of a whole file", () => {
+    const diff = ["--- a/gone.ts", "+++ /dev/null", "@@ -1 +0,0 @@", "-x", ""].join("\n");
+    expect(() => parsePatch(diff)).toThrow(/not supported/);
+  });
+
+  it("applies several hunks in order and keeps the rest of the file", () => {
+    const src = ["a", "b", "c", "d", "e", "f"];
+    const hunks = parsePatch(
+      ["--- a/x", "+++ b/x", "@@ -1,2 +1,2 @@", "-a", "+A", " b", "@@ -5,2 +5,3 @@", " e", "-f", "+F", "+G", ""].join("\n"),
+    )[0].hunks;
+    expect(applyHunks(src.join("\n"), hunks)).toBe(["A", "b", "c", "d", "e", "F", "G"].join("\n"));
+  });
+
+  it("rejects input with no file headers", () => {
+    expect(() => parsePatch("just some prose")).toThrow(/no file headers/);
+  });
+});

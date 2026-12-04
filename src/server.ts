@@ -43,6 +43,7 @@ import { generateProjectImage, ImageError } from "./code-images.js";
 import { generateProjectVideo } from "./code-videos.js";
 import { runSubagents } from "./code-subagents.js";
 import { chatTurn, chatTurnStream, validateChatMessages } from "./code-chat.js";
+import { applyPatch, patchPaths } from "./code-patch.js";
 import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -531,6 +532,38 @@ export function createArchitectServer(opts: ServerOptions): Server {
               if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
               written.push(await codebase.write(String(f.path), f.content));
               await runHooks(codebase.root, "afterFileEdit", { file_path: String(f.path) });
+            }
+            return json(res, 200, { written, checkpoint: checkpoint.id });
+          }
+          // Inline diff from the terminal: approved by the person, then applied strictly (every hunk must
+          // match) and checkpointed first, like /apply. Nothing is written when any hunk does not fit.
+          if (id === "patch" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 2_000_000);
+            if (typeof b.diff !== "string" || !b.diff.trim()) throw new HttpError(400, "diff is required");
+            let files;
+            try {
+              const current = new Map<string, string | null>();
+              for (const p of patchPaths(b.diff)) {
+                await codebase.assertAiAllowed(p);
+                try {
+                  const f = await codebase.read(p);
+                  if (f.truncated) throw new Error(`${p} is too large to patch inline`);
+                  current.set(p, f.content);
+                } catch (err) {
+                  if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+                  current.set(p, null);
+                }
+              }
+              files = applyPatch(b.diff, current);
+            } catch (err) {
+              throw new HttpError(400, err instanceof Error ? err.message : "the patch does not apply");
+            }
+            const checkpoint = await checkpoints!.save(files.map((f) => f.path), typeof b.label === "string" ? b.label : "Before inline diff");
+            const written = [];
+            for (const f of files) {
+              written.push(await codebase.write(f.path, f.after));
+              await runHooks(codebase.root, "afterFileEdit", { file_path: f.path });
             }
             return json(res, 200, { written, checkpoint: checkpoint.id });
           }

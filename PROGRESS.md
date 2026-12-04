@@ -1,3 +1,8 @@
+## Terminal inline diffs (2026-12-04)
+- `POST /v1/code/patch` {diff, label?} (loopback only): applies an approved unified diff strictly (every hunk must match; new files via /dev/null; whole-file deletions refused), checkpoints first, then writes. Terminal diff blocks in replies show Approve / Deny; Approve is disabled in plan mode.
+- Tests: test/code-patch.test.ts, test/term-diff.test.ts, test/code-endpoints.test.ts (patch round trip and stale refusal).
+- Gate: tsc clean; vitest 97 files / 545 tests pass; Android assembleDebug + testDebugUnitTest OK. Install on device 14840705AJ005129 skipped: INSTALL_FAILED_VERSION_DOWNGRADE (device has versionCode 7, build is 6). Installed app running (pid 6172), 0 FATAL EXCEPTION.
+
 # ARCHITECT 24h build — progress
 
 ## Gate round (2026-12-03, 09:40 local, 12-hour build, clean checkout of this branch)

@@ -5,6 +5,8 @@ import { formatFooter, nextPermissionMode } from "./term-render.js";
 import { dispatchSlash, newSession, upsertSession, findSession, parseSession, titleFrom, trimMessages, MAX_MESSAGES } from "./term-session.js";
 import { renderMarkdown, escapeHtml } from "./term-markdown.js";
 import { eventJson } from "./term-stream.js";
+import { splitDiffBlocks, diffSummary } from "./term-diff.js";
+import { parseUnifiedDiff } from "./term-render.js";
 
 const SESSIONS_KEY = "architect.term.sessions.v1";
 const MEMORY_KEY = "architect.term.memory.v1";
@@ -81,7 +83,80 @@ export function mountTerminal({ root, api, stream = null, caps = {}, onExit = ()
   const sys = (text) => line("sys", `<pre class="t-text">${escapeHtml(text)}</pre>`);
   const error = (text) => line("err", `<pre class="t-text">${escapeHtml(text)}</pre>`);
   const userLine = (text) => line("user", `<div class="t-prompt">›</div><pre class="t-text">${escapeHtml(text)}</pre>`);
-  const assistantLine = (text) => line("assistant", `<div class="t-md">${renderMarkdown(text)}</div>`);
+  const assistantLine = (text) => renderReply(line("assistant", ""), text);
+
+  /** Fill a reply node: prose as Markdown, each ```diff block as an approve/deny card. */
+  function renderReply(node, text) {
+    node.innerHTML = "";
+    for (const seg of splitDiffBlocks(text)) {
+      if (seg.type === "text") {
+        const md = document.createElement("div");
+        md.className = "t-md";
+        md.innerHTML = renderMarkdown(seg.text);
+        node.appendChild(md);
+      } else node.appendChild(diffCard(seg.diff));
+    }
+    return node;
+  }
+
+  /** A proposed change in the transcript. Approve sends it through /v1/code/patch (strict, checkpointed). */
+  function diffCard(diff) {
+    const sum = diffSummary(diff);
+    const card = document.createElement("div");
+    card.className = "t-diff";
+    const head = document.createElement("div");
+    head.className = "t-diff-head";
+    head.textContent = `${sum.files.map((f) => f.path).join(", ") || "Proposed change"} · +${sum.added} −${sum.removed}`;
+    const body = document.createElement("pre");
+    body.className = "t-diff-body";
+    body.innerHTML = parseUnifiedDiff(diff)
+      .filter((l) => l.kind !== "meta")
+      .map((l) => {
+        const sign = l.kind === "add" ? "+" : l.kind === "del" ? "-" : l.kind === "ctx" ? " " : "";
+        const cls = l.kind === "file" ? "df-file" : l.kind === "hunk" ? "df-hunk" : `df-${l.kind}`;
+        return `<span class="${cls}">${escapeHtml(l.kind === "file" || l.kind === "hunk" ? l.text : sign + l.text)}</span>`;
+      })
+      .join("\n");
+    const actions = document.createElement("div");
+    actions.className = "t-diff-actions";
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "t-btn primary";
+    ok.textContent = "Approve";
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "t-btn";
+    no.textContent = "Deny";
+    const note = document.createElement("span");
+    note.className = "t-diff-note";
+    const planOnly = st.session.mode === "plan";
+    if (planOnly) {
+      ok.disabled = true;
+      note.textContent = "Plan mode: nothing is written. Shift+Tab switches mode.";
+    }
+    const settle = (msg) => {
+      ok.disabled = true;
+      no.disabled = true;
+      note.textContent = msg;
+    };
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      no.disabled = true;
+      note.textContent = "Applying…";
+      try {
+        const r = await api("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff, label: "Before terminal diff" }) });
+        settle(`Applied to ${r.written.map((w) => w.path).join(", ")}. Checkpoint ${r.checkpoint}.`);
+      } catch (err) {
+        ok.disabled = planOnly;
+        no.disabled = false;
+        note.textContent = err.message || "The patch did not apply.";
+      }
+    });
+    no.addEventListener("click", () => settle("Denied. Nothing was written."));
+    actions.append(ok, no, note);
+    card.append(head, body, actions);
+    return card;
+  }
 
   function drawFooter() {
     const used = estimateTokens(st.session.messages);
@@ -156,8 +231,8 @@ ${reply.text}` },
         sys("Conversation compacted: earlier messages are now a summary.");
       } else {
         st.session.messages.push({ role: "assistant", text: reply.text });
-        if (live) live.firstChild.innerHTML = renderMarkdown(reply.text);
-        else assistantLine(reply.text);
+        if (live) live.remove();
+        assistantLine(reply.text);
       }
     } catch (err) {
       if (pending) pending.remove();

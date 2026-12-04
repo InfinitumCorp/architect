@@ -76,6 +76,19 @@ describe("coding IDE HTTP endpoints", () => {
     expect((await call("/v1/code/restore", { method: "POST", body: JSON.stringify({ checkpoint: "cp_000000000000" }) })).status).toBe(404);
   });
 
+  it("applies an approved inline diff strictly, checkpoints it, and refuses a stale one", async () => {
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: "src/p.ts", content: "const a = 1;\nconst b = 2;\n" }) });
+    const diff = ["--- a/src/p.ts", "+++ b/src/p.ts", "@@ -1,2 +1,2 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", ""].join("\n");
+    const ok = await call("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff }) });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { checkpoint: string }).checkpoint).toMatch(/^cp_/);
+    const read = async () => ((await (await call("/v1/code/file?path=src/p.ts")).json()) as { content: string }).content;
+    expect(await read()).toBe("const a = 1;\nconst b = 3;\n");
+    const stale = await call("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff }) });
+    expect(stale.status).toBe(400);
+    expect(await read()).toBe("const a = 1;\nconst b = 3;\n");
+  });
+
   it("searches the codebase for relevant passages", async () => {
     const r = (await (await call("/v1/code/codebase?q=readme%20hi")).json()) as { hits: Array<{ path: string; startLine: number }> };
     expect(r.hits[0]).toEqual(expect.objectContaining({ path: "readme.md", startLine: 1 }));
