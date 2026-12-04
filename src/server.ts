@@ -42,6 +42,7 @@ import { diagramFor } from "./code-diagram.js";
 import { generateProjectImage, ImageError } from "./code-images.js";
 import { generateProjectVideo } from "./code-videos.js";
 import { runSubagents } from "./code-subagents.js";
+import { chatTurn } from "./code-chat.js";
 import { planTask, findDependencies, findTodos, projectStats, projectOverview, commitMessage, complete as completeCode, debugOutput, explainCode, findReferences, renameSymbol, fixInstruction, DOCSTRING_INSTRUCTION, CONFLICT_INSTRUCTION, prDescription, refactorInstruction, releaseNotes, reviewChanges, terminalCommand, testsInstruction } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
 import { handleGitHubWebhook, WEBHOOK_PATH } from "./github-webhook.js";
@@ -165,6 +166,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   GET  /v1/models                     models a person can pick  { default, options }
  *   GET  /v1/files?q=                   project files for @-mentions (local only)
  *   POST /v1/shell                      run one command in the project, loopback only  { command }
+ *   POST /v1/code/chat                  one terminal chat turn in the project folder, loopback only  { messages: [{role,text}], model? } -> { text, model, usage }
  *   GET  /v1/runs/:id                   one run
  *   GET  /v1/runs/:id/events            server-sent events (replay + live)
  *   GET  /v1/runs/:id/evidence/:file    evidence file (screenshots)
@@ -781,6 +783,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Read-only: text about the project; nothing is written.
             return json(res, 200, await projectOverview(codebase, brain));
+          }
+          // The ARCHITECT terminal view: one chat turn in the project folder (local only, read-only reply).
+          if (id === "chat" && req.method === "POST") {
+            needLocal();
+            const b = await body(req, 300_000);
+            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            return json(res, 200, await chatTurn(brain, { messages: b.messages, cwd: path.basename(codebase.root), model: typeof b.model === "string" ? b.model : undefined }));
           }
           if (id === "terminal" && req.method === "POST") {
             needLocal();
