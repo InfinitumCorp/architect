@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Autonomy } from "./types.js";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 export interface Bot {
   id: string;
@@ -52,7 +53,7 @@ export class BotStore {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const parsed = JSON.parse(await readSecureText(this.file, { purpose: "bots" }));
       if (Array.isArray(parsed?.bots)) this.bots = parsed.bots;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -61,7 +62,7 @@ export class BotStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.bots = this.bots.slice(-MAX_BOTS);
-    await writeFile(this.file, JSON.stringify({ version: 1, bots: this.bots }, null, 2), "utf8");
+    await writeSecureText(this.file, JSON.stringify({ version: 1, bots: this.bots }, null, 2), { purpose: "bots" });
   }
 
   /** Create a bot. `role` is validated by the caller against the SCALVS catalogue. */

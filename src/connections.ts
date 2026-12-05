@@ -15,6 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 export type ConnectionKind = "mcp" | "app" | "site" | "other";
 
@@ -46,7 +47,7 @@ export class ConnectionStore {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const parsed = JSON.parse(await readSecureText(this.file, { purpose: "connections" }));
       if (Array.isArray(parsed?.connections)) this.connections = parsed.connections;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -55,7 +56,7 @@ export class ConnectionStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.connections = this.connections.slice(-MAX_CONNECTIONS);
-    await writeFile(this.file, JSON.stringify({ version: 1, connections: this.connections }, null, 2), "utf8");
+    await writeSecureText(this.file, JSON.stringify({ version: 1, connections: this.connections }, null, 2), { purpose: "connections" });
   }
 
   async create(input: { owner?: string; name: string; kind?: ConnectionKind; target: string; note?: string }): Promise<Connection> {

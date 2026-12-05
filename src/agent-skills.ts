@@ -11,6 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 export interface AgentSkill {
   id: string;
@@ -46,7 +47,7 @@ export class AgentSkillStore {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const parsed = JSON.parse(await readSecureText(this.file, { purpose: "agent-skills" }));
       if (Array.isArray(parsed?.skills)) this.skills = parsed.skills;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -55,7 +56,7 @@ export class AgentSkillStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.skills = this.skills.slice(-MAX_SKILLS);
-    await writeFile(this.file, JSON.stringify({ version: 1, skills: this.skills }, null, 2), "utf8");
+    await writeSecureText(this.file, JSON.stringify({ version: 1, skills: this.skills }, null, 2), { purpose: "agent-skills" });
   }
 
   /** Save a skill. A new name for this owner adds one; an existing name replaces its body/title. */

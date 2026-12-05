@@ -4,6 +4,7 @@
  * Kept as JSON under <project>/.architect/checkpoints (a folder the tree, search and git skip).
  */
 import { randomBytes } from "node:crypto";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { CodebaseService } from "./code.js";
@@ -34,7 +35,7 @@ export class CheckpointStore {
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
     await mkdir(this.dir, { recursive: true });
-    await writeFile(path.join(this.dir, `${cp.id}.json`), JSON.stringify(cp), "utf8");
+    await writeSecureText(path.join(this.dir, `${cp.id}.json`), JSON.stringify(cp), { purpose: "checkpoint", id: cp.id });
     await this.prune();
     return cp;
   }
@@ -47,7 +48,7 @@ export class CheckpointStore {
 
   async get(id: string): Promise<Checkpoint> {
     if (!ID.test(id)) throw new Error("unknown checkpoint");
-    const raw = await readFile(path.join(this.dir, `${id}.json`), "utf8").catch(() => null);
+    const raw = await readSecureText(path.join(this.dir, `${id}.json`), { purpose: "checkpoint", id }).catch(() => null);
     if (!raw) throw new Error("unknown checkpoint");
     return JSON.parse(raw) as Checkpoint;
   }
@@ -74,7 +75,7 @@ export class CheckpointStore {
     const out: Checkpoint[] = [];
     for (const n of names) {
       if (!n.endsWith(".json")) continue;
-      const raw = await readFile(path.join(this.dir, n), "utf8").catch(() => null);
+      const raw = await readSecureText(path.join(this.dir, n), { purpose: "checkpoint", id: n.replace(/\.json$/, "") }).catch(() => null);
       if (!raw) continue;
       try {
         out.push(JSON.parse(raw) as Checkpoint);

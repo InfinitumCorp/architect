@@ -5,6 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { InputError, NotFoundError, now } from "./policy.js";
 import { PERMISSIONS, type Score } from "./types.js";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 /**
  * Saved Scores: reusable workflows you can rerun with new inputs, schedule on Autopilot,
@@ -83,14 +84,14 @@ export class ScoreLibrary {
       author: opts.author,
     };
     await mkdir(this.dir, { recursive: true });
-    await writeFile(this.file(name), JSON.stringify(saved, null, 2));
+    await writeSecureText(this.file(name), JSON.stringify(saved, null, 2), { purpose: "library" });
     return saved;
   }
 
   async get(name: string): Promise<SavedScore> {
     const file = this.file(name);
     if (!existsSync(file)) throw new NotFoundError(`no saved Score named "${name}"`);
-    return JSON.parse(await readFile(file, "utf8")) as SavedScore;
+    return JSON.parse(await readSecureText(file, { purpose: "library" })) as SavedScore;
   }
 
   async list(): Promise<SavedScore[]> {
