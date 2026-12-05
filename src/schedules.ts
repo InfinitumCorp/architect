@@ -1,7 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Architect } from "./architect.js";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { ScoreLibrary } from "./library.js";
 import { InputError, now } from "./policy.js";
 import type { Autonomy } from "./types.js";
@@ -66,16 +67,17 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
 
 export class ScheduleStore {
   readonly file: string;
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(dataDir, "schedules.json");
   }
   async list(): Promise<Schedule[]> {
-    if (!existsSync(this.file)) return [];
-    return JSON.parse(await readFile(this.file, "utf8")) as Schedule[];
+    const raw = await readSealedText(this.rest, this.file, "schedules", "schedules");
+    if (raw === null) return [];
+    return JSON.parse(raw) as Schedule[];
   }
   async saveAll(all: Schedule[]) {
     await mkdir(path.dirname(this.file), { recursive: true });
-    await writeFile(this.file, JSON.stringify(all, null, 2));
+    await writeSealedText(this.rest, this.file, "schedules", "schedules", JSON.stringify(all, null, 2));
   }
   async upsert(s: Schedule) {
     const all = (await this.list()).filter((x) => x.name !== s.name);

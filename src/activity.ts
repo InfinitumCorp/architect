@@ -9,8 +9,9 @@
  * owner may clear their own.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ActivityKind =
   | "run.started"
@@ -41,14 +42,15 @@ export class ActivityLog {
   private loaded = false;
   private entries: ActivityEntry[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "activity", "activity.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const raw = await readSealedText(this.rest, this.file, "activity", "activity");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.entries)) this.entries = parsed.entries;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -57,7 +59,7 @@ export class ActivityLog {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.entries = this.entries.slice(-MAX_ENTRIES);
-    await writeFile(this.file, JSON.stringify({ version: 1, entries: this.entries }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "activity", "activity", JSON.stringify({ version: 1, entries: this.entries }, null, 2));
   }
 
   /** Record one entry. Never throws for a bad shape — the trail must not break the thing it records. */

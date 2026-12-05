@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import { InputError, NotFoundError, now } from "./policy.js";
 import { PERMISSIONS, type Score } from "./types.js";
 
@@ -65,7 +66,7 @@ export function placeholders(score: Score): string[] {
 }
 
 export class ScoreLibrary {
-  constructor(readonly dir: string) {}
+  constructor(readonly dir: string, private rest?: AtRest) {}
 
   private file(name: string) {
     if (!NAME.test(name)) throw new InputError(`Score names use lowercase letters, digits and dashes (got "${name}")`);
@@ -83,14 +84,15 @@ export class ScoreLibrary {
       author: opts.author,
     };
     await mkdir(this.dir, { recursive: true });
-    await writeFile(this.file(name), JSON.stringify(saved, null, 2));
+    await writeSealedText(this.rest, this.file(name), "scores", name, JSON.stringify(saved, null, 2));
     return saved;
   }
 
   async get(name: string): Promise<SavedScore> {
     const file = this.file(name);
-    if (!existsSync(file)) throw new NotFoundError(`no saved Score named "${name}"`);
-    return JSON.parse(await readFile(file, "utf8")) as SavedScore;
+    const raw = await readSealedText(this.rest, file, "scores", name);
+    if (!existsSync(file) || raw === null) throw new NotFoundError(`no saved Score named "${name}"`);
+    return JSON.parse(raw) as SavedScore;
   }
 
   async list(): Promise<SavedScore[]> {

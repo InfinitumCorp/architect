@@ -11,8 +11,9 @@
  * and invents no production HRVST host or secret: the silo is a local JSON file.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "../crypto/atrest.js";
 import { RESTRICTED, type Observation, type ObservationExport, type PlaceClass } from "./types.js";
 
 export { RESTRICTED };
@@ -77,15 +78,15 @@ export class HrvstCollector {
   private loaded = false;
   private observations: Observation[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "hrvst", "observations.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const raw = await readFile(this.file, "utf8");
-      const parsed = JSON.parse(raw);
+      const raw = await readSealedText(this.rest, this.file, "hrvst", "observations");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.observations)) this.observations = parsed.observations;
     } catch {
       /* no silo yet */
@@ -97,7 +98,7 @@ export class HrvstCollector {
     await mkdir(path.dirname(this.file), { recursive: true });
     const trimmed = this.observations.slice(-MAX_OBSERVATIONS);
     this.observations = trimmed;
-    await writeFile(this.file, JSON.stringify({ version: 1, observations: trimmed }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "hrvst", "observations", JSON.stringify({ version: 1, observations: trimmed }, null, 2));
   }
 
   /**

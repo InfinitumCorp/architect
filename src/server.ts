@@ -17,6 +17,7 @@ import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skill
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
+import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, now } from "./policy.js";
@@ -166,8 +167,10 @@ function permissions(v: unknown): Permission[] | undefined {
 export function createArchitectServer(opts: ServerOptions): Server {
   const { architect } = opts;
   const triggers = opts.triggers ?? new TriggerRouter();
-  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"));
-  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root);
+  // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
+  const atRest = new AtRest();
+  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"), atRest);
+  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root, atRest);
   const background = (p: Promise<unknown>) => p.catch((err) => console.error("[architect]", err));
 
   // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
@@ -238,7 +241,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
   const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
-  const checkpoints = codebase ? new CheckpointStore(codebase) : undefined;
+  const checkpoints = codebase ? new CheckpointStore(codebase, atRest) : undefined;
 
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
@@ -809,7 +812,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (req.method === "GET" && action === "evidence" && file) {
           if (!/^[\w.-]+\.png$/.test(file)) throw new HttpError(400, "bad evidence name");
           res.writeHead(200, { "content-type": "image/png" });
-          res.end(await readFile(path.join(architect.store.runDir(id), "evidence", file)));
+          // Through the store so a sealed (inf512-v1) evidence file is decrypted on the way out.
+          res.end(await architect.store.getFile(id, `evidence/${file}`));
           return;
         }
         if (req.method === "POST") {

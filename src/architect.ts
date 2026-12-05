@@ -15,6 +15,7 @@ import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
+import { AtRest } from "./crypto/atrest.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
 import { RunStore, type RunStoreLike } from "./store.js";
 import { addUsage, emptyUsage, estimateCost, type TurnUsage } from "./usage.js";
@@ -270,7 +271,7 @@ export class Architect extends EventEmitter {
     this.bots = opts.bots;
     this.connections = opts.connections;
     this.instruments = opts.instruments;
-    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
+    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"), new AtRest());
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
     const settingsFile = path.isAbsolute(this.store.root) ? path.join(this.store.root, "settings.json") : undefined;
     this.geo = new GeoHook({ settingsFile });
