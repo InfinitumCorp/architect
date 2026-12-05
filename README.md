@@ -296,6 +296,7 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 | `ARCHITECT_EFFORT` | `high` | `low` … `max` |
 | `ARCHITECT_FALLBACKS` | on | server-side refusal fallback; set `off` on Bedrock / Vertex / Foundry |
 | `ARCHITECT_DATA_DIR` | `.architect` | runs, events, evidence |
+| `INF512_MASTER_KEY` | — | 64 bytes (128 hex chars or base64). Set it to encrypt local state at rest (inf512-v1); unset keeps plaintext with one warning. See [SECURITY-ENCRYPTION.md](SECURITY-ENCRYPTION.md) |
 | `ARCHITECT_WORKSPACE` | `.architect/workspace` | the folder Architect may build in |
 | `ARCHITECT_CID_OWNERS` | — | Cumulus IDs (or usernames, handles, emails) who may use `/v1` |
 | `CID_ISSUER` | `https://id.cumuluscloud.app/realms/cumulus` | Cumulus://ID issuer, e.g. a mirror |
