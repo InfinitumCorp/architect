@@ -312,7 +312,14 @@ export class WorkspaceInstrument implements Instrument {
         return { text: found.length ? found.join("\n") + (found.length >= 1_000 ? "\n…first 1000 files" : "") : "No files match." };
       }
       case "workspace_diff": {
-        const target = input.path ? ` -- "${String(input.path).replace(/"/g, "")}"` : "";
+        // The pathspec is interpolated into a shell line; command substitution (`$(...)`, backticks)
+        // inside double quotes would run even though it never passed the command policy. Allow only
+        // plain path characters so a model-supplied path can never inject a shell command.
+        const raw = String(input.path ?? "");
+        if (raw && /[^A-Za-z0-9_./\\\- ]/.test(raw)) {
+          return { text: `Path "${raw}" has characters the git diff tool does not accept (only letters, digits, "_-. /" and spaces).`, isError: true };
+        }
+        const target = raw ? ` -- "${raw}"` : "";
         const r = await this.run(`git status --short && git diff${target}`, { cwd: root, timeoutMs: 30_000 });
         if (r.code !== 0) return { text: `Not a git repository, or git failed: ${truncate(r.stderr, 1_000)}`, isError: true };
         return { text: truncate(r.stdout || "No uncommitted changes.", 30_000) };
