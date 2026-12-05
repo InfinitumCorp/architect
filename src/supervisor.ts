@@ -140,6 +140,11 @@ export class RunSupervisor {
       };
       this.leases.set(runId, lease);
       return lease;
+    } catch (err) {
+      // The slot was reserved but no lease was created: wake the next queued acquire
+      // or it stays parked forever, since only release() wakes waiters otherwise.
+      this.waiting.shift()?.();
+      throw err;
     } finally {
       this.opening--;
     }
