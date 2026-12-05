@@ -27,6 +27,7 @@ import { ScheduleStore, Scheduler, validateSchedule } from "./schedules.js";
 import { RouterBrain } from "./brains/router.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
 import { writeGeoSettings } from "./geo/settings.js";
+import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Permission, type Run, type RunEvent } from "./types.js";
 
 const HELP = `:\\ARCHITECT\\™ — the coding agent.
@@ -340,8 +341,8 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       console.log(`${C.dim}  ⇢ ${d.task} → ${d.used} [${d.tier}]${C.off}${skipped}`);
     };
   }
-  const library = new ScoreLibrary(path.join(architect.store.root, "scores"));
-  const schedules = new ScheduleStore(architect.store.root);
+  const library = new ScoreLibrary(path.join(architect.store.root, "scores"), new AtRest());
+  const schedules = new ScheduleStore(architect.store.root, new AtRest());
 
   const finish = async (run: Run) => {
     await architect.dispose();

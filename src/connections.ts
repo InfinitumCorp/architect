@@ -13,8 +13,9 @@
  * JSON silo, keyed to the Cumulus://ID owner.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ConnectionKind = "mcp" | "app" | "site" | "other";
 
@@ -39,14 +40,15 @@ export class ConnectionStore {
   private loaded = false;
   private connections: Connection[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "connections", "connections.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const raw = await readSealedText(this.rest, this.file, "connections", "connections");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.connections)) this.connections = parsed.connections;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -55,7 +57,7 @@ export class ConnectionStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.connections = this.connections.slice(-MAX_CONNECTIONS);
-    await writeFile(this.file, JSON.stringify({ version: 1, connections: this.connections }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "connections", "connections", JSON.stringify({ version: 1, connections: this.connections }, null, 2));
   }
 
   async create(input: { owner?: string; name: string; kind?: ConnectionKind; target: string; note?: string }): Promise<Connection> {

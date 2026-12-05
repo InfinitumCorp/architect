@@ -9,8 +9,9 @@
  * to the Cumulus://ID owner; the forever admin can see every owner's.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface AgentSkill {
   id: string;
@@ -39,14 +40,15 @@ export class AgentSkillStore {
   private loaded = false;
   private skills: AgentSkill[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "skills", "skills.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const raw = await readSealedText(this.rest, this.file, "skills", "skills");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.skills)) this.skills = parsed.skills;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -55,7 +57,7 @@ export class AgentSkillStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.skills = this.skills.slice(-MAX_SKILLS);
-    await writeFile(this.file, JSON.stringify({ version: 1, skills: this.skills }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "skills", "skills", JSON.stringify({ version: 1, skills: this.skills }, null, 2));
   }
 
   /** Save a skill. A new name for this owner adds one; an existing name replaces its body/title. */
