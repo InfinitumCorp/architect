@@ -11,6 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 export interface Routine {
   id: string;
@@ -44,7 +45,7 @@ export class RoutineStore {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const parsed = JSON.parse(await readSecureText(this.file, { purpose: "routines" }));
       if (Array.isArray(parsed?.routines)) this.routines = parsed.routines;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -53,7 +54,7 @@ export class RoutineStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.routines = this.routines.slice(-MAX_ROUTINES);
-    await writeFile(this.file, JSON.stringify({ version: 1, routines: this.routines }, null, 2), "utf8");
+    await writeSecureText(this.file, JSON.stringify({ version: 1, routines: this.routines }, null, 2), { purpose: "routines" });
   }
 
   private static clampInterval(m: unknown): number | undefined {

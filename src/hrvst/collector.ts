@@ -14,6 +14,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { RESTRICTED, type Observation, type ObservationExport, type PlaceClass } from "./types.js";
+import { readSecureText, writeSecureText } from "../inf512/index.js";
 
 export { RESTRICTED };
 export type { Observation, ObservationExport, PlaceClass };
@@ -84,7 +85,7 @@ export class HrvstCollector {
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const raw = await readFile(this.file, "utf8");
+      const raw = await readSecureText(this.file, { purpose: "hrvst" });
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed?.observations)) this.observations = parsed.observations;
     } catch {
@@ -97,7 +98,7 @@ export class HrvstCollector {
     await mkdir(path.dirname(this.file), { recursive: true });
     const trimmed = this.observations.slice(-MAX_OBSERVATIONS);
     this.observations = trimmed;
-    await writeFile(this.file, JSON.stringify({ version: 1, observations: trimmed }, null, 2), "utf8");
+    await writeSecureText(this.file, JSON.stringify({ version: 1, observations: trimmed }, null, 2), { purpose: "hrvst" });
   }
 
   /**

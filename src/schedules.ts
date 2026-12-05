@@ -5,6 +5,7 @@ import type { Architect } from "./architect.js";
 import type { ScoreLibrary } from "./library.js";
 import { InputError, now } from "./policy.js";
 import type { Autonomy } from "./types.js";
+import { readSecureText, writeSecureText } from "./inf512/index.js";
 
 /**
  * Autopilot schedules: recurring work run from a saved Score, within standing permissions
@@ -71,11 +72,11 @@ export class ScheduleStore {
   }
   async list(): Promise<Schedule[]> {
     if (!existsSync(this.file)) return [];
-    return JSON.parse(await readFile(this.file, "utf8")) as Schedule[];
+    return JSON.parse(await readSecureText(this.file, { purpose: "schedules" })) as Schedule[];
   }
   async saveAll(all: Schedule[]) {
     await mkdir(path.dirname(this.file), { recursive: true });
-    await writeFile(this.file, JSON.stringify(all, null, 2));
+    await writeSecureText(this.file, JSON.stringify(all, null, 2), { purpose: "schedules" });
   }
   async upsert(s: Schedule) {
     const all = (await this.list()).filter((x) => x.name !== s.name);

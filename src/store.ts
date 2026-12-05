@@ -2,6 +2,7 @@ import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from "nod
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { readSecureText, sealText, openText, sealBlob, openBlob } from "./inf512/index.js";
 import type { Run, RunEvent } from "./types.js";
 
 /**
@@ -27,6 +28,15 @@ export interface RunStoreLike {
   /** Evidence, handoff notes and other files, by path relative to the run. */
   putFile(runId: string, rel: string, data: Uint8Array | string): Promise<void>;
   getFile(runId: string, rel: string): Promise<Uint8Array>;
+}
+
+/** events.jsonl is line-oriented: each line is "INF5:" + base64 of a sealed record (plaintext lines still read). */
+function encLine(json: string, runId: string): string {
+  const sealed = sealText(json, { purpose: "event", id: runId });
+  return typeof sealed === "string" ? sealed : `INF5:${sealed.toString("base64")}`;
+}
+function decLine(line: string, runId: string): string {
+  return line.startsWith("INF5:") ? openText(Buffer.from(line.slice(5), "base64"), { purpose: "event", id: runId }) : line;
 }
 
 /** Reject absolute paths and `..` so a run file can never escape its run. */
@@ -64,7 +74,7 @@ export class RunStore implements RunStoreLike {
     const dir = this.runDir(runId);
     await mkdir(dir, { recursive: true });
     const tmp = path.join(dir, `run.json.${process.pid}.${randomUUID().slice(0, 8)}.tmp`);
-    await writeFile(tmp, data);
+    await writeFile(tmp, sealText(data, { purpose: "run", id: runId }));
     // Windows refuses to replace a file another handle is reading (EPERM/EBUSY/EACCES): retry briefly.
     for (let attempt = 0; ; attempt++) {
       try {
@@ -82,7 +92,7 @@ export class RunStore implements RunStoreLike {
   }
 
   async load(runId: string): Promise<Run> {
-    return JSON.parse(await readFile(path.join(this.runDir(runId), "run.json"), "utf8")) as Run;
+    return JSON.parse(await readSecureText(path.join(this.runDir(runId), "run.json"), { purpose: "run", id: runId })) as Run;
   }
 
   async exists(runId: string) {
@@ -92,7 +102,7 @@ export class RunStore implements RunStoreLike {
   async appendEvent(ev: RunEvent) {
     const dir = this.runDir(ev.runId);
     await mkdir(dir, { recursive: true });
-    await appendFile(path.join(dir, "events.jsonl"), `${JSON.stringify(ev)}\n`);
+    await appendFile(path.join(dir, "events.jsonl"), `${encLine(JSON.stringify(ev), ev.runId)}\n`);
   }
 
   async events(runId: string): Promise<RunEvent[]> {
@@ -101,7 +111,7 @@ export class RunStore implements RunStoreLike {
     return (await readFile(file, "utf8"))
       .split("\n")
       .filter(Boolean)
-      .map((l) => JSON.parse(l) as RunEvent);
+      .map((l) => JSON.parse(decLine(l, runId)) as RunEvent);
   }
 
   async list(limit = 50): Promise<Run[]> {
@@ -118,10 +128,10 @@ export class RunStore implements RunStoreLike {
   async putFile(runId: string, rel: string, data: Uint8Array | string) {
     const file = path.join(this.runDir(runId), safeRel(rel));
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, data);
+    await writeFile(file, sealBlob(typeof data === "string" ? Buffer.from(data) : data, { purpose: "evidence", id: `${runId}/${safeRel(rel)}` }));
   }
 
   async getFile(runId: string, rel: string): Promise<Uint8Array> {
-    return new Uint8Array(await readFile(path.join(this.runDir(runId), safeRel(rel))));
+    return new Uint8Array(openBlob(await readFile(path.join(this.runDir(runId), safeRel(rel))), { purpose: "evidence", id: `${runId}/${safeRel(rel)}` }));
   }
 }
