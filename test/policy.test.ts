@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyByLabel, classifyCommand, gate } from "../src/policy.js";
+import { classifyByLabel, classifyCommand, gate, listLimit } from "../src/policy.js";
 import { validateInput } from "../src/instruments/types.js";
 import { TriggerRouter } from "../src/triggers.js";
 
@@ -44,6 +44,19 @@ describe("risk classifiers", () => {
     expect(classifyCommand("rm -rf build")).toBe("irreversible");
     expect(classifyCommand("npm publish")).toBe("irreversible");
     expect(classifyCommand("npm test")).toBe("write");
+  });
+});
+
+describe("listLimit", () => {
+  it("clamps the /v1/runs page size so a bad ?limit can't unlimit or empty the list", () => {
+    expect(listLimit(null)).toBe(50);
+    expect(listLimit(undefined)).toBe(50);
+    expect(listLimit("")).toBe(50);
+    expect(listLimit("abc")).toBe(50); // NaN would JSON-encode as null and defeat the SQL LIMIT
+    expect(listLimit("-5")).toBe(50);
+    expect(listLimit("0")).toBe(50);
+    expect(listLimit("10")).toBe(10);
+    expect(listLimit("100000")).toBe(500);
   });
 });
 

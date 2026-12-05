@@ -19,7 +19,7 @@ import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
-import { InputError, NotFoundError, now } from "./policy.js";
+import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
@@ -720,7 +720,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       }
 
       if (resource === "runs" && !id) {
-        if (req.method === "GET") return json(res, 200, await architect.store.list(Number(url.searchParams.get("limit") ?? 50)));
+        if (req.method === "GET") return json(res, 200, await architect.store.list(listLimit(url.searchParams.get("limit"))));
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.

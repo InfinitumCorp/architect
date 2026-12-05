@@ -37,6 +37,7 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
+import { listLimit } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -415,14 +416,4 @@ function budget(v: unknown): number | undefined {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) throw new HttpError(400, "budgetUsd must be a positive number");
   return n;
-}
-
-/**
- * The page size for GET /runs. "abc" parses to NaN which JSON-encodes as null, and the SQL
- * store's `least(greatest(null,1),500)` is NULL -> no limit at all, so a typosquatted ?limit=
- * would return every run. Clamp to a sane integer instead.
- */
-function listLimit(v: string | null): number {
-  const n = Number.parseInt(v ?? "", 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 500) : 50;
 }
