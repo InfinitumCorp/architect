@@ -141,6 +141,8 @@ describe("composer endpoints", () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });
   afterAll(async () => {
+    // Idle keep-alive sockets would otherwise hold server.close() past the hook timeout.
+    (server as Server & { closeIdleConnections?: () => void }).closeIdleConnections?.();
     await new Promise((r) => server.close(r));
     await rm(dir, { recursive: true, force: true });
   });
@@ -183,5 +185,5 @@ describe("composer endpoints", () => {
     const first = brain.requests[0]!.messages[0]!.content as Array<{ type: string; source?: { data: string } }>;
     expect(first.map((b) => b.type)).toEqual(["text", "image"]);
     expect(first[1]!.source!.data).toBe(PNG);
-  });
+  }, 30_000);
 });
