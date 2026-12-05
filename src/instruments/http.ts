@@ -11,6 +11,10 @@ const BLOCKED_V4: Array<[string, number]> = [
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
+  // Multicast (RFC 1112) and reserved/broadcast (the top of which is 255.255.255.255):
+  // never routable public hosts, same rule the search crawler applies (a >= 224).
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ];
 
 function ipv4ToInt(ip: string): number | null {
