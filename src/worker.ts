@@ -386,15 +386,40 @@ export class Conductor extends DurableObject<Env> {
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
     const enc = new TextEncoder();
-    const send = (ev: RunEvent) => writer.write(enc.encode(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`)).catch(() => stop());
-    const listener = (ev: RunEvent) => void (ev.runId === runId && send(ev));
+    const send = (ev: RunEvent) => {
+      if (!open) return;
+      writer.write(enc.encode(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`)).catch(() => stop());
+    };
+    // Subscribe before reading the stored log: an event emitted while the log is being
+    // replayed must not fall in the gap between the snapshot and the live feed.
+    const buffered: RunEvent[] = [];
+    let live = false;
+    let open = true;
+    const listener = (ev: RunEvent) => {
+      if (ev.runId !== runId) return;
+      if (live) send(ev);
+      else buffered.push(ev);
+    };
+    a.on("event", listener);
     const ping = setInterval(() => writer.write(enc.encode(": ping\n\n")).catch(() => stop()), 20_000);
     const stop = () => {
+      open = false;
       clearInterval(ping);
       a.off("event", listener);
     };
-    for (const ev of await a.store.events(runId)) void send(ev);
-    a.on("event", listener);
+    try {
+      for (const ev of await a.store.events(runId)) {
+        // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
+        const i = buffered.findIndex((b) => b.type === ev.type && b.at === ev.at && JSON.stringify(b.data) === JSON.stringify(ev.data));
+        if (i >= 0) buffered.splice(i, 1);
+        send(ev);
+      }
+      live = true;
+      for (const ev of buffered.splice(0)) send(ev);
+    } catch (err) {
+      stop();
+      throw err;
+    }
     return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
   }
 }

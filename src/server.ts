@@ -976,15 +976,41 @@ export function createArchitectServer(opts: ServerOptions): Server {
 async function streamEvents(req: IncomingMessage, res: ServerResponse, architect: Architect, runId: string) {
   await architect.store.load(runId); // 404s if unknown
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
-  const send = (ev: RunEvent) => res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
-  for (const ev of await architect.store.events(runId)) send(ev);
-  const listener = (ev: RunEvent) => ev.runId === runId && send(ev);
+  res.flushHeaders();
+  const send = (ev: RunEvent) => {
+    if (open) res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+  };
+  // Subscribe before reading the stored log: an event emitted while the log is being
+  // replayed must not fall in the gap between the snapshot and the live feed.
+  const buffered: RunEvent[] = [];
+  let live = false;
+  let open = true;
+  const listener = (ev: RunEvent) => {
+    if (ev.runId !== runId) return;
+    if (live) send(ev);
+    else buffered.push(ev);
+  };
   architect.on("event", listener);
   const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
-  req.on("close", () => {
+  const stop = () => {
+    open = false;
     clearInterval(ping);
     architect.off("event", listener);
-  });
+  };
+  req.on("close", stop);
+  try {
+    for (const ev of await architect.store.events(runId)) {
+      // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
+      const i = buffered.findIndex((b) => b.type === ev.type && b.at === ev.at && JSON.stringify(b.data) === JSON.stringify(ev.data));
+      if (i >= 0) buffered.splice(i, 1);
+      send(ev);
+    }
+    live = true;
+    for (const ev of buffered.splice(0)) send(ev);
+  } catch (err) {
+    stop();
+    throw err;
+  }
 }
 
 /** True for requests from this computer. */
