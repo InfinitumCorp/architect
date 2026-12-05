@@ -30,6 +30,15 @@ describe("free model endpoint", () => {
     expect(ai.calls[0]!.input.stream).toBeUndefined();
   });
 
+  it("clamps a negative or invalid requested max_tokens to the free cap", async () => {
+    const ai = fakeAi();
+    for (const bad of [-1, 0, "garbage", NaN]) {
+      const res = (await freeModel(chat({ max_tokens: bad, messages: [{ role: "user", content: "hi" }] }), { AI: ai }))!;
+      expect(res.status).toBe(200);
+      expect(ai.calls[ai.calls.length - 1]!.input.max_tokens).toBe(FREE_MAX_TOKENS);
+    }
+  });
+
   it("lists models, ignores other paths, and refuses bad or excess requests", async () => {
     const ai = fakeAi();
     expect(await freeModel(at("/v1/runs"), { AI: ai })).toBeUndefined();
