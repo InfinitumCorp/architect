@@ -1,4 +1,5 @@
 import { safeRel, type RunStoreLike } from "../store.js";
+import { InputError } from "../policy.js";
 import type { Run, RunEvent } from "../types.js";
 
 /** Calls one of the architect_* functions with named arguments and returns its result. */
@@ -67,7 +68,7 @@ export class SupabaseRunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return `${this.root}/${runId}`;
   }
 

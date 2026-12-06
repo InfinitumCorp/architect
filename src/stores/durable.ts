@@ -1,4 +1,5 @@
 import { safeRel, type RunStoreLike } from "../store.js";
+import { InputError } from "../policy.js";
 import type { Run, RunEvent } from "../types.js";
 
 /** The part of Durable Object storage this store uses. */
@@ -19,7 +20,7 @@ export class DurableRunStore implements RunStoreLike {
   constructor(private storage: KvStorage) {}
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return `${this.root}/${runId}`;
   }
 

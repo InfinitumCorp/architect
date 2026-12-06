@@ -97,3 +97,18 @@ it("adds Labyrinth transport with CID bearer independently of the existing Archi
     await new Promise<void>(resolve => central.close(() => resolve()));
   }
 });
+
+describe("path and id handling", () => {
+  const base = () => (client as unknown as { baseUrl: string }).baseUrl;
+  const get = (p: string) => fetch(base() + p, { headers: { authorization: "Bearer secret" } });
+
+  it("answers 400, not 500, for a malformed run id", async () => {
+    expect((await get("/v1/runs/not-a-run")).status).toBe(400);
+    expect((await get("/v1/runs/..%2F..%2Fetc")).status).toBe(400);
+  });
+
+  it("rejects evidence names that are not plain png files", async () => {
+    expect((await get("/v1/runs/run_abc/evidence/..%2Frun.json")).status).toBe(400);
+    expect((await get("/v1/runs/run_abc/evidence/x.txt")).status).toBe(400);
+  });
+});

@@ -2,6 +2,7 @@ import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from "nod
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { InputError } from "./policy.js";
 import type { Run, RunEvent } from "./types.js";
 
 /**
@@ -42,7 +43,7 @@ export class RunStore implements RunStoreLike {
   constructor(readonly root: string) {}
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return path.join(this.root, "runs", runId);
   }
 
