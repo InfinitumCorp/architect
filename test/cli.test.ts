@@ -65,4 +65,9 @@ describe("cli error paths", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("unknown check id bogus");
   });
+  it("rejects a non-positive --budget", () => {
+    const r = run("run", "--budget=-3", "goal");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("--budget must be a positive number");
+  });
 }, 120_000);
