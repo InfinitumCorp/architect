@@ -45,6 +45,11 @@ describe("cli error paths", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("key=value");
   });
+  it("openclaw rejects a non-http --server", () => {
+    const r = run("openclaw", "--server", "not a url");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("--server must be an http(s) URL");
+  });
   it("scan rejects a missing directory", () => {
     const r = run("scan", "./definitely-not-here");
     expect(r.code).toBe(1);

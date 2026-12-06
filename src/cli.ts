@@ -216,6 +216,11 @@ async function main() {
     const { installOpenClaw, DEFAULT_ARCHITECT_URL } = await import("./openclaw-skill.js");
     const { fileURLToPath } = await import("node:url");
     const url = values.server ?? process.env.ARCHITECT_URL ?? DEFAULT_ARCHITECT_URL;
+    try {
+      if (!/^https?:$/.test(new URL(url).protocol)) throw new Error("not http(s)");
+    } catch {
+      throw new Error(`openclaw: --server must be an http(s) URL, got "${url}"`);
+    }
     const r = await installOpenClaw({
       workspace: values.workspace,
       cli: fileURLToPath(import.meta.url),
