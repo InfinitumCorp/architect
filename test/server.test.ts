@@ -111,4 +111,15 @@ describe("path and id handling", () => {
     expect((await get("/v1/runs/run_abc/evidence/..%2Frun.json")).status).toBe(400);
     expect((await get("/v1/runs/run_abc/evidence/x.txt")).status).toBe(400);
   });
+
+  it("answers 404, not a silent 202, for recover/cancel/encore of an unknown run", async () => {
+    for (const action of ["recover", "cancel", "encore"]) {
+      const r = await fetch(`${base()}/v1/runs/run_nope/${action}`, {
+        method: "POST",
+        headers: { authorization: "Bearer secret", "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(r.status, action).toBe(404);
+    }
+  });
 });

@@ -287,6 +287,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
+            await architect.store.load(id); // unknown run -> 404 instead of a silent 202
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
             background(architect.encore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd)));
             return json(res, 202, { ok: true });
