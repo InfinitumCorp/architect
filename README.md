@@ -31,6 +31,28 @@ The gate (`src/policy.ts`) is pure and deterministic. A tool whose permission th
 - **Recover** — resume a failed or handed-off run; completed steps are not repeated and the performer sees what the last attempt did.
 - **Handoff** — when Architect needs a person (sign-in, CAPTCHA, payment details, a judgment call) it writes `handoff/HANDOFF.md`, the browser session state and a last screenshot, then stops.
 
+### Proof Receipts™ — outcomes you can keep
+
+Every run that passes verification seals a receipt into a local, tamper-evident hash chain: goal, verdict, evidence digest, model and spend. No network, no key, no chain required — with Firmament Network connected, the same digest carries an on-chain attestation; without it, you still hold proof that survives any later editing of history (any change to a past receipt breaks its chain loudly).
+
+```bash
+architect receipts              # show the chain of verified outcomes
+architect receipts --verify     # re-walk every hash from genesis to head
+GET /v1/receipts                # JSON chain  ·  GET /v1/receipts/verify → { ok, length }
+```
+
+### LLM harness AutoDetect — Architect finds its own brains
+
+Architect scans this machine and your environment for places an LLM is already running or keyed — Ollama (`:11434`), LM Studio (`:1234`), llama.cpp (`:8080`), vLLM (`:8000`) on loopback, plus OpenRouter, Groq, Together, Mistral, DeepSeek, xAI and Fireworks keys in the environment — knocks once on each (a single one-token request), and reports who answered. Adopted providers join the routing fallback chain behind every explicitly configured source; nothing proprietary is used unless it was already configured by name.
+
+```bash
+architect models detect         # scan + probe; prints what answered, writes nothing
+architect models detect --apply # adopt what answered (.architect/detected-models.json)
+GET /v1/detect                  # same scan over the API (loopback only)
+```
+
+Secrets never enter reports or cache: entries carry env-var *names*, never key values. `ARCHITECT_AUTODETECT=off` turns adoption off entirely.
+
 ### Estimates and spending limits
 
 Every plan shows a cost estimate before it runs, and every run tracks tokens and dollars as it goes (CLI, app, `run.usage`). Give a limit with `--budget 5` (or `budgetUsd` in the API): when it is reached, Architect hands off instead of continuing, and `recover --budget 10` resumes with a higher limit.
@@ -46,6 +68,13 @@ architect schedule add weekly-quotes --score supplier-quote --daily 09:00 -i sup
 ```
 
 A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves.
+
+**Office hours** — schedules may fire only inside a weekly window you define (server-local time; spans may wrap past midnight):
+
+```bash
+architect schedule add nightly-inbox --score inbox-triage --every 30 --from 22:00 --to 06:00
+architect schedule add weekday-reports --score daily-report --daily 17:00 --days mon,tue,wed,thu,fri
+```
 
 ### Safe by design
 

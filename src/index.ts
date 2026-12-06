@@ -132,7 +132,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   return new Architect({
     ...opts,
     dataDir,
-    brain: opts.brain ?? (opts.brainOptions ? new AnthropicBrain(opts.brainOptions) : brainFromEnv()),
+    brain: opts.brain ?? (opts.brainOptions ? new AnthropicBrain(opts.brainOptions) : brainFromEnv(process.env, process.cwd(), dataDir)),
     instruments,
     // inf512-v1 at rest: RunStore and every silo seal their files when a key is configured.
     store: opts.store ?? new RunStore(dataDir, atRest),

@@ -41,8 +41,14 @@ Usage
   architect encore <runId> -i k=v ... Rerun a plan with new inputs
   architect runs                      List recent runs
   architect show <runId>              Print a run as JSON
+  architect walkthrough <runId>       Print the run's step-by-step walkthrough (markdown)
+  architect receipts [--verify]       Proof Receipts™: show the tamper-evident chain of verified
+                                      outcomes; --verify re-walks every hash and reports any break
   architect serve [--port 7337]       Start the API, triggers, schedules and the app
   architect models                    Show the automatic model routing table and check each model
+  architect models detect [--apply]   Scan this machine and environment for LLM providers (Ollama,
+                                      LM Studio, vLLM, cloud keys), probe them, and with --apply
+                                      adopt what answers into the routing fallback chain
   architect mcp                       MCP server (stdio) for Claude Code, Cursor and other agents;
                                       talks to \`serve\` at ARCHITECT_URL. Approvals stay with people.
   architect openclaw [-w <workspace>] [--server <url>]
@@ -64,6 +70,7 @@ Saved plans (reusable workflows)
 
 Autopilot schedules (run by \`serve\`)
   architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd]
+                                      [--from HH:MM --to HH:MM] [--days mon,wed,…]   office hours
   architect schedule list
   architect schedule remove <name>
 
@@ -152,7 +159,7 @@ function printEvent(ev: RunEvent) {
   }
 }
 
-const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents"]);
+const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents", "receipts", "walkthrough"]);
 
 function cliApprovals(): ApprovalHandler {
   return async (req) => {
@@ -187,12 +194,17 @@ async function main() {
       data: { type: "string" },
       port: { type: "string" },
       json: { type: "boolean" },
+      apply: { type: "boolean" },
+      verify: { type: "boolean" },
       geo: { type: "boolean" },
       "no-geo": { type: "boolean" },
       budget: { type: "string", short: "b" },
       score: { type: "string" },
       every: { type: "string" },
       daily: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      days: { type: "string" },
       only: { type: "string" },
       "install-hooks": { type: "boolean" },
       samples: { type: "string" },
@@ -411,21 +423,37 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     case "schedule": {
       const sub = rest[0];
       if (sub === "list") {
+        const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
         for (const s of await schedules.list()) {
           const when = s.everyMinutes ? `every ${s.everyMinutes}m` : `daily ${s.dailyAt}`;
+          const hours = s.window
+            ? ` · ${s.window.days?.length ? s.window.days.map((d) => WEEKDAYS[d] ?? "?").join(",") : "any day"}${s.window.from ? ` ${s.window.from}–${s.window.to}` : ""}`
+            : "";
           console.log(
-            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${when.padEnd(14)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
+            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
           );
         }
         return;
       }
       if (sub === "remove") return schedules.remove(required(rest[1], "name"));
       if (sub === "add") {
+        const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+        let window: { days?: number[]; from?: string; to?: string } | undefined;
+        if (values.from || values.to || values.days) {
+          const days = (values.days ?? "")
+            .split(",")
+            .map((d) => d.trim().toLowerCase())
+            .filter(Boolean)
+            .map((d) => (/^\d$/.test(d) ? Number(d) : WEEKDAYS.indexOf(d)))
+            .filter((n) => n >= 0);
+          window = { ...(days.length ? { days } : {}), ...(values.from ? { from: values.from } : {}), ...(values.to ? { to: values.to } : {}) };
+        }
         const s = validateSchedule({
           name: required(rest[1], "name"),
           score: required(values.score, "--score"),
           everyMinutes: values.every ? Number(values.every) : undefined,
           dailyAt: values.daily,
+          window,
           inputs,
           autonomy: values.autonomy ? autonomy : "autopilot",
           budgetUsd,
@@ -438,6 +466,40 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       throw new Error("usage: architect schedule add|list|remove");
     }
     case "models": {
+      if (rest[0] === "detect") {
+        const { detectProviders, reportToProviderEntries, writeDetectedCacheSync } = await import("./brains/detect.js");
+        const dataDir = path.resolve(values.data ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+        if (!values.json) console.log(`${C.dim}Scanning loopback ports 11434 · 1234 · 8080 · 8000 and the environment for LLM providers…${C.off}`);
+        const report = await detectProviders();
+        if (values.json) {
+          console.log(JSON.stringify(report, null, 2));
+        } else {
+          if (!report.found.length) console.log(`No providers answered. Start Ollama or LM Studio, or set a provider key (e.g. GROQ_API_KEY).`);
+          for (const d of report.found) {
+            const where = d.baseUrl || "(first-class)";
+            const state = d.responded
+              ? `${C.green}up${C.off}${C.dim} ${d.latencyMs ?? "?"}ms${C.off}`
+              : d.reachable
+                ? `${C.yellow}listed${C.off}`
+                : `${C.red}silent${C.off}`;
+            const models = d.models.length ? ` ${C.dim}· ${d.models.slice(0, 3).join(", ")}${d.models.length > 3 ? ` +${d.models.length - 3}` : ""}${C.off}` : "";
+            console.log(`  ${state}  ${C.bold}${d.name.padEnd(24)}${C.off} ${where}${models}`);
+            if (d.note) console.log(`${C.dim}    ${d.note}${C.off}`);
+          }
+          for (const w of report.warnings) console.log(`${C.yellow}!${C.off} ${w}`);
+        }
+        if (values.apply) {
+          const entries = reportToProviderEntries(report);
+          const adoptable = entries.filter((e) => e.smart);
+          writeDetectedCacheSync(dataDir, adoptable);
+          console.log(
+            `${C.green}✓${C.off} Adopted ${adoptable.length} detected provider(s) into ${path.join(dataDir, "detected-models.json")} — they join the routing fallback chain behind your configured models. Re-run \`architect models\` to see them.`,
+          );
+        } else if (!values.json && report.found.some((d) => !d.note)) {
+          console.log(`${C.dim}Nothing was written. Re-run with --apply to adopt what answered.${C.off}`);
+        }
+        return;
+      }
       if (!router) {
         console.log(`single model: ${architect.brain.model} (set OMNIROUTE_URL or add architect.models.json to route automatically)`);
         return;
@@ -462,6 +524,48 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     case "show":
       console.log(JSON.stringify(await architect.store.load(required(rest[0], "runId")), null, 2));
       return;
+    case "walkthrough": {
+      const { walkthrough } = await import("./agentic.js");
+      console.log(walkthrough(await architect.store.load(required(rest[0], "runId"))));
+      return architect.dispose();
+    }
+    case "receipts": {
+      const { ReceiptLedger, receiptMarkdown } = await import("./receipts.js");
+      const ledger = new ReceiptLedger(architect.store.root);
+      if (values["verify"]) {
+        const result = await ledger.verify();
+        if (result.ok) {
+          console.log(`${C.green}✓ chain intact${C.off} — ${result.length} receipt${result.length === 1 ? "" : "s"}, every hash matches from genesis to head`);
+        } else {
+          console.log(`${C.red}✗ chain broken at link ${result.brokenAt}${C.off}: ${result.reason}`);
+          process.exitCode = 1;
+        }
+        return architect.dispose();
+      }
+      const chain = await ledger.all();
+      if (!chain.length) {
+        console.log("No receipts yet. Every run Architect verifies seals one here automatically.");
+        return architect.dispose();
+      }
+      const single = rest[0];
+      if (single) {
+        const link = chain.find((l) => l.runId === single || String(l.n) === single);
+        if (!link) throw new Error(`no receipt for "${single}"`);
+        console.log(receiptMarkdown(link));
+        return architect.dispose();
+      }
+      console.log(`${C.bold}Proof Receipts™${C.off} ${C.dim}— tamper-evident chain of verified outcomes · check with --verify${C.off}\n`);
+      let prevOk: string | undefined;
+      for (const l of chain) {
+        const linked = prevOk === undefined ? "genesis" : prevOk === l.prev ? C.dim + "linked" + C.off : `${C.yellow}unlinked${C.off}`;
+        const outcome = l.verdictPassed ? `${C.green}VERIFIED${C.off}` : `${C.red}failed${C.off}`;
+        const cost = l.usage ? ` $${l.usage.costUsd.toFixed(2)}` : "";
+        console.log(`  #${String(l.n).padStart(3)} ${outcome} ${l.goal.slice(0, 58)}${cost}`);
+        console.log(`       ${C.dim}${l.runId} · ${l.at} · ${l.hash.slice(0, 16)}… (${linked})${C.off}`);
+        prevOk = l.hash;
+      }
+      return architect.dispose();
+    }
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 7337);
       const token = process.env.ARCHITECT_API_TOKEN;
