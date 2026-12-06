@@ -451,6 +451,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       return;
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 7337);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`serve: --port must be a whole number from 0 to 65535, got "${values.port ?? process.env.PORT}"`);
       const token = process.env.ARCHITECT_API_TOKEN;
       const triggers = await TriggerRouter.fromFile(path.resolve("architect.triggers.json"));
       createArchitectServer({ architect, token, triggers, library, schedules }).listen(port, () => {

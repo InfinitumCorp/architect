@@ -50,6 +50,11 @@ describe("cli error paths", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("--server must be an http(s) URL");
   });
+  it("serve rejects an invalid --port", () => {
+    const r = run("serve", "--port", "abc");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("--port must be a whole number");
+  });
   it("scan rejects a missing directory", () => {
     const r = run("scan", "./definitely-not-here");
     expect(r.code).toBe(1);
