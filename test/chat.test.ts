@@ -47,3 +47,55 @@ describe("chat", () => {
     expect(out.join("\n")).toContain("Ask before acting");
   });
 });
+
+describe("chat loop", () => {
+  async function drive(lines: string[], architect: Partial<Architect>, initial?: string) {
+    vi.resetModules();
+    const queue = [...lines];
+    vi.doMock("node:readline/promises", () => ({
+      createInterface: () => ({
+        on: () => {},
+        close: () => {},
+        question: async () => {
+          if (!queue.length) throw new Error("closed");
+          return queue.shift()!;
+        },
+      }),
+    }));
+    const out: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...a) => void out.push(a.join(" ")));
+    const { chat: chatFresh } = await import("../src/chat.js");
+    const full = { models: () => ({ options: [{ id: "auto", label: "Auto" }, { id: "m1", label: "M1" }] }), ...architect } as unknown as Architect;
+    await chatFresh({ architect: full, folder: process.cwd(), initial });
+    vi.doUnmock("node:readline/promises");
+    return out.join("\n");
+  }
+
+  it("handles /help, unknown commands, /model switching and EOF", async () => {
+    const out = await drive(["/help", "/bogus", "/model nope", "/model m1", ""], {});
+    expect(out).toContain("Commands");
+    expect(out).toContain("Unknown command /bogus");
+    expect(out).toContain('Unknown model "nope"');
+    expect(out).toContain("Model: m1");
+  });
+
+  it("mode switch with trailing text starts a run in that mode", async () => {
+    const start = vi.fn(async () => ({ id: "r1", status: "succeeded" }));
+    const out = await drive(["/exit"], {
+      start,
+      awaitingPlanReview: () => false,
+      perform: async (r: unknown) => r,
+    } as unknown as Partial<Architect>, "/rehearse do the thing");
+    expect(out).toContain("Rehearse");
+    expect(start).toHaveBeenCalledTimes(1);
+    const calls = start.mock.calls as unknown as Array<[string, { autonomy: string }]>;
+    expect(calls[0]![1].autonomy).toBe("rehearsal");
+    expect(out).toContain("r1");
+  });
+
+  it("reports a failing task without crashing the loop", async () => {
+    const start = vi.fn(async () => { throw new Error("boom"); });
+    const out = await drive(["/exit"], { start } as unknown as Partial<Architect>, "hello");
+    expect(out).toContain("boom");
+  });
+});
