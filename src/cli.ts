@@ -344,6 +344,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     }
     case "compose": {
       const goal = rest.join(" ").trim();
+      if (!goal) throw new Error('give a goal: architect compose "…"');
       const score = await architect.compose(goal, { inputs, startUrl: values.url, permissions: permit });
       console.log(JSON.stringify(score, null, 2));
       const est = architect.estimate(score);
@@ -397,6 +398,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       }
       if (sub === "remove") return schedules.remove(required(rest[1], "name"));
       if (sub === "add") {
+        if (values.every !== undefined && !Number.isFinite(Number(values.every))) throw new Error("--every must be a number of minutes");
         const s = validateSchedule({
           name: required(rest[1], "name"),
           score: required(values.score, "--score"),
