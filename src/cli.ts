@@ -6,7 +6,7 @@ import { chat, ignoreDataDir, MODES, type ModeKey } from "./chat.js";
 import { createArchitect } from "./index.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { PlaywrightMcpInstrument } from "./instruments/playwright-mcp.js";
-import { formatResults, installGitSecretsHooks, runSafetyChecks } from "./safety/scanners.js";
+import { CHECK_IDS, formatResults, installGitSecretsHooks, runSafetyChecks } from "./safety/scanners.js";
 import { sandboxFor } from "./sandbox/runtime.js";
 import { brainFromEnv } from "./brains/config.js";
 import {
@@ -19,7 +19,7 @@ import {
   runEval,
 } from "./evals/humaneval.js";
 import { createArchitectServer } from "./server.js";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, Scheduler, validateSchedule } from "./schedules.js";
@@ -251,12 +251,16 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
 
   if (command === "scan") {
     const dir = path.resolve(rest[0] ?? ".");
+    if (!(await stat(dir).then((s) => s.isDirectory(), () => false))) throw new Error(`scan: not a directory: ${dir}`);
+    const only = values.only?.split(",").map((s) => s.trim()).filter(Boolean);
+    const unknown = only?.filter((id) => !CHECK_IDS.includes(id));
+    if (unknown?.length) throw new Error(`scan: unknown check id ${unknown.join(", ")} (known: ${CHECK_IDS.join(", ")})`);
     if (values["install-hooks"]) {
       console.log(await installGitSecretsHooks(dir));
       console.log(`${C.green}git-secrets hooks installed in ${dir}${C.off}`);
     }
     const workspace = new WorkspaceInstrument(dir);
-    const results = await runSafetyChecks(workspace, dir, { only: values.only?.split(",").map((s) => s.trim()) });
+    const results = await runSafetyChecks(workspace, dir, { only });
     console.log(formatResults(results));
     for (const r of results.filter((r) => r.status === "findings" || r.status === "error")) {
       console.log(`\n${C.bold}${r.id}${C.off}\n${r.output ?? ""}`);

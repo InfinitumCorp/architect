@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const tsx = path.resolve("node_modules/tsx/dist/cli.mjs");
-const cli = path.resolve("src/cli.ts");
+// Prefer the built CLI (fast start); fall back to tsx on the source.
+const built = path.resolve("dist/cli.js");
+const entry = existsSync(built) ? [built] : [tsx, path.resolve("src/cli.ts")];
 
 function run(...args: string[]) {
   const cwd = mkdtempSync(path.join(tmpdir(), "architect-cli-"));
   try {
-    const r = spawnSync(process.execPath, [tsx, cli, ...args], { cwd, encoding: "utf8", input: "", timeout: 25_000 });
+    const r = spawnSync(process.execPath, [...entry, ...args], { cwd, encoding: "utf8", input: "", timeout: 50_000 });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -43,4 +45,14 @@ describe("cli error paths", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("key=value");
   });
-}, 60_000);
+  it("scan rejects a missing directory", () => {
+    const r = run("scan", "./definitely-not-here");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("not a directory");
+  });
+  it("scan rejects an unknown --only id", () => {
+    const r = run("scan", ".", "--only", "bogus");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("unknown check id bogus");
+  });
+}, 120_000);

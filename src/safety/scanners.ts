@@ -150,6 +150,9 @@ export const CHECKS: SafetyCheck[] = [
   },
 ];
 
+/** Ids accepted by `--only`. */
+export const CHECK_IDS: readonly string[] = CHECKS.map((c) => c.id);
+
 export interface ScanOptions {
   /** Only these check ids. Default: all. */
   only?: string[];
