@@ -67,8 +67,15 @@ export class ArchitectClient {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : undefined;
-    if (!res.ok) throw new ArchitectError(res.status, (data as { error?: string })?.error ?? res.statusText);
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      // Non-JSON body (e.g. an HTML 502 from a proxy): surface it as an ArchitectError, not a SyntaxError.
+      if (!res.ok) throw new ArchitectError(res.status, res.statusText || text.slice(0, 200));
+      throw new ArchitectError(res.status, "invalid JSON in response");
+    }
+    if (!res.ok) throw new ArchitectError(res.status, (data as { error?: string } | undefined)?.error ?? res.statusText);
     return data as T;
   }
 
