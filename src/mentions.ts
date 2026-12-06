@@ -5,7 +5,7 @@
  * Node only: the cloud Worker has no project folder (it works on GitHub repositories).
  */
 import { exec } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** Separates the person's words from the attached file contents in a goal. */
@@ -77,6 +77,9 @@ export async function expandMentions(goal: string, root: string): Promise<string
     if (!abs) continue;
     const info = await stat(abs).catch(() => undefined);
     if (!info) continue;
+    // A symlink inside the project must not lead outside it.
+    const [realRoot, realAbs] = await Promise.all([realpath(root).catch(() => root), realpath(abs).catch(() => undefined)]);
+    if (!realAbs || !inside(realRoot, path.relative(realRoot, realAbs))) continue;
     if (info.isDirectory()) {
       const files = (await projectFiles(root)).filter((f) => f.startsWith(`${rel.replace(/\/$/, "")}/`));
       parts.push(`@${rel} (folder):\n${files.slice(0, 200).join("\n")}${files.length > 200 ? `\n… ${files.length - 200} more` : ""}`);
