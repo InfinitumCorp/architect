@@ -281,6 +281,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 202, { ok: true });
           }
           if (action === "recover") {
+            await architect.store.load(id); // unknown run -> 404 instead of a silent 202
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
             background(architect.recover(id, { budgetUsd: budget(b.budgetUsd) }));
             return json(res, 202, { ok: true });
@@ -301,6 +302,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             }
           }
           if (action === "cancel") {
+            await architect.store.load(id); // unknown run -> 404 instead of a silent 202
             architect.cancel(id);
             return json(res, 202, { ok: true });
           }

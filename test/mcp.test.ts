@@ -100,4 +100,18 @@ describe("MCP server", () => {
     const r = await agent.callTool({ name: "architect_get_run", arguments: { run_id: "run_nope" } });
     expect(r.isError).toBe(true);
   });
+  it("returns error results for recover/cancel of unknown or malformed runs", async () => {
+    for (const name of ["architect_recover", "architect_cancel"]) {
+      const r = await agent.callTool({ name, arguments: { run_id: "run_nope" } });
+      expect(r.isError, name).toBe(true);
+      const bad = await agent.callTool({ name, arguments: { run_id: "../x" } });
+      expect(bad.isError, name).toBe(true);
+    }
+  });
+
+  it("rejects invalid arguments before reaching the server", async () => {
+    await expect(agent.callTool({ name: "architect_run", arguments: { goal: "" } })).resolves.toMatchObject({ isError: true });
+    await expect(agent.callTool({ name: "architect_list_runs", arguments: { limit: 1000 } })).resolves.toMatchObject({ isError: true });
+    await expect(agent.callTool({ name: "architect_recover", arguments: { run_id: "r", budget_usd: -1 } })).resolves.toMatchObject({ isError: true });
+  });
 });
