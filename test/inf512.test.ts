@@ -12,7 +12,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, argon2Sync } from "node:crypto";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The vendored reference library (byte-identical to InfinitumCorp/infinitum-crypto).
@@ -85,7 +85,8 @@ describe("inf512 KAT: vendored primitives reproduce the shared vectors", () => {
     }
   });
 
-  it("Argon2id masters match", () => {
+  // crypto.argon2Sync needs Node >= 24; on older runtimes the Node-26 CI leg covers this KAT.
+  it.skipIf(typeof argon2Sync !== "function")("Argon2id masters match", () => {
     for (const v of vectors.argon2idMaster)
       expect(
         Buffer.from(
