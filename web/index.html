@@ -576,6 +576,7 @@
           <div class="attach" id="attach" hidden></div>
           <textarea id="prompt" rows="1" placeholder="Describe a task, or / for commands" aria-label="Message"></textarea>
           <div class="row">
+            <div class="modes" id="modes" role="radiogroup" aria-label="Mode"></div>
             <button type="button" class="quiet mode" id="mode-btn" title="Switch mode (Shift+Tab)"></button>
             <button type="button" class="quiet" id="opts-btn" aria-expanded="false" title="Start URL, site limits and spending limit">Options</button>
             <button type="button" class="quiet" id="img-btn" title="Attach screenshots or designs (you can also paste or drop them)">Image</button>
@@ -1001,7 +1002,7 @@
     if (r.status === "composing") { parts.push(`<div class="working">Composing a plan…</div>`); return parts.join(""); }
     if (r.score.summary) parts.push(`<div class="say">${esc(r.score.summary)}</div>`);
     const st = (id) => r.steps.find((s) => s.id === id) || { status: "pending" };
-    parts.push(`<ul class="todos" aria-label="Plan"><li class="head">Plan · ${r.score.steps.length} steps</li>${r.score.steps.map((s) => `<li class="${esc(st(s.id).status)}">${esc(s.title)}${s.checkpoint ? " · checkpoint" : ""}</li>`).join("")}</ul>`);
+    parts.push(`<div class="plan-card"><ul class="todos" aria-label="Plan"><li class="head">Plan · ${r.score.steps.length} steps</li>${r.score.steps.map((s) => `<li class="${esc(st(s.id).status)}">${esc(s.title)}${s.checkpoint ? " · checkpoint" : ""}</li>`).join("")}</ul></div>`);
     if (planWaiting(r)) {
       parts.push(`<div class="ask"><h3>Review the plan</h3><div>${esc(r.planReview.reason)}. Reply below to comment on it, or approve to start.</div>
         <div class="choices"><button class="primary" data-act="perform" data-run="${r.id}">Approve plan and start</button></div></div>`);
@@ -1069,7 +1070,7 @@
     if (done || r.verdict) {
       const ch = changesOf([r]);
       const prs = r.evidence.filter((e) => e.kind === "url" && e.label === "pull request" && /^https:\/\/github\.com\//.test(e.content || ""));
-      parts.push(`<div class="result">
+      parts.push(`<div class="result receipt">
         ${r.verdict ? `<div class="verdict">${r.verdict.passed ? "&#10003; Verified" : "&#10007; Not verified"}: ${esc(r.verdict.summary)}</div><ul>${r.verdict.criteria.map((c) => `<li class="${c.met ? "met" : "unmet"}">${esc(c.criterion)}</li>`).join("")}</ul>` : `<div class="verdict">${esc(r.status.replace(/_/g, " "))}</div>`}
         <div class="chips">
           ${ch.length ? `<button class="chip" data-open="changes">${ch.length} file${ch.length > 1 ? "s" : ""} changed +${ch.reduce((n, c) => n + c.add, 0)} −${ch.reduce((n, c) => n + c.del, 0)}</button>` : ""}
@@ -1186,9 +1187,9 @@
     } else if (panelTab === "plan") {
       const st = (id) => r.steps.find((s) => s.id === id) || {};
       const crit = r.score.successCriteria || r.score.criteria || [];
-      body.innerHTML = `<p>${esc(r.score.summary)}</p><ol class="plan-steps">${r.score.steps.map((s) => `<li><div>${esc(s.title)}${st(s.id).status ? ` <span class="kv">· ${esc(st(s.id).status)}</span>` : ""}</div><div class="i">${esc(st(s.id).summary || s.instruction)}</div></li>`).join("")}</ol>
+      body.innerHTML = `<div class="plan-card"><p>${esc(r.score.summary)}</p><ol class="plan-steps">${r.score.steps.map((s) => `<li><div>${esc(s.title)}${st(s.id).status ? ` <span class="kv">· ${esc(st(s.id).status)}</span>` : ""}</div><div class="i">${esc(st(s.id).summary || s.instruction)}</div></li>`).join("")}</ol>
         ${crit.length ? `<p class="kv">Success criteria</p><ul class="kv">${crit.map((c) => `<li>${esc(typeof c === "string" ? c : c.criterion || JSON.stringify(c))}</li>`).join("")}</ul>` : ""}
-        <p class="kv">Permissions: ${esc((r.score.permissions || []).join(", "))}${r.score.hosts && r.score.hosts.allow ? "<br>Allowed sites: " + esc(r.score.hosts.allow.join(", ")) : ""}${r.score.hosts && r.score.hosts.block ? "<br>Blocked sites: " + esc(r.score.hosts.block.join(", ")) : ""}</p>`;
+        <p class="kv">Permissions: ${esc((r.score.permissions || []).join(", "))}${r.score.hosts && r.score.hosts.allow ? "<br>Allowed sites: " + esc(r.score.hosts.allow.join(", ")) : ""}${r.score.hosts && r.score.hosts.block ? "<br>Blocked sites: " + esc(r.score.hosts.block.join(", ")) : ""}</p></div>`;
     } else if (panelTab === "evidence") {
       const all = thread.flatMap((x) => x.evidence.map((e) => ({ r: x, e })));
       const shots = all.filter(({ e }) => e.kind === "screenshot" && e.path);
@@ -1282,10 +1283,27 @@
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("composer").requestSubmit(); }
   });
 
+  function drawModes() {
+    const host = $("modes");
+    if (!host) return;
+    if (host.childElementCount !== MODES.length) {
+      host.innerHTML = MODES.map((m) => `<button type="button" class="mode-seg" role="radio" data-mode="${m.key}"></button>`).join("");
+      host.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => setMode(MODES.find((m) => m.key === b.dataset.mode))));
+    }
+    host.querySelectorAll("[data-mode]").forEach((b) => {
+      const m = MODES.find((x) => x.key === b.dataset.mode);
+      const on = m.key === mode.key;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", String(on));
+      b.textContent = m.name;
+      b.title = `${m.name}: ${m.hint}`;
+    });
+  }
   function drawComposer() {
     const r = latest(), live = r && LIVE.includes(r.status), waitingPlan = r && planWaiting(r);
     $("mode-btn").innerHTML = `Mode: <b>${esc(mode.name)}</b>`;
     $("mode-btn").title = `${mode.name}: ${mode.hint}. Shift+Tab to switch.`;
+    drawModes();
     $("stop-btn").hidden = !live;
     prompt.placeholder = live || waitingPlan
       ? "Steer Architect while it works"
@@ -1584,7 +1602,7 @@
         <p><strong>${esc(d.task || o.path)}</strong></p>
         <p class="kv">${esc(String(d.status || "").replace(/_/g, " "))}${d.updatedAt ? ` · ${esc(new Date(d.updatedAt).toLocaleString())}` : ""}${d.usage && d.usage.costUsd != null ? ` · $${Number(d.usage.costUsd).toFixed(2)}` : ""} · ${esc(d.id || "")}</p>
         ${d.verdict ? `<p>${d.verdict.passed ? "Verified ✓" : "Not verified ✗"} ${esc(d.verdict.summary || "")}</p>` : ""}
-        ${steps.length ? `<ol class="plan-steps">${steps.map((s) => `<li><div>${esc(s.title)}</div><div class="i">${esc(s.instruction || "")}</div></li>`).join("")}</ol>` : ""}
+        ${steps.length ? `<div class="plan-card"><ol class="plan-steps">${steps.map((s) => `<li><div>${esc(s.title)}</div><div class="i">${esc(s.instruction || "")}</div></li>`).join("")}</ol></div>` : ""}
         ${d.walkthrough ? `<details class="walk" open><summary>Walkthrough</summary><pre>${esc(d.walkthrough)}</pre></details>` : ""}
         ${d.task ? `<p><button type="button" class="chip" id="saved-reuse" title="Put this task in the composer">Use this task</button></p>` : ""}`);
       $("saved-back").onclick = () => { saved.open = null; drawPanel(); };
