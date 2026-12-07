@@ -9,8 +9,9 @@
  * to tick (ARCHITECT_ROUTINES_TICK), so nothing runs on its own unasked; "run now" always works.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface Routine {
   id: string;
@@ -37,14 +38,15 @@ export class RoutineStore {
   private loaded = false;
   private routines: Routine[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "routines", "routines.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const raw = await readSealedText(this.rest, this.file, "routines", "routines");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.routines)) this.routines = parsed.routines;
     } catch { /* no silo yet */ }
     this.loaded = true;
@@ -53,7 +55,7 @@ export class RoutineStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.routines = this.routines.slice(-MAX_ROUTINES);
-    await writeFile(this.file, JSON.stringify({ version: 1, routines: this.routines }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "routines", "routines", JSON.stringify({ version: 1, routines: this.routines }, null, 2));
   }
 
   private static clampInterval(m: unknown): number | undefined {

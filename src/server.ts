@@ -17,6 +17,7 @@ import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skill
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
+import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
@@ -166,8 +167,10 @@ function permissions(v: unknown): Permission[] | undefined {
 export function createArchitectServer(opts: ServerOptions): Server {
   const { architect } = opts;
   const triggers = opts.triggers ?? new TriggerRouter();
-  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"));
-  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root);
+  // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
+  const atRest = new AtRest();
+  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"), atRest);
+  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root, atRest);
   const background = (p: Promise<unknown>) => p.catch((err) => console.error("[architect]", err));
 
   // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
@@ -238,7 +241,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
   const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
-  const checkpoints = codebase ? new CheckpointStore(codebase) : undefined;
+  const checkpoints = codebase ? new CheckpointStore(codebase, atRest) : undefined;
 
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
@@ -361,6 +364,28 @@ export function createArchitectServer(opts: ServerOptions): Server {
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
       }
+      // Proof Receipts™: the local tamper-evident chain of verified outcomes.
+      if (resource === "receipts") {
+        const { ReceiptLedger } = await import("./receipts.js");
+        const ledger = new ReceiptLedger(architect.store.root);
+        if (req.method === "GET" && id === "verify") return json(res, 200, await ledger.verify());
+        if (req.method === "GET" && id) return json(res, 200, (await ledger.forRun(id)) ?? (() => { throw new HttpError(404, `no receipt for run ${id}`); })());
+        if (req.method === "GET") return json(res, 200, await ledger.all());
+      }
+
+      // LLM harness AutoDetect: scan this machine and environment for providers.
+      // Loopback-only, like shell: another machine's ports and keys are not ours to probe.
+      if (resource === "detect" && loopback(req)) {
+        const { detectProviders, reportToProviderEntries, writeDetectedCacheSync } = await import("./brains/detect.js");
+        if (req.method === "GET" && !id) return json(res, 200, await detectProviders());
+        if (req.method === "POST" && id === "adopt") {
+          const report = await detectProviders();
+          const entries = reportToProviderEntries(report).filter((e) => e.smart);
+          writeDetectedCacheSync(architect.store.root, entries);
+          return json(res, 200, { adopted: entries.length, entries });
+        }
+      }
+
       if (resource === "files" && req.method === "GET") {
         if (!project) return json(res, 200, { files: [] });
         return json(res, 200, { files: await findFiles(project, String(url.searchParams.get("q") ?? "").slice(0, 200)) });
@@ -809,7 +834,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (req.method === "GET" && action === "evidence" && file) {
           if (!/^[\w.-]+\.png$/.test(file)) throw new HttpError(400, "bad evidence name");
           res.writeHead(200, { "content-type": "image/png" });
-          res.end(await readFile(path.join(architect.store.runDir(id), "evidence", file)));
+          // Through the store so a sealed (inf512-v1) evidence file is decrypted on the way out.
+          res.end(await architect.store.getFile(id, `evidence/${file}`));
           return;
         }
         if (req.method === "POST") {
@@ -888,6 +914,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
             score: String(b.score ?? ""),
             everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined,
             dailyAt: b.dailyAt ? String(b.dailyAt) : undefined,
+            window:
+              b.window && typeof b.window === "object"
+                ? {
+                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6) } : {}),
+                    ...(typeof (b.window as { from?: unknown }).from === "string" ? { from: (b.window as { from: string }).from } : {}),
+                    ...(typeof (b.window as { to?: unknown }).to === "string" ? { to: (b.window as { to: string }).to } : {}),
+                  }
+                : undefined,
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined,
             budgetUsd: budget(b.budgetUsd),

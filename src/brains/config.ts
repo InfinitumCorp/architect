@@ -23,9 +23,10 @@ import path from "node:path";
 import { z } from "zod";
 import { AnthropicBrain, type Brain } from "../brain.js";
 import { FREE_BASE_URL } from "../free.js";
+import { readDetectedCacheSync } from "./detect.js";
 import { GoogleBrain, googleKey, googlePoolFromEnv } from "./google.js";
 import { OpenAICompatBrain } from "./openai.js";
-import { customCandidates } from "./providers.js";
+import { candidatesForProvider, customCandidates } from "./providers.js";
 import { DEFAULT_POLICY, RouterBrain, type Candidate } from "./router.js";
 
 const Tier = z.enum(["fast", "balanced", "strong"]);
@@ -203,9 +204,28 @@ export function loadModelsFile(file: string): ModelsFile {
 }
 
 /** The brain Architect uses by default. */
-export function brainFromEnv(env: Env = process.env, cwd = process.cwd()): Brain {
+export function brainFromEnv(env: Env = process.env, cwd = process.cwd(), dataDir?: string): Brain {
   if (env.ARCHITECT_BRAIN === "anthropic") return new AnthropicBrain();
   const file = env.ARCHITECT_MODELS_FILE ?? path.join(cwd, "architect.models.json");
   const config = existsSync(file) ? loadModelsFile(file) : modelsFromEnv(env);
-  return new RouterBrain([...candidatesFrom(config, env), ...customCandidates(env)], { ...DEFAULT_POLICY, ...config.policy });
+  const explicit = [...candidatesFrom(config, env), ...customCandidates(env)];
+  return new RouterBrain([...explicit, ...autoDetectCandidates(dataDir ?? cwd, env)], { ...DEFAULT_POLICY, ...config.policy });
+}
+
+/**
+ * Providers AutoDetect found and the operator adopted (`architect models detect --apply`).
+ * They sit behind every explicitly configured source and are skipped entirely when
+ * ARCHITECT_AUTODETECT=off, so detection can only ever widen the fallback chain.
+ */
+export function autoDetectCandidates(dataDir: string, env: Env = process.env): Candidate[] {
+  if (env.ARCHITECT_AUTODETECT === "off") return [];
+  const cache = readDetectedCacheSync(dataDir);
+  if (!cache || cache.stale) return [];
+  return cache.entries.flatMap((e) => {
+    try {
+      return candidatesForProvider(e, env);
+    } catch {
+      return [];
+    }
+  });
 }

@@ -12,8 +12,9 @@
  * may act across every owner.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 /** "user" = a shared fact every agent sees; any other value is a SCALVS agent id (a per-agent fact). */
 export type MemoryScope = "user" | string;
@@ -44,14 +45,15 @@ export class MemoryStore {
   private loaded = false;
   private facts: MemoryFact[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "memory", "facts.json");
   }
 
   private async load(): Promise<void> {
     if (this.loaded) return;
     try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
+      const raw = await readSealedText(this.rest, this.file, "memory", "facts");
+      const parsed = JSON.parse(raw ?? "");
       if (Array.isArray(parsed?.facts)) this.facts = parsed.facts;
     } catch {
       /* no silo yet */
@@ -62,7 +64,7 @@ export class MemoryStore {
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     this.facts = this.facts.slice(-MAX_FACTS);
-    await writeFile(this.file, JSON.stringify({ version: 1, facts: this.facts }, null, 2), "utf8");
+    await writeSealedText(this.rest, this.file, "memory", "facts", JSON.stringify({ version: 1, facts: this.facts }, null, 2));
   }
 
   /** Remember a fact. scope "user" is shared across agents; any agent id scopes it to that agent. */

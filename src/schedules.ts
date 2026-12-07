@@ -1,15 +1,26 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Architect } from "./architect.js";
+import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { ScoreLibrary } from "./library.js";
 import { InputError, now } from "./policy.js";
 import type { Autonomy } from "./types.js";
 
 /**
  * Autopilot schedules: recurring work run from a saved Score, within standing permissions
- * and a per-run spending limit.
+ * and a per-run spending limit. A schedule may also carry office hours: it then fires only
+ * inside its weekly window (for example weekdays 09:00–17:00 in server-local time).
  */
+export interface ScheduleWindow {
+  /** Weekdays 0=Sunday…6=Saturday the schedule may fire on. Absent = every day. */
+  days?: number[];
+  /** Earliest local time of day, HH:MM. Paired with `to`; a span may wrap past midnight. */
+  from?: string;
+  /** Latest local time of day, exclusive, HH:MM. */
+  to?: string;
+}
+
 export interface Schedule {
   name: string;
   /** Saved Score to play. */
@@ -18,6 +29,8 @@ export interface Schedule {
   everyMinutes?: number;
   /** …or once a day at HH:MM (server local time). */
   dailyAt?: string;
+  /** Office hours: only start runs inside this weekly window. */
+  window?: ScheduleWindow;
   inputs: Record<string, string>;
   autonomy: Autonomy;
   budgetUsd?: number;
@@ -26,8 +39,22 @@ export interface Schedule {
   lastRunId?: string;
 }
 
+/** True when `at` falls inside the schedule's window (or the schedule has none). */
+export function inWindow(s: Schedule, at: Date): boolean {
+  const w = s.window;
+  if (!w) return true;
+  if (w.days?.length && !w.days.includes(at.getDay())) return false;
+  if (!w.from || !w.to) return true;
+  const [fh, fm] = w.from.split(":").map(Number);
+  const [th, tm] = w.to.split(":").map(Number);
+  const f = fh! * 60 + fm!;
+  const t = th! * 60 + tm!;
+  const m = at.getHours() * 60 + at.getMinutes();
+  return f <= t ? m >= f && m < t : m >= f || m < t;
+}
+
 export function isDue(s: Schedule, at: Date): boolean {
-  if (!s.enabled) return false;
+  if (!s.enabled || !inWindow(s, at)) return false;
   const last = s.lastRunAt ? new Date(s.lastRunAt) : undefined;
   if (s.everyMinutes) {
     return !last || at.getTime() - last.getTime() >= s.everyMinutes * 60_000;
@@ -50,11 +77,23 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     throw new InputError("everyMinutes must be at least 5");
   }
   if (s.dailyAt && !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.dailyAt)) throw new InputError("dailyAt must be HH:MM");
+  if (s.window) {
+    const w = s.window;
+    if (w.days?.length) {
+      if (w.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new InputError("window.days must be weekday numbers 0=Sunday…6=Saturday");
+    }
+    if (!!w.from !== !!w.to) throw new InputError("window needs both from and to, or neither");
+    for (const t of [w.from, w.to]) {
+      if (t && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new InputError(`window time "${t}" must be HH:MM`);
+    }
+    if (w.from === w.to) throw new InputError('window from and to must differ (use no window for "any time")');
+  }
   return {
     name: s.name,
     score: s.score,
     everyMinutes: s.everyMinutes,
     dailyAt: s.dailyAt,
+    window: s.window ? { ...(s.window.days?.length ? { days: [...new Set(s.window.days)].sort() } : {}), ...(s.window.from && s.window.to ? { from: s.window.from, to: s.window.to } : {}) } : undefined,
     inputs: s.inputs ?? {},
     autonomy: s.autonomy ?? "autopilot",
     budgetUsd: s.budgetUsd,
@@ -66,16 +105,17 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
 
 export class ScheduleStore {
   readonly file: string;
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(dataDir, "schedules.json");
   }
   async list(): Promise<Schedule[]> {
-    if (!existsSync(this.file)) return [];
-    return JSON.parse(await readFile(this.file, "utf8")) as Schedule[];
+    const raw = await readSealedText(this.rest, this.file, "schedules", "schedules");
+    if (raw === null) return [];
+    return JSON.parse(raw) as Schedule[];
   }
   async saveAll(all: Schedule[]) {
     await mkdir(path.dirname(this.file), { recursive: true });
-    await writeFile(this.file, JSON.stringify(all, null, 2));
+    await writeSealedText(this.rest, this.file, "schedules", "schedules", JSON.stringify(all, null, 2));
   }
   async upsert(s: Schedule) {
     const all = (await this.list()).filter((x) => x.name !== s.name);

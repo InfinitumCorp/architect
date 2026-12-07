@@ -15,8 +15,10 @@ import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
+import { AtRest } from "./crypto/atrest.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
 import { RunStore, type RunStoreLike } from "./store.js";
+import { ReceiptLedger } from "./receipts.js";
 import { addUsage, emptyUsage, estimateCost, type TurnUsage } from "./usage.js";
 import {
   PERMISSIONS,
@@ -257,6 +259,8 @@ export class Architect extends EventEmitter {
   private active = new Set<string>();
   /** The in-memory run of each performing run, so comments reach the performer straight away. */
   private live = new Map<string, Run>();
+  /** Proof Receipts™: the local tamper-evident chain of verified outcomes (lazily opened). */
+  receipts?: ReceiptLedger;
   private geo: GeoHook;
 
   constructor(private opts: ArchitectOptions) {
@@ -270,7 +274,7 @@ export class Architect extends EventEmitter {
     this.bots = opts.bots;
     this.connections = opts.connections;
     this.instruments = opts.instruments;
-    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
+    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"), new AtRest());
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
     const settingsFile = path.isAbsolute(this.store.root) ? path.join(this.store.root, "settings.json") : undefined;
     this.geo = new GeoHook({ settingsFile });
@@ -939,7 +943,18 @@ ${knowledgePrompt(known)}`;
     };
     run.verdict = verdict;
     await this.emitEvent(run.id, "run.verified", { ...verdict });
-    if (verdict.passed) await this.attest(run);
+    if (verdict.passed) {
+      await this.attest(run);
+      // Proof Receipts™: seal the verified outcome into the local hash chain, always,
+      // chain or no chain. A receipt that fails to write never fails the run itself.
+      try {
+        this.receipts ??= new ReceiptLedger(this.store.root);
+        const link = await this.receipts.append(run);
+        await this.emitEvent(run.id, "run.receipted", { n: link.n, hash: link.hash, digest: link.digest });
+      } catch (err) {
+        await this.emitEvent(run.id, "run.receipt_failed", { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
     await this.setStatus(run, verdict.passed ? "succeeded" : "failed");
     if (!verdict.passed) run.error = `verification failed: ${verdict.summary}`;
     await this.persist(run);
