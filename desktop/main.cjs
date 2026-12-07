@@ -326,7 +326,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: 1280,
     height: 860,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#f6f7f8",
     title: ":\\ARCHITECT\\",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
