@@ -49,7 +49,7 @@ export class AnthropicCompatBrain implements Brain {
     };
   }
 
-  private async send(body: Record<string, unknown>): Promise<{ res: AResponse; usage: TurnUsage & { costUsd: number } }> {
+  private async send(body: Record<string, unknown>): Promise<{ res: AResponse; usage: TurnUsage }> {
     let http: Response;
     try {
       http = await this.f(AnthropicCompatBrain.url(this.opts.baseUrl, "/messages"), {
@@ -76,7 +76,9 @@ export class AnthropicCompatBrain implements Brain {
       cacheReadTokens: u.cache_read_input_tokens ?? 0,
       cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
     };
-    return { res, usage: { ...usage, costUsd: 0 } };
+    // Anthropic itself bills: leave the cost to the price table so spending limits work.
+    const billed = new URL(AnthropicCompatBrain.url(this.opts.baseUrl, "/messages")).hostname === "api.anthropic.com";
+    return { res, usage: billed ? usage : { ...usage, costUsd: 0 } };
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {

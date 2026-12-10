@@ -254,6 +254,8 @@ export class GitHubInstrument implements Instrument {
         return { text: paths.length ? paths.join("\n") : "No matches (code search covers the default branch only)." };
       }
       case "repo_edit": {
+        // The diff returned below would show an excluded file's lines to the model.
+        if ((await this.ignored(repo, ref))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         if (!f) return { text: `${path} does not exist; create it with repo_write.`, isError: true };
         const oldS = String(input.old_string);
@@ -262,7 +264,7 @@ export class GitHubInstrument implements Instrument {
         if (count === 0) return { text: `old_string was not found in ${path}. Read the file and copy the text exactly.`, isError: true };
         if (count > 1) return { text: `old_string matches ${count} places in ${path}; add surrounding lines to make it unique.`, isError: true };
         const after = f.text.replace(oldS, () => newS);
-        const branch = await this.commit(repo, ctx.runId, path, after, String(input.message ?? `Edit ${path}`), b.exists ? f.sha : undefined);
+        const branch = await this.commit(repo, ctx.runId, path, after, String(input.message ?? `Edit ${path}`), f.sha);
         const diff = lineDiff(f.text, after, path);
         ctx.addEvidence({ kind: "file", label: `edited ${repo}/${path}`, content: truncate(diff, 6_000) });
         return { text: `Committed to ${branch}.\n${truncate(diff, 4_000)}` };
@@ -270,7 +272,8 @@ export class GitHubInstrument implements Instrument {
       case "repo_write": {
         const prev = await this.readFileAt(repo, path, ref);
         const content = String(input.content);
-        const sha = b.exists ? prev?.sha : undefined;
+        // A new run branch starts from base, so the file's blob sha is the same there.
+        const sha = prev?.sha;
         const branch = await this.commit(repo, ctx.runId, path, content, String(input.message ?? `${prev ? "Update" : "Add"} ${path}`), sha);
         ctx.addEvidence({ kind: "file", label: `${prev ? "rewrote" : "created"} ${repo}/${path}`, content: truncate(lineDiff(prev?.text ?? "", content, path), 6_000) });
         return { text: `Committed ${path} to ${branch}.` };

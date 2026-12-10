@@ -44,7 +44,7 @@ export class MultiModelBrain implements Brain {
       try {
         return await call(this.make(id));
       } catch (err) {
-        if (err instanceof Error && (err.name === "AbortError" || /cancelled/i.test(err.message))) throw err;
+        if (err instanceof Error && err.name === "AbortError") throw err;
         failures.push(err instanceof Error ? err.message : String(err));
         this.down.set(id, this.now() + COOLDOWN_MS);
       }
