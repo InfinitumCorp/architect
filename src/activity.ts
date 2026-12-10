@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ActivityKind =
   | "run.started"
@@ -39,21 +39,24 @@ const MAX_TEXT = 500;
 
 export class ActivityLog {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private entries: ActivityEntry[] = [];
 
   constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "activity", "activity.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const raw = await readSealedText(this.rest, this.file, "activity", "activity");
-      const parsed = JSON.parse(raw ?? "");
-      if (Array.isArray(parsed?.entries)) this.entries = parsed.entries;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<ActivityEntry>(this.rest, this.file, "activity", "activity", "entries").then(
+      (list) => {
+        this.entries = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
@@ -64,7 +67,6 @@ export class ActivityLog {
 
   /** Record one entry. Never throws for a bad shape — the trail must not break the thing it records. */
   async record(input: { owner?: string; kind: ActivityKind; text: string; runId?: string; agent?: string }): Promise<ActivityEntry> {
-    await this.load();
     const entry: ActivityEntry = {
       id: `act_${randomUUID().slice(0, 12)}`,
       owner: input.owner || "local",
@@ -74,8 +76,13 @@ export class ActivityLog {
       agent: input.agent,
       at: new Date().toISOString(),
     };
-    this.entries.push(entry);
-    await this.persist();
+    try {
+      await this.load();
+      this.entries.push(entry);
+      await this.persist();
+    } catch (err) {
+      console.warn(`[architect] activity not recorded: ${err instanceof Error ? err.message : err}`);
+    }
     return entry;
   }
 

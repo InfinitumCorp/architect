@@ -531,7 +531,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     }
     case "receipts": {
       const { ReceiptLedger, receiptMarkdown } = await import("./receipts.js");
-      const ledger = new ReceiptLedger(architect.store.root);
+      const ledger = new ReceiptLedger(architect.store.root, new AtRest());
       if (values["verify"]) {
         const result = await ledger.verify();
         if (result.ok) {
@@ -573,7 +573,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       createArchitectServer({ architect, token, triggers, library, schedules }).listen(port, () => {
         new Scheduler(architect, library, schedules).start();
         console.log(`:\\ARCHITECT\\ listening on http://localhost:${port}  (app at /)`);
-        if (!token) console.log(`${C.yellow}ARCHITECT_API_TOKEN is not set: the API is open to anyone who can reach this port.${C.off}`);
+        if (!token) console.log(`${C.yellow}ARCHITECT_API_TOKEN is not set: the API is open to anyone using this computer. Set it to allow other machines.${C.off}`);
       });
       return;
     }

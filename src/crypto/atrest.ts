@@ -21,7 +21,8 @@
  * not an envelope at all — a genuine envelope that fails authentication is an error,
  * never silently decrypted or swallowed.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { atomicWrite, withFileLock } from "../fs-safe.js";
 import {
   Inf5Error,
   openGcm,
@@ -107,7 +108,9 @@ export class AtRest {
    */
   open(purpose: string, id: string, blob: Uint8Array): Uint8Array {
     const master = this.master();
-    if (!master || !isInf5(blob)) return blob; // plaintext (legacy or keyless)
+    if (!isInf5(blob)) return blob; // plaintext (legacy or keyless)
+    // Handing ciphertext back as if it were data would read as corruption and invite an overwrite.
+    if (!master) throw new Inf5Error(`this data is encrypted; set ${MASTER_ENV} to read it`);
     const info = atRestInfo(purpose, id);
     const alg = blob[5];
     try {
@@ -160,24 +163,48 @@ export function parseMasterKey(raw: string): Uint8Array {
 
 // ── File helpers used by the stores ─────────────────────────────────────────────────────────
 
-/** Write text through AtRest (JSON documents, silos). */
+/** Write text through AtRest (JSON documents, silos). Atomic: a crash leaves the old file or the new one. */
 export async function writeSealedText(
   rest: AtRest | undefined, file: string, purpose: string, id: string, text: string,
 ): Promise<void> {
-  if (!rest) { await writeFile(file, text, "utf8"); return; }
-  await writeFile(file, rest.seal(purpose, id, new TextEncoder().encode(text)));
+  const bytes = new TextEncoder().encode(text);
+  const data = rest ? rest.seal(purpose, id, bytes) : bytes;
+  await withFileLock(`write:${file}`, () => atomicWrite(file, data));
 }
 
-/** Read text that may be sealed or legacy plaintext. Missing file → null. */
+/**
+ * Read text that may be sealed or legacy plaintext. Missing file → null. Any other failure throws:
+ * a file that exists but cannot be read must never look empty, or the next save would erase it.
+ */
 export async function readSealedText(
   rest: AtRest | undefined, file: string, purpose: string, id: string,
 ): Promise<string | null> {
   let buf: Buffer;
   try {
     buf = await readFile(file);
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
   if (!rest) return buf.toString("utf8");
   return new TextDecoder().decode(rest.open(purpose, id, new Uint8Array(buf)));
+}
+
+/**
+ * The list held by a `{ version, <field>: [...] }` document. No file (or an empty one) is an empty
+ * list; a damaged file, or one sealed with another key, throws and is left untouched.
+ */
+export async function readSealedList<T>(
+  rest: AtRest | undefined, file: string, purpose: string, id: string, field: string,
+): Promise<T[]> {
+  const raw = await readSealedText(rest, file, purpose, id);
+  if (raw === null || !raw.trim()) return [];
+  let list: unknown;
+  try {
+    list = (JSON.parse(raw) as Record<string, unknown> | null)?.[field];
+  } catch {
+    list = undefined;
+  }
+  if (!Array.isArray(list)) throw new Error(`${file} is damaged and was left untouched; repair or move it to continue`);
+  return list as T[];
 }

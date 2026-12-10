@@ -948,7 +948,7 @@ ${knowledgePrompt(known)}`;
       // Proof Receipts™: seal the verified outcome into the local hash chain, always,
       // chain or no chain. A receipt that fails to write never fails the run itself.
       try {
-        this.receipts ??= new ReceiptLedger(this.store.root);
+        this.receipts ??= new ReceiptLedger(this.store.root, new AtRest());
         const link = await this.receipts.append(run);
         await this.emitEvent(run.id, "run.receipted", { n: link.n, hash: link.hash, digest: link.digest });
       } catch (err) {

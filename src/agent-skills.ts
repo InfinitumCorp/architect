@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface AgentSkill {
   id: string;
@@ -37,21 +37,24 @@ export function slugify(name: string): string {
 
 export class AgentSkillStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private skills: AgentSkill[] = [];
 
   constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "skills", "skills.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const raw = await readSealedText(this.rest, this.file, "skills", "skills");
-      const parsed = JSON.parse(raw ?? "");
-      if (Array.isArray(parsed?.skills)) this.skills = parsed.skills;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<AgentSkill>(this.rest, this.file, "skills", "skills", "skills").then(
+      (list) => {
+        this.skills = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
