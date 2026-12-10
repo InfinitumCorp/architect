@@ -227,7 +227,15 @@ export function createArchitectServer(opts: ServerOptions): Server {
           for (const r of await architect.routines!.due()) {
             if (starting.has(r.id)) continue;
             starting.add(r.id);
-            background(runRoutine(r).finally(() => starting.delete(r.id)));
+            background(
+              runRoutine(r)
+                // One that cannot start waits for its next slot instead of retrying every tick.
+                .catch(async (err) => {
+                  await architect.routines!.markRan(r.id);
+                  throw err;
+                })
+                .finally(() => starting.delete(r.id)),
+            );
           }
         }
         catch (err) { console.error("[architect] routine tick", err); }
