@@ -111,14 +111,29 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
+/** Headers that identify the caller; they belong to the host they were written for. */
+const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session/i;
+
+/** Follow redirects by hand, so every hop is checked, with the usual rules for what carries over. */
+export async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
   let url = start;
+  let method = init.method ?? "GET";
+  let body = init.body;
+  let headers = Object.entries((init.headers ?? {}) as Record<string, string>);
   for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(url, { ...init, redirect: "manual" });
+    const res = await fetch(url, { ...init, method, body, headers: Object.fromEntries(headers), redirect: "manual" });
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     if (!location) throw new Error("redirect without a location");
-    url = await assertPublicUrl(new URL(location, url).toString());
+    const next = await assertPublicUrl(new URL(location, url).toString());
+    // As browsers do: 303 (and 301/302 after a POST) continues as a GET without the body.
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === "POST")) {
+      method = "GET";
+      body = undefined;
+      headers = headers.filter(([name]) => !/^content-/i.test(name));
+    }
+    if (next.origin !== url.origin) headers = headers.filter(([name]) => !CREDENTIAL_HEADER.test(name));
+    url = next;
   }
   throw new Error("too many redirects");
 }

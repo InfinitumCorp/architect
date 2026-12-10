@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
 import { glob, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { truncate } from "../policy.js";
+import { runCommandLine } from "../proc.js";
 import { evaluateCommand, policyFromEnv, riskOf, type CommandPolicy } from "../sandbox/execpolicy.js";
 import {
   RuntimeSandbox,
@@ -172,6 +172,8 @@ export class WorkspaceInstrument implements Instrument {
     const out: string[] = [];
     for await (const f of glob(pattern || "**/*", { cwd: root, exclude: (p: unknown) => skip(String(typeof p === "string" ? p : (p as { name: string }).name)) })) {
       const rel = String(f).replace(/\\/g, "/");
+      // A pattern such as ../** or an absolute one must not reach outside the workspace.
+      if (path.isAbsolute(rel) || path.posix.normalize(rel).split("/")[0] === "..") continue;
       if (skip(rel)) continue;
       out.push(rel);
       if (out.length >= limit) break;
@@ -365,25 +367,13 @@ export class WorkspaceInstrument implements Instrument {
     }
     const timeoutMs = opts.timeoutMs ?? this.opts.commandTimeoutMs ?? 180_000;
     const env = { ...scrubEnv(process.env, [...(this.opts.passEnv ?? []), ...(opts.passEnv ?? [])]), ...wrapped.env };
-    const result = await new Promise<CommandResult>((resolve) => {
-      const child = spawn(wrapped.command, { cwd, shell: true, env });
-      let stdout = "";
-      let stderr = "";
-      const timer = setTimeout(() => {
-        stderr += `\n[architect] command timed out after ${timeoutMs}ms`;
-        child.kill();
-      }, timeoutMs);
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        resolve({ code: code ?? 1, stdout, stderr, sandbox: sandbox.name });
-      });
-      child.on("error", (err) => {
-        clearTimeout(timer);
-        resolve({ code: 1, stdout, stderr: String(err), sandbox: sandbox.name });
-      });
-    });
+    const ran = await runCommandLine(wrapped.command, { cwd, env, timeoutMs });
+    const result: CommandResult = {
+      code: ran.code,
+      stdout: ran.stdout,
+      stderr: ran.timedOut ? `${ran.stderr}\n[architect] command timed out after ${timeoutMs}ms` : ran.stderr,
+      sandbox: sandbox.name,
+    };
     wrapped.done();
     if (sandbox instanceof RuntimeSandbox) result.stderr = sandbox.annotate(command, result.stderr);
     if (!sandbox.isolating && sandbox.note && sandbox.note !== "sandboxing is off") {
