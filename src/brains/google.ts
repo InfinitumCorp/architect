@@ -272,7 +272,7 @@ export class GoogleBrain implements Brain {
       try {
         return await call(brain);
       } catch (err) {
-        if (err instanceof Error && (err.name === "AbortError" || /cancelled/i.test(err.message))) throw err;
+        if (err instanceof Error && err.name === "AbortError") throw err;
         const msg = err instanceof Error ? err.message : String(err);
         failures.push(msg);
         if (isGeoBlock(err)) {

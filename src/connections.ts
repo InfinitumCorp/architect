@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ConnectionKind = "mcp" | "app" | "site" | "other";
 
@@ -37,21 +37,24 @@ const SECRET_KEYS = /pass|secret|token|key|credential|auth/i;
 
 export class ConnectionStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private connections: Connection[] = [];
 
   constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "connections", "connections.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const raw = await readSealedText(this.rest, this.file, "connections", "connections");
-      const parsed = JSON.parse(raw ?? "");
-      if (Array.isArray(parsed?.connections)) this.connections = parsed.connections;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Connection>(this.rest, this.file, "connections", "connections", "connections").then(
+      (list) => {
+        this.connections = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {

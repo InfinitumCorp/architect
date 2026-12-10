@@ -15,6 +15,7 @@
 import { spawn } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { killTree } from "./proc.js";
 
 export type RunOutcome = "succeeded" | "failed" | "rehearsed" | "handed_off" | "cancelled" | string;
 
@@ -226,7 +227,7 @@ export class RunSupervisor {
   private async hook(command: string, cwd: string, name: string) {
     await new Promise<void>((resolve, reject) => {
       const child = spawn(command, { cwd, shell: true, stdio: "ignore" });
-      const timer = setTimeout(() => child.kill(), this.opts.hookTimeoutMs ?? 120_000);
+      const timer = setTimeout(() => killTree(child), this.opts.hookTimeoutMs ?? 120_000);
       child.on("error", (err) => {
         clearTimeout(timer);
         reject(err);

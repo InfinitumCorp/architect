@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Architect } from "./architect.js";
 import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { ScoreLibrary } from "./library.js";
+import { withFileLock } from "./fs-safe.js";
 import { InputError, now } from "./policy.js";
 import type { Autonomy } from "./types.js";
 
@@ -117,13 +118,15 @@ export class ScheduleStore {
     await mkdir(path.dirname(this.file), { recursive: true });
     await writeSealedText(this.rest, this.file, "schedules", "schedules", JSON.stringify(all, null, 2));
   }
+  /** Read, change and write as one unit, so concurrent edits do not undo each other. */
+  update(change: (all: Schedule[]) => Schedule[]): Promise<void> {
+    return withFileLock(`schedules:${this.file}`, async () => this.saveAll(change(await this.list())));
+  }
   async upsert(s: Schedule) {
-    const all = (await this.list()).filter((x) => x.name !== s.name);
-    all.push(s);
-    await this.saveAll(all);
+    await this.update((all) => [...all.filter((x) => x.name !== s.name), s]);
   }
   async remove(name: string) {
-    await this.saveAll((await this.list()).filter((x) => x.name !== name));
+    await this.update((all) => all.filter((x) => x.name !== name));
   }
 }
 
@@ -140,8 +143,10 @@ export class Scheduler {
   ) {}
 
   start(intervalMs = 30_000) {
-    this.timer = setInterval(() => void this.tick(), intervalMs);
-    void this.tick();
+    // An unreadable schedules file must be reported, not crash the server.
+    const run = () => void this.tick().catch((err) => this.log(`tick failed: ${err instanceof Error ? err.message : err}`));
+    this.timer = setInterval(run, intervalMs);
+    run();
   }
 
   stop() {
@@ -152,6 +157,7 @@ export class Scheduler {
     if (this.ticking) return [];
     this.ticking = true;
     const started: string[] = [];
+    const fired = new Map<string, Pick<Schedule, "lastRunAt" | "lastRunId">>();
     try {
       const all = await this.store.list();
       for (const s of all) {
@@ -165,17 +171,20 @@ export class Scheduler {
             budgetUsd: s.budgetUsd,
             source: `schedule:${s.name}`,
           });
-          s.lastRunAt = now();
-          s.lastRunId = run.id;
+          fired.set(s.name, { lastRunAt: now(), lastRunId: run.id });
           started.push(run.id);
           this.log(`${s.name} → ${run.id}`);
           void this.architect.perform(run).catch((err) => this.log(`${s.name} failed: ${err}`));
         } catch (err) {
-          s.lastRunAt = now(); // do not retry a broken schedule every tick
+          fired.set(s.name, { lastRunAt: now(), lastRunId: s.lastRunId }); // do not retry a broken schedule every tick
           this.log(`${s.name} could not start: ${err instanceof Error ? err.message : err}`);
         }
       }
-      await this.store.saveAll(all);
+      // Starting runs takes a while (planning); record only what changed, on the current list,
+      // so a schedule added, edited or removed meanwhile stays that way.
+      if (fired.size) {
+        await this.store.update((current) => current.map((s) => ({ ...s, ...fired.get(s.name) })));
+      }
     } finally {
       this.ticking = false;
     }

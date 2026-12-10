@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Autonomy } from "./types.js";
-import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface Bot {
   id: string;
@@ -43,21 +43,24 @@ const AUTONOMIES: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
 export class BotStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private bots: Bot[] = [];
 
   constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "bots", "bots.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const raw = await readSealedText(this.rest, this.file, "bots", "bots");
-      const parsed = JSON.parse(raw ?? "");
-      if (Array.isArray(parsed?.bots)) this.bots = parsed.bots;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Bot>(this.rest, this.file, "bots", "bots", "bots").then(
+      (list) => {
+        this.bots = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {

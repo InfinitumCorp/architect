@@ -246,6 +246,7 @@ export class OpenAICompatBrain implements Brain {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs ?? 180_000);
     let http: Response;
+    let text: string;
     try {
       http = await this.f(`${this.opts.baseUrl.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
@@ -257,12 +258,13 @@ export class OpenAICompatBrain implements Brain {
         body: JSON.stringify({ model: this.model, max_tokens: this.opts.maxTokens ?? 8_000, ...body }),
         signal: ctrl.signal,
       });
+      // Inside the time limit too: a gateway can send headers and then stall.
+      text = await http.text();
     } catch (err) {
       throw new ModelCallError(`${this.model}: ${err instanceof Error ? err.message : err}`);
     } finally {
       clearTimeout(timer);
     }
-    const text = await http.text();
     let res: OAResponse;
     try {
       res = text ? (JSON.parse(text) as OAResponse) : {};

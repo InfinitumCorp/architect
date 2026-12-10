@@ -1,0 +1,41 @@
+import { rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+
+const queues = new Map<string, Promise<unknown>>();
+
+/** Runs `fn` after every earlier call with the same key has settled (within this process). */
+export function withFileLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const next = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
+  queues.set(key, next);
+  const release = () => {
+    if (queues.get(key) === next) queues.delete(key);
+  };
+  next.then(release, release);
+  return next;
+}
+
+/**
+ * Replace a file in one step: write beside it, then rename over it. A crash or a full disk
+ * leaves the previous contents intact instead of a half-written file.
+ */
+export async function atomicWrite(file: string, data: Uint8Array | string): Promise<void> {
+  const tmp = path.join(path.dirname(file), `${path.basename(file)}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`);
+  try {
+    await writeFile(tmp, data);
+    // Windows refuses to replace a file another handle is reading (EPERM/EBUSY/EACCES): retry briefly.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(tmp, file);
+        return;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? "";
+        if (attempt >= 20 || !["EPERM", "EBUSY", "EACCES"].includes(code)) throw err;
+        await new Promise((r) => setTimeout(r, 10 + attempt * 10));
+      }
+    }
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
+}

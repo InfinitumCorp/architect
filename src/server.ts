@@ -8,6 +8,7 @@ import type { Architect, PerformOptions } from "./architect.js";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
+import { isLoopbackAddress, openRequestProblem } from "./open-guard.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { expandMentions, findFiles, runShell, webLookupFromEnv } from "./mentions.js";
 import { CodebaseService } from "./code.js";
@@ -218,9 +219,25 @@ export function createArchitectServer(opts: ServerOptions): Server {
   }
   // Optional ticker — OFF unless ARCHITECT_ROUTINES_TICK is set, so nothing runs on its own unasked.
   if (architect.routines && process.env.ARCHITECT_ROUTINES_TICK) {
+    // A routine is marked ran only after planning, which can outlast a tick.
+    const starting = new Set<string>();
     const timer = setInterval(() => {
       void (async () => {
-        try { for (const r of await architect.routines!.due()) background(runRoutine(r).then(() => undefined)); }
+        try {
+          for (const r of await architect.routines!.due()) {
+            if (starting.has(r.id)) continue;
+            starting.add(r.id);
+            background(
+              runRoutine(r)
+                // One that cannot start waits for its next slot instead of retrying every tick.
+                .catch(async (err) => {
+                  await architect.routines!.markRan(r.id);
+                  throw err;
+                })
+                .finally(() => starting.delete(r.id)),
+            );
+          }
+        }
         catch (err) { console.error("[architect] routine tick", err); }
       })();
     }, 60_000);
@@ -326,6 +343,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (parts[0] !== "v1") throw new HttpError(404, "not found");
       const allowed = await access(req, url);
       if (!allowed.ok) throw new HttpError(allowed.status, allowed.error);
+      const refused = allowed.by === "open" ? openRequestProblem(req) : undefined;
+      if (refused) throw new HttpError(403, refused);
 
       const [, resource, id, action, file] = parts;
       const project = opts.workspace ?? architect.workspaceRoot;
@@ -367,7 +386,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       // Proof Receipts™: the local tamper-evident chain of verified outcomes.
       if (resource === "receipts") {
         const { ReceiptLedger } = await import("./receipts.js");
-        const ledger = new ReceiptLedger(architect.store.root);
+        const ledger = new ReceiptLedger(architect.store.root, atRest);
         if (req.method === "GET" && id === "verify") return json(res, 200, await ledger.verify());
         if (req.method === "GET" && id) return json(res, 200, (await ledger.forRun(id)) ?? (() => { throw new HttpError(404, `no receipt for run ${id}`); })());
         if (req.method === "GET") return json(res, 200, await ledger.all());
@@ -849,6 +868,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           }
           if (action === "recover") {
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
+            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             background(architect.recover(id, { budgetUsd: budget(b.budgetUsd) }));
             return json(res, 202, { ok: true });
           }
@@ -1049,6 +1069,5 @@ async function streamEvents(req: IncomingMessage, res: ServerResponse, architect
 
 /** True for requests from this computer. */
 function loopback(req: IncomingMessage): boolean {
-  const a = req.socket.remoteAddress ?? "";
-  return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+  return isLoopbackAddress(req.socket.remoteAddress ?? "");
 }

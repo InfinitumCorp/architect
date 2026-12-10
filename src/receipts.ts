@@ -15,8 +15,11 @@
  *   GET  /v1/receipts/verify           # { ok, length } or { ok: false, brokenAt }
  */
 import { createHash } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import type { AtRest } from "./crypto/atrest.js";
 import { readSealedText, writeSealedText } from "./crypto/atrest.js";
+import { withFileLock } from "./fs-safe.js";
 import type { Run } from "./types.js";
 
 export const GENESIS = "0".repeat(64);
@@ -69,7 +72,12 @@ export class ReceiptLedger {
   }
 
   /** Seal the current run as the next link. Returns the link even when verification failed (marked). */
-  async append(run: Run): Promise<ReceiptLink> {
+  append(run: Run): Promise<ReceiptLink> {
+    // Read, extend and write as one unit: two runs finishing together must not both claim link n.
+    return withFileLock(`ledger:${this.file}`, () => this.appendNow(run));
+  }
+
+  private async appendNow(run: Run): Promise<ReceiptLink> {
     const chain = await this.all();
     const prev = chain.length ? chain[chain.length - 1]!.hash : GENESIS;
     const n = chain.length + 1;
@@ -90,6 +98,7 @@ export class ReceiptLedger {
     };
     const link: ReceiptLink = { ...base, hash: linkHash(base) };
     chain.push(link);
+    await mkdir(path.dirname(this.file), { recursive: true });
     await writeSealedText(this.rest, this.file, "receipts", "ledger", JSON.stringify(chain, null, 2));
     return link;
   }
