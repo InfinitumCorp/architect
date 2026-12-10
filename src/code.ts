@@ -16,6 +16,7 @@ import { truncate } from "./policy.js";
 import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
+import { diffArgs } from "./git-diff.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -130,7 +131,7 @@ export class CodebaseService {
    */
   async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
     const target = relPath ? this.rel(await this.resolve(relPath)) : null;
-    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    const args = diffArgs("HEAD");
     if (target) args.push("--", target);
     return await new Promise((resolve) => {
       execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {

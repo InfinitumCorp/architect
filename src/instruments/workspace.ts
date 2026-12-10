@@ -13,6 +13,7 @@ import {
 } from "../sandbox/runtime.js";
 import type { RunSupervisor } from "../supervisor.js";
 import { aiIgnored } from "../ignore.js";
+import { DIFF_CONFIG, DIFF_FLAGS, dropIgnored } from "../git-diff.js";
 import { loadRules, rulesPrompt } from "../project-rules.js";
 import { lineDiff } from "./diff.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
@@ -322,9 +323,10 @@ export class WorkspaceInstrument implements Instrument {
           return { text: `Path "${raw}" has characters the git diff tool does not accept (only letters, digits, "_-. /" and spaces).`, isError: true };
         }
         const target = raw ? ` -- "${raw}"` : "";
-        const r = await this.run(`git status --short && git diff${target}`, { cwd: root, timeoutMs: 30_000 });
+        const git = ["git", ...DIFF_CONFIG].join(" ");
+        const r = await this.run(`git status --short && ${git} diff ${DIFF_FLAGS.join(" ")}${target}`, { cwd: root, timeoutMs: 30_000 });
         if (r.code !== 0) return { text: `Not a git repository, or git failed: ${truncate(r.stderr, 1_000)}`, isError: true };
-        return { text: truncate(r.stdout || "No uncommitted changes.", 30_000) };
+        return { text: truncate(dropIgnored(r.stdout, await aiIgnored(root)) || "No uncommitted changes.", 30_000) };
       }
       case "workspace_run": {
         const command = String(input.command);

@@ -10,6 +10,7 @@ import path from "node:path";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
+import { diffArgs, dropIgnored } from "./git-diff.js";
 import { runCommandLine } from "./proc.js";
 import { searchFromEnv } from "./search/search.mjs";
 
@@ -87,8 +88,9 @@ const git = (args: string[], cwd: string) =>
 
 /** `@git` (Cursor's @Git): the uncommitted diff against HEAD and the last ten commits, capped. */
 async function gitContext(root: string): Promise<string | undefined> {
-  const [diff, log] = await Promise.all([git(["--no-pager", "diff", "HEAD", "--no-color"], root), git(["--no-pager", "log", "--oneline", "-10"], root)]);
-  if (!diff && !log) return undefined;
+  const [raw, log] = await Promise.all([git(diffArgs("HEAD"), root), git(["--no-pager", "log", "--oneline", "-10"], root)]);
+  if (!raw && !log) return undefined;
+  const diff = dropIgnored(raw, await aiIgnored(root));
   const d = diff.length > PER_FILE ? `${diff.slice(0, PER_FILE)}\n… (${diff.length - PER_FILE} more characters)` : diff;
   return `@git:\nRecent commits:\n${log.trim() || "(none)"}\n\nUncommitted changes:\n\`\`\`diff\n${d.trim() || "(none)"}\n\`\`\``;
 }
