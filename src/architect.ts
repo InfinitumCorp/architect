@@ -131,11 +131,14 @@ export function coverable(run: Run, stepId: string, covers: string[] | undefined
 
 const RUN_TOOL = "workspace_run";
 
-/** Commands the performer ran successfully in this run (latest 20), which the verifier may repeat. */
+/**
+ * Commands the performer ran successfully in this run (latest 20), which the verifier may repeat.
+ * Never an irreversible one: approving `npm publish` once is not approval to publish again.
+ */
 export function repeatableCommands(run: Run): Set<string> {
   const out = new Set<string>();
   for (const a of run.actions) {
-    if (a.tool !== RUN_TOOL || a.stepId === "verify" || a.outcome !== "executed") continue;
+    if (a.tool !== RUN_TOOL || a.stepId === "verify" || a.outcome !== "executed" || a.risk === "irreversible") continue;
     const c = String((a.input as { command?: unknown }).command ?? "").trim();
     if (c) out.add(c);
   }
@@ -453,7 +456,16 @@ ${knowledgePrompt(known)}`;
   /** A follow-up in the same session: a new run that carries the earlier run's outcome as context. */
   async followUp(parentRunId: string, text: string, opts: PerformOptions = {}): Promise<Run> {
     const parent = await this.store.load(parentRunId);
-    return this.start(followUpGoal(text, parent), { ...opts, parentRunId: parent.id });
+    // The session's limits carry over unless the caller sets new ones.
+    const given = Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) as PerformOptions;
+    return this.start(followUpGoal(text, parent), {
+      budgetUsd: parent.budgetUsd,
+      hosts: parent.score.hosts,
+      owner: parent.owner,
+      model: parent.model,
+      ...given,
+      parentRunId: parent.id,
+    });
   }
 
   /** True when the plan is waiting for a person's review (perform it with approvePlan). */
@@ -710,6 +722,8 @@ ${knowledgePrompt(known)}`;
         addUsage(run.usage, res.usage, res.model ?? this.brain.model);
         void this.emitEvent(run.id, "usage", { ...run.usage, model: res.model ?? this.brain.model });
       }
+      // Cancelled while the model was thinking: none of what it asked for runs.
+      if (this.cancelled.has(run.id)) throw new RunCancelled();
       if (res.stop_reason === "refusal") throw new Error("the model declined to continue this step");
       messages.push({ role: "assistant", content: res.content as ContentBlockParam[] });
 
@@ -758,6 +772,7 @@ ${knowledgePrompt(known)}`;
           }
           continue;
         }
+        if (this.cancelled.has(run.id)) throw new RunCancelled();
         actions++;
         results.push(await this.act(run, stepId, use.id, use.name, input, allowed, repeatable));
       }
@@ -1023,6 +1038,8 @@ ${knowledgePrompt(known)}`;
   async recover(runId: string, opts: { budgetUsd?: number } = {}): Promise<Run> {
     const run = await this.store.load(runId);
     if (["succeeded", "rehearsed"].includes(run.status)) throw new Error(`run ${runId} already finished (${run.status})`);
+    // Recover resumes work; it must not be a way around reviewing the plan first.
+    if (this.awaitingPlanReview(run)) throw new Error(`run ${runId} is waiting for plan review`);
     run.usage ??= emptyUsage();
     if (opts.budgetUsd !== undefined) run.budgetUsd = opts.budgetUsd;
     for (const s of run.steps) if (s.status !== "done") s.status = "pending";
@@ -1081,6 +1098,7 @@ ${knowledgePrompt(known)}`;
     run: Run,
     partial: Omit<ApprovalRequest, "id" | "runId" | "createdAt">,
   ): Promise<ApprovalDecision> {
+    if (this.cancelled.has(run.id)) throw new RunCancelled();
     const req: ApprovalRequest = { id: newId("apr"), runId: run.id, createdAt: now(), ...partial };
     const previous = run.status;
     await this.setStatus(run, "awaiting_approval");

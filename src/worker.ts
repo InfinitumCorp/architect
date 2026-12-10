@@ -321,6 +321,7 @@ export class Conductor extends DurableObject<Env> {
           }
           if (action === "recover") {
             if (a.isActive(id)) throw new HttpError(409, "run is still performing");
+            if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             this.background(a.recover(id, { budgetUsd: budget(b.budgetUsd) }));
             return json(202, { ok: true });
           }

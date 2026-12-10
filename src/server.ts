@@ -868,6 +868,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           }
           if (action === "recover") {
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
+            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             background(architect.recover(id, { budgetUsd: budget(b.budgetUsd) }));
             return json(res, 202, { ok: true });
           }

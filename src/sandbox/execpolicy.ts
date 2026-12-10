@@ -67,8 +67,8 @@ export const DEFAULT_RULES: CommandRule[] = [
   r(["git", "filter-branch"], "approve", "rewrites history"),
   r(["git", "branch", ["-D", "--delete"]], "approve", "deletes a branch"),
   r(["rm", ["-r", "-R", "-rf", "-fr", "-Rf", "-fR", "--recursive"]], "approve", "deletes a directory tree"),
-  r(["rmdir"], "approve", "deletes a directory"),
-  r(["del", ["/s", "/S", "/q", "/Q"]], "approve", "deletes files"),
+  r([["rmdir", "rd"]], "approve", "deletes a directory"),
+  r([["del", "erase"], ["/s", "/S", "/q", "/Q"]], "approve", "deletes files"),
   r(["Remove-Item"], "approve", "deletes files"),
   r([["npm", "pnpm", "yarn"], ["publish", "unpublish", "deprecate"]], "approve", "publishes to a package registry"),
   r(["cargo", "publish"], "approve", "publishes to a package registry"),
@@ -140,13 +140,43 @@ interface ParsedLine {
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd", "python", "python3", "node", "iex", "Invoke-Expression"]);
 const DOWNLOADERS = new Set(["curl", "wget", "iwr", "Invoke-WebRequest", "irm", "Invoke-RestMethod"]);
 const WRAPPERS = new Set(["env", "nohup", "time", "nice", "timeout", "xargs", "command", "exec", "npx", "bunx"]);
+/** Shell words that can stand in front of a command: `if x; then git push; fi`, `! git push`. */
+const KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!"]);
+
+/** The option that makes an interpreter run text from the command line. Combined forms count: `bash -lc`. */
+const INLINE_FLAGS: Array<[RegExp, RegExp]> = [
+  [/^(sh|bash|zsh|dash|ksh|fish)$/, /^-[a-zA-Z]*c[a-zA-Z]*$/],
+  [/^(pwsh|powershell)$/, /^[-/](c|com\w*|e|ec|en|enc\w*)$/i],
+  [/^cmd$/, /^\/[ck]/i],
+  [/^python3?$/, /^-[a-zA-Z]*c$/],
+  [/^node$/, /^(-[a-zA-Z]*[ep]|--eval|--print)(=.*)?$/],
+];
+
+/** Options that take the next word as their value, which is therefore not the subcommand: `git -C dir push`. */
+const VALUE_OPTIONS: Record<string, string[]> = {
+  git: ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"],
+  gh: ["-R", "--repo"],
+  kubectl: ["-n", "--namespace", "--context", "--kubeconfig", "--cluster", "--user", "-s", "--server"],
+  docker: ["-H", "--host", "-l", "--log-level", "--context", "--config"],
+  npm: ["--prefix", "-w", "--workspace", "--userconfig", "--registry"],
+  pnpm: ["-C", "--dir", "-F", "--filter", "--prefix"],
+  yarn: ["--cwd"],
+  cargo: ["--manifest-path", "--config", "--color", "-Z"],
+  wrangler: ["-c", "--config", "-e", "--env", "--cwd"],
+  supabase: ["--workdir", "--project-ref", "--profile"],
+};
+
+const SQL_CLIENTS = new Set(["psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "clickhouse-client", "cockroach", "duckdb", "supabase", "wrangler"]);
+const DESTRUCTIVE_SQL = /\b(drop\s+(?:table|database|schema)|truncate\s+table)\b/i;
 
 /**
  * Split a shell line into simple commands and their words. Handles quotes, escapes and the
  * separators `;`, `&&`, `||`, `|`, `&` and newlines. Redirections are dropped from argv.
  * It is deliberately conservative: anything it cannot follow is reported as opaque.
  */
-export function parseCommandLine(line: string): ParsedLine {
+export function parseCommandLine(line: string, dialect: "posix" | "cmd" = "posix"): ParsedLine {
+  // cmd.exe: single quotes and backslashes are ordinary characters, `^` escapes, `;` separates nothing.
+  const cmd = dialect === "cmd";
   const commands: string[][] = [];
   const pipes: boolean[] = []; // pipes[i]: command i receives a pipe from command i-1
   let words: string[] = [];
@@ -180,19 +210,19 @@ export function parseCommandLine(line: string): ParsedLine {
     }
     if (quote === '"') {
       if (c === '"') quote = null;
-      else if (c === "\\" && i + 1 < line.length) word += line[++i];
+      else if (!cmd && c === "\\" && i + 1 < line.length) word += line[++i];
       else {
         if (c === "`" || (c === "$" && line[i + 1] === "(")) opaque ??= "command substitution";
         word += c;
       }
       continue;
     }
-    if (c === "'" || c === '"') {
+    if (c === '"' || (c === "'" && !cmd)) {
       quote = c;
       inWord = true;
       continue;
     }
-    if (c === "\\" && i + 1 < line.length) {
+    if (c === (cmd ? "^" : "\\") && i + 1 < line.length) {
       word += line[++i];
       inWord = true;
       continue;
@@ -208,7 +238,7 @@ export function parseCommandLine(line: string): ParsedLine {
       endCommand(false);
       continue;
     }
-    if (c === ";" || c === "\n" || c === "\r") {
+    if ((c === ";" && !cmd) || c === "\n" || c === "\r") {
       endCommand(false);
       continue;
     }
@@ -249,12 +279,17 @@ export function parseCommandLine(line: string): ParsedLine {
     if (!pipes[i]) continue;
     const prev = baseCommand(commands[i - 1]);
     const cur = baseCommand(commands[i]);
-    if (DOWNLOADERS.has(prev[0] ?? "") && SHELLS.has(cur[0] ?? "")) pipeToShell = true;
+    if (!SHELLS.has(cur[0] ?? "")) continue;
+    if (DOWNLOADERS.has(prev[0] ?? "")) pipeToShell = true;
+    // With no script file to run, the interpreter runs whatever is piped in: `echo "git push" | sh`.
+    if (cur.slice(1).every((a) => a.startsWith("-")) || cur.includes("-s")) opaque ??= `${cur[0]} runs piped text`;
   }
-  for (const argv of commands) {
-    const head = programName(argv[0] ?? "");
-    if (head === "eval" || head === "source" || head === ".") opaque ??= `${head} runs text the parser cannot see`;
-    if (SHELLS.has(head) && argv.some((a) => a === "-c" || a === "-Command" || a === "/c" || a === "-e")) {
+  for (const raw of commands) {
+    const argv = baseCommand(raw);
+    const head = argv[0] ?? "";
+    if (head === "eval" || head === "source" || raw[0] === ".") opaque ??= `${head || "."} runs text the parser cannot see`;
+    const name = head.toLowerCase();
+    if (INLINE_FLAGS.some(([program, flag]) => program.test(name) && argv.slice(1).some((a) => flag.test(a)))) {
       opaque ??= `${head} runs an inline script`;
     }
   }
@@ -271,7 +306,7 @@ function programName(word: string): string {
 function baseCommand(argv: string[]): string[] {
   let i = 0;
   for (;;) {
-    while (i < argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i])) i++;
+    while (i < argv.length && (KEYWORDS.has(argv[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i]))) i++;
     const head = programName(argv[i] ?? "");
     if (!WRAPPERS.has(head)) break;
     i++;
@@ -301,16 +336,30 @@ export function ruleMatches(rule: CommandRule, argv: string[]): boolean {
       continue;
     }
     // A subcommand token must be the next word that is not a flag.
-    while (at < argv.length && argv[at].startsWith("-")) at++;
+    const takesValue = VALUE_OPTIONS[argv[0].toLowerCase()] ?? [];
+    while (at < argv.length && argv[at].startsWith("-")) at += takesValue.includes(argv[at]) ? 2 : 1;
     if (at >= argv.length || !tokenMatches(token, argv[at])) return false;
     at++;
   }
   return true;
 }
 
-/** Decide a whole shell line. The strictest decision of all its commands wins. */
-export function evaluateCommand(line: string, policy: CommandPolicy = DEFAULT_POLICY): CommandEvaluation {
-  const parsed = parseCommandLine(line);
+/**
+ * Decide a whole shell line. The strictest decision of all its commands wins. On Windows the line
+ * runs under cmd.exe, so it is read both ways and the stricter reading counts.
+ */
+export function evaluateCommand(
+  line: string,
+  policy: CommandPolicy = DEFAULT_POLICY,
+  platform: NodeJS.Platform = process.platform,
+): CommandEvaluation {
+  const posix = decide(parseCommandLine(line), line, policy);
+  if (platform !== "win32") return posix;
+  const windows = decide(parseCommandLine(line, "cmd"), line, policy);
+  return RANK[windows.decision] > RANK[posix.decision] ? windows : posix;
+}
+
+function decide(parsed: ParsedLine, line: string, policy: CommandPolicy): CommandEvaluation {
   let decision: CommandDecision = parsed.commands.length ? "allow" : policy.defaultDecision;
   let reason = "no rule matched";
   const raise = (d: CommandDecision, why: string) => {
@@ -321,6 +370,9 @@ export function evaluateCommand(line: string, policy: CommandPolicy = DEFAULT_PO
   };
   if (parsed.pipeToShell) raise("deny", "piping a download into an interpreter is not allowed");
   if (parsed.opaque) raise(policy.opaqueDecision, parsed.opaque);
+  if (DESTRUCTIVE_SQL.test(line) && parsed.commands.some((c) => SQL_CLIENTS.has(baseCommand(c)[0] ?? ""))) {
+    raise("approve", "destroys database tables");
+  }
   for (const raw of parsed.commands) {
     const argv = baseCommand(raw);
     let matched = false;
