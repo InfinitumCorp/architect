@@ -23,6 +23,9 @@ const SKIP = new Set([
 ]);
 const MAX_FILE = 2_000_000;
 const MAX_READ = 400_000;
+/** The largest files a model is shown whole. It rewrites whole files, so it must never see only part of one. */
+const MAX_INLINE_EDIT = 120_000;
+const MAX_CONTEXT_FILE = 60_000;
 
 export interface TreeNode {
   name: string;
@@ -233,6 +236,10 @@ export class CodebaseService {
     const full = await this.resolve(relPath);
     await mkdir(path.dirname(full), { recursive: true });
     const before = await readFile(full, "utf8").catch(() => "");
+    // The editor was given only the start of a large file: saving that back would delete the rest.
+    if (before.length > MAX_READ && /\n…\[truncated \d+ chars\]/.test(content)) {
+      throw new Error(`${relPath} is larger than the editor can load, so saving would cut it off`);
+    }
     // Editors and models write \n; keep a file's CRLF endings so only real changes show.
     const out = usesCrlf(before) ? toCrlf(content) : content;
     await writeFile(full, out, "utf8");
@@ -286,13 +293,16 @@ export class CodebaseService {
     const rel = this.rel(full);
     await this.assertAiAllowed(rel);
     const before = await readFile(full, "utf8").catch(() => "");
+    if (before.length > MAX_INLINE_EDIT) {
+      throw new Error(`${rel} is larger than ${MAX_INLINE_EDIT / 1000}k characters, too large for an AI rewrite`);
+    }
     const brain = this.brainOf(args.model);
     const region =
       args.selection && args.selection.end > args.selection.start
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${before}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -314,7 +324,7 @@ export class CodebaseService {
       if (!full || ignored(this.rel(full))) continue;
       const text = await readFile(full, "utf8").catch(() => null);
       if (text === null || text.includes("\0")) continue;
-      ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
+      ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, MAX_CONTEXT_FILE)}`);
     }
     const system = COMPOSER_SYSTEM;
     const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
@@ -324,6 +334,9 @@ export class CodebaseService {
       files.map(async (f) => {
         const full = await this.resolve(f.path);
         const before = await readFile(full, "utf8").catch(() => "");
+        if (before.length > MAX_CONTEXT_FILE) {
+          throw new Error(`${this.rel(full)} is larger than ${MAX_CONTEXT_FILE / 1000}k characters, too large for an AI rewrite`);
+        }
         return { path: this.rel(full), before, after: f.content, diff: lineDiff(before, f.content, this.rel(full)) };
       }),
     );

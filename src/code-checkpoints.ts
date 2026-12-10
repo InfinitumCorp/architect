@@ -30,7 +30,11 @@ export class CheckpointStore {
     const files: Checkpoint["files"] = [];
     for (const p of [...new Set(paths)].slice(0, 200)) {
       const full = await this.code.resolve(p);
-      const content = await readFile(full, "utf8").catch(() => null);
+      // Only a missing file counts as missing: restoring would delete one that merely failed to read.
+      const content = await readFile(full, "utf8").catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return null;
+        throw err;
+      });
       files.push({ path: this.code.rel(full), existed: content !== null, content: content ?? "" });
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
