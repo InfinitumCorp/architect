@@ -23,7 +23,7 @@ describe("extension manifest", () => {
       await writeFile(path.join(dir, "manifest.json"), JSON.stringify(m));
       expect(await checkManifest(dir)).toEqual(['permission "scripting" is never used']);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });

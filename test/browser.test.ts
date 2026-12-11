@@ -57,7 +57,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser.dispose();
   server.close();
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const refFor = (snapshot: string, needle: string) => {

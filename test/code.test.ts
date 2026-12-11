@@ -30,7 +30,7 @@ describe("CodebaseService", () => {
     await mkdir(path.join(dir, "node_modules", "x"), { recursive: true });
     await writeFile(path.join(dir, "node_modules", "x", "i.js"), "ignore");
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("lists a tree, folders first, skipping node_modules", async () => {
     const svc = new CodebaseService(dir);
@@ -83,7 +83,7 @@ describe("CodebaseService", () => {
       expect(d.diff).toContain("-export const a = 1;");
       expect(d.diff).toContain("+export const a = 2;");
     } finally {
-      await rm(repo, { recursive: true, force: true });
+      await rm(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
     // A plain (non-git) folder reports no history rather than throwing.
     const plain = await new CodebaseService(dir).diff();

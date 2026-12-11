@@ -7,7 +7,7 @@ import { MemoryStore, withMemory } from "../src/memory.js";
 describe("MemoryStore", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), "mem-")); });
-  afterEach(async () => rm(dir, { recursive: true, force: true }));
+  afterEach(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("keeps shared user facts apart from per-agent facts, scoped per owner", async () => {
     const m = new MemoryStore(dir);

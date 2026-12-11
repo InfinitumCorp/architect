@@ -32,7 +32,7 @@ describe("public HTTP", () => {
 
 describe("workspace confinement", () => {
   let dir: string;
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("writes a dotted name and refuses a symlink that leaves the workspace", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "architect-safe-"));

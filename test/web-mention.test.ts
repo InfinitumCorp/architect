@@ -11,7 +11,7 @@ describe("@web mention", () => {
     await mkdir(path.join(dir, "web"));
     await writeFile(path.join(dir, "web", "index.html"), "<p>hi</p>");
   });
-  afterAll(async () => rm(dir, { recursive: true, force: true }));
+  afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   const queries: string[] = [];
   const web: WebLookup = async (q) => {

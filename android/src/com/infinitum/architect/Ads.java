@@ -13,6 +13,9 @@ import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -29,6 +32,10 @@ final class Ads {
     private final FrameLayout slot;
     private final AtomicBoolean started = new AtomicBoolean(false);
     private AdView banner;
+    private InterstitialAd interstitial;
+    private long lastInterstitialShownMs = 0L;
+    /** Never show interstitials more often than this. */
+    private static final long INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000L;
     /** Grey plate behind the banner. No brand hue. */
     private static final int BANNER_BG = Color.parseColor("#eceff3");
 
@@ -63,7 +70,7 @@ final class Ads {
         if (!started.compareAndSet(false, true)) return;
         new Thread(() -> {
             MobileAds.initialize(activity, status -> {});
-            activity.runOnUiThread(this::loadBanner);
+            activity.runOnUiThread(() -> { loadBanner(); loadInterstitial(); });
         }).start();
     }
 
@@ -92,6 +99,48 @@ final class Ads {
         banner.loadAd(new AdRequest.Builder().build());
     }
 
+    /**
+     * Preload an interstitial. Only debuggable builds have a unit (Google's TEST interstitial);
+     * release builds have none until Architect gets its own, so nothing loads there.
+     */
+    private void loadInterstitial() {
+        String unit = AdsConfig.interstitialUnit(activity);
+        if (unit == null || activity.isFinishing() || activity.isDestroyed()) return;
+        InterstitialAd.load(activity, unit, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+            @Override
+            public void onAdLoaded(InterstitialAd ad) {
+                interstitial = ad;
+                ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                    @Override
+                    public void onAdDismissedFullScreenContent() {
+                        interstitial = null;
+                        loadInterstitial();
+                    }
+
+                    @Override
+                    public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError e) {
+                        interstitial = null;
+                    }
+                });
+            }
+
+            @Override
+            public void onAdFailedToLoad(LoadAdError error) {
+                interstitial = null;
+            }
+        });
+    }
+
+    /** Show a loaded interstitial at a natural break (e.g. after a finished run), at most once per cooldown. */
+    boolean showInterstitialIfReady() {
+        if (interstitial == null || activity.isFinishing() || activity.isDestroyed()) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastInterstitialShownMs < INTERSTITIAL_COOLDOWN_MS) return false;
+        lastInterstitialShownMs = now;
+        interstitial.show(activity);
+        return true;
+    }
+
     @SuppressWarnings("deprecation")
     private AdSize adaptiveSize() {
         DisplayMetrics m = activity.getResources().getDisplayMetrics();
@@ -110,6 +159,7 @@ final class Ads {
     void destroy() {
         if (banner != null) banner.destroy();
         banner = null;
+        interstitial = null;
         slot.removeAllViews();
         slot.setVisibility(View.GONE);
     }

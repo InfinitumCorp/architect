@@ -75,7 +75,7 @@ describe("@-mentions and ! commands", () => {
     await writeFile(path.join(root, "README.md"), "# Demo\n");
     await writeFile(path.join(root, "node_modules", "x", "button.js"), "ignored");
   });
-  afterAll(() => rm(root, { recursive: true, force: true }));
+  afterAll(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("finds files by name, skipping dependency folders", async () => {
     expect(await findFiles(root, "butt")).toEqual(["src/ui/Button.tsx"]);
@@ -144,13 +144,13 @@ describe("composer endpoints", () => {
     // Idle keep-alive sockets would otherwise hold server.close() past the hook timeout.
     (server as Server & { closeIdleConnections?: () => void }).closeIdleConnections?.();
     await new Promise((r) => server.close(r));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("lists models, files and offers ! commands from this computer", async () => {
     expect(await (await call("/v1/models")).json()).toEqual({
       default: "auto",
-      options: [{ id: "auto", label: "claude-opus-5-5" }],
+      options: [{ id: "auto", label: "claude-opus-5-5" }, { id: "think", label: "Think" }],
       files: true,
       shell: true,
       code: true,

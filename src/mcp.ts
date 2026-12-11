@@ -210,13 +210,15 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     "architect_deep_search",
     {
       title: "DeepSearch the web",
-      description: "Research a question on the web: plans several searches, merges the sources and answers citing them as [n].",
-      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional() },
+      description:
+        "Research a question on the web: plans several searches, merges the sources and answers citing them as [n]. " +
+        "deeper: true (DeeperSearch) runs a second round of searches for what the first round missed.",
+      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional(), deeper: z.boolean().optional() },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (a) => {
       try {
-        return json(await client.deepSearch(a.query, a.context));
+        return json(await client.deepSearch(a.query, a.context, { deeper: a.deeper }));
       } catch (err) {
         return fail(err);
       }
@@ -241,6 +243,23 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
+    "architect_code_search",
+    {
+      title: "Search the codebase",
+      description: "Codebase search in the Architect server's project (like Cursor's @Codebase): the passages most relevant to a question, ranked by keyword relevance. Ignored files are never searched.",
+      inputSchema: { query: z.string().min(1).max(300), max: z.number().int().min(1).max(50).default(8) },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeSearch(a.query, a.max));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "architect_code_review",
     {
       title: "Review uncommitted changes",
@@ -251,6 +270,44 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     async (a) => {
       try {
         return json(await client.codeReview(a.path));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_generate_rules",
+    {
+      title: "Generate project rules",
+      description:
+        "Propose one .mdc project rule file (stack, conventions, build/test commands, pitfalls) from the project's manifest, README and layout. " +
+        "Returns the file and its diff; writes nothing.",
+      inputSchema: { instruction: z.string().max(4000).optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.generateRules(a.instruction));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_user_rules",
+    {
+      title: "Read or set your user rules",
+      description:
+        "Your standing instructions for every Architect run and edit (like Cursor's User Rules or Grok's custom instructions). " +
+        "Without text: read them. With text: replace them (empty text clears them).",
+      inputSchema: { text: z.string().max(4000).optional() },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async (a) => {
+      try {
+        return json(a.text === undefined ? await client.userRules() : await client.setUserRules(a.text));
       } catch (err) {
         return fail(err);
       }

@@ -6,7 +6,7 @@ import { installOpenClaw, installSkill, mcpAddArgs, OPENCLAW_SKILL, printableMcp
 
 let dir: string;
 beforeAll(async () => (dir = await mkdtemp(path.join(tmpdir(), "architect-openclaw-"))));
-afterAll(() => rm(dir, { recursive: true, force: true }));
+afterAll(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 const reg = { cli: "/opt/architect/dist/cli.js", url: "http://localhost:7337", node: "/usr/bin/node" };
 

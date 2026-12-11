@@ -9,6 +9,9 @@ import { createArchitectServer } from "../src/server.js";
 import { createConjure, createConjureRoutes } from "../src/conjure/conjure.mjs";
 import { ScriptedBrain } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 const sent: any[] = [];
 const fakeConjure = (async (_url: string, init: RequestInit) => {
   const p = { id: "pr_7", product: "architect", question: "will the migration finish by Friday?", agents: 8, rounds: 2, stats: [], createdAt: "2026-11-08T00:00:00Z", poles: { for: "it finishes", against: "no" } };
@@ -27,7 +30,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const H = { authorization: "Bearer secret", "content-type": "application/json" };

@@ -15,6 +15,7 @@ import { ActivityLog } from "./activity.js";
 import { RoutineStore } from "./routines.js";
 import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
+import { UserRulesStore } from "./user-rules.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
 import { RunStore } from "./store.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
@@ -83,6 +84,7 @@ export type { Routine } from "./routines.js";
 export { BotStore } from "./bots.js";
 export type { Bot } from "./bots.js";
 export { ConnectionStore, withConnections } from "./connections.js";
+export { UserRulesStore, withUserRules, userRulesPrompt, USER_RULES_MAX } from "./user-rules.js";
 export type { Connection, ConnectionKind } from "./connections.js";
 
 export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
@@ -144,6 +146,7 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
     routines: opts.routines ?? new RoutineStore(dataDir, atRest),
     bots: opts.bots ?? new BotStore(dataDir, atRest),
     connections: opts.connections ?? new ConnectionStore(dataDir, atRest),
+    userRules: opts.userRules ?? new UserRulesStore(dataDir),
   });
 }
 

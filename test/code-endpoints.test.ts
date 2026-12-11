@@ -42,7 +42,7 @@ describe("coding IDE HTTP endpoints", () => {
   });
   afterAll(async () => {
     await new Promise((r) => server.close(r));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("writes and reads a file over HTTP (PUT then GET)", async () => {
@@ -76,6 +76,25 @@ describe("coding IDE HTTP endpoints", () => {
     expect((await call("/v1/code/restore", { method: "POST", body: JSON.stringify({ checkpoint: "cp_000000000000" }) })).status).toBe(404);
   });
 
+  it("applies an approved inline diff strictly, checkpoints it, and refuses a stale one", async () => {
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: "src/p.ts", content: "const a = 1;\nconst b = 2;\n" }) });
+    const diff = ["--- a/src/p.ts", "+++ b/src/p.ts", "@@ -1,2 +1,2 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", ""].join("\n");
+    const ok = await call("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff }) });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { checkpoint: string }).checkpoint).toMatch(/^cp_/);
+    const read = async () => ((await (await call("/v1/code/file?path=src/p.ts")).json()) as { content: string }).content;
+    expect(await read()).toBe("const a = 1;\nconst b = 3;\n");
+    const stale = await call("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff }) });
+    expect(stale.status).toBe(400);
+    expect(await read()).toBe("const a = 1;\nconst b = 3;\n");
+  });
+
+  it("searches the codebase for relevant passages", async () => {
+    const r = (await (await call("/v1/code/codebase?q=readme%20hi")).json()) as { hits: Array<{ path: string; startLine: number }> };
+    expect(r.hits[0]).toEqual(expect.objectContaining({ path: "readme.md", startLine: 1 }));
+    expect(((await (await call("/v1/code/codebase?q=")).json()) as { hits: unknown[] }).hits).toEqual([]);
+  });
+
   it("finds symbols in the project", async () => {
     const r = (await (await call("/v1/code/symbols?q=a")).json()) as { symbols: Array<{ name: string; path: string }> };
     expect(r.symbols).toContainEqual(expect.objectContaining({ name: "a", path: "src/a.ts" }));
@@ -84,5 +103,14 @@ describe("coding IDE HTTP endpoints", () => {
   it("refuses a path outside the project", async () => {
     const r = await call("/v1/code/file?path=../escape.txt");
     expect(r.status).toBe(400);
+  });
+
+  it("checks the AI action routes' input: commit message, terminal command, explain", async () => {
+    const cm = await call("/v1/code/commit-message", { method: "POST", body: "{}" });
+    expect(cm.status).toBe(200);
+    expect(await cm.json()).toMatchObject({ git: false, empty: true, message: "" });
+    expect((await call("/v1/code/terminal", { method: "POST", body: JSON.stringify({ request: " " }) })).status).toBe(400);
+    expect((await call("/v1/code/explain", { method: "POST", body: "{}" })).status).toBe(400);
+    expect((await call("/v1/code/debug", { method: "POST", body: JSON.stringify({ output: "" }) })).status).toBe(400);
   });
 });

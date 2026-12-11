@@ -9,6 +9,9 @@ import { createArchitectServer } from "../src/server.js";
 import { createOpenClaw, createOpenClawRoutes } from "../src/openclaw/openclaw.mjs";
 import { ScriptedBrain } from "./helpers.js";
 
+// These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
+process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+
 const sent: any[] = [];
 const gateway = (async (_url: string, init: RequestInit) => {
   sent.push(JSON.parse(String(init.body)));
@@ -37,7 +40,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r()))));
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const H = { authorization: "Bearer secret", "content-type": "application/json" };
