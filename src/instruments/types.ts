@@ -67,7 +67,8 @@ export function validateInput(schema: JsonSchemaObject, input: unknown): Record<
     if (!(key in obj)) throw new ToolInputError(`missing required field "${key}"`);
   }
   for (const [key, value] of Object.entries(obj)) {
-    const prop = schema.properties[key] as { type?: string; enum?: unknown[] } | undefined;
+    // Own properties only: "constructor" or "__proto__" must not pass as declared fields.
+    const prop = (Object.hasOwn(schema.properties, key) ? schema.properties[key] : undefined) as { type?: string; enum?: unknown[] } | undefined;
     if (!prop) {
       if (schema.additionalProperties === false) throw new ToolInputError(`unknown field "${key}"`);
       continue;

@@ -107,3 +107,11 @@ describe("MCP server", () => {
     expect(r.isError).toBe(true);
   });
 });
+
+describe("summarizeRun", () => {
+  it("reports no spend for a run saved before usage was tracked", async () => {
+    const { summarizeRun } = await import("../src/mcp.js");
+    const run = { id: "run_x", status: "failed", autonomy: "accompaniment", score: { goal: "g", summary: "s", steps: [] }, steps: [], actions: [], updatedAt: "" };
+    expect(summarizeRun(run as never).spendUsd).toBe(0);
+  });
+});

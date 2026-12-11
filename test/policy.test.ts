@@ -68,6 +68,13 @@ describe("validateInput", () => {
     expect(() => validateInput(schema, { url: 3 })).toThrow(/string/);
     expect(() => validateInput(schema, "nope")).toThrow();
   });
+
+  it("does not take inherited names for declared fields", () => {
+    const strict = { ...schema, additionalProperties: false };
+    for (const key of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(() => validateInput(strict, JSON.parse(`{"url":"https://x",${JSON.stringify(key)}:"y"}`)), key).toThrow(/unknown field/);
+    }
+  });
 });
 
 describe("TriggerRouter", () => {

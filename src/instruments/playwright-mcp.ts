@@ -83,11 +83,14 @@ function hostAllowed(url: string, hosts: string[]): boolean {
   if (!hosts.length) return true;
   let host: string;
   try {
-    host = new URL(url).hostname.toLowerCase();
+    host = new URL(url).hostname.toLowerCase().replace(/\.+$/, "");
   } catch {
     return false;
   }
-  return hosts.some((h) => host === h.toLowerCase() || host.endsWith(`.${h.toLowerCase()}`));
+  return hosts.some((h) => {
+    const rule = h.toLowerCase().replace(/\.+$/, "");
+    return host === rule || host.endsWith(`.${rule}`);
+  });
 }
 
 export class PlaywrightMcpInstrument implements Instrument {

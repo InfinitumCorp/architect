@@ -15,6 +15,9 @@ import { PERMISSIONS, type Run } from "./types.js";
 
 const TERMINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
 
+/** Runs saved before usage was tracked have none; they spent nothing that was recorded. */
+const spendOf = (run: Run) => Number((run.usage?.costUsd ?? 0).toFixed(4));
+
 /** A compact, model-friendly view of a run. */
 export function summarizeRun(run: Run) {
   return {
@@ -30,7 +33,7 @@ export function summarizeRun(run: Run) {
     verdict: run.verdict && { passed: run.verdict.passed, summary: run.verdict.summary, criteria: run.verdict.criteria },
     error: run.error,
     actions: run.actions.length,
-    spendUsd: Number(run.usage.costUsd.toFixed(4)),
+    spendUsd: spendOf(run),
     budgetUsd: run.budgetUsd,
     updatedAt: run.updatedAt,
   };
@@ -147,7 +150,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     async (a) => {
       try {
         const runs = await client.listRuns(a.limit ?? 20);
-        return json(runs.map((r) => ({ id: r.id, status: r.status, goal: r.score.goal, spendUsd: Number(r.usage.costUsd.toFixed(4)), updatedAt: r.updatedAt })));
+        return json(runs.map((r) => ({ id: r.id, status: r.status, goal: r.score.goal, spendUsd: spendOf(r), updatedAt: r.updatedAt })));
       } catch (err) {
         return fail(err);
       }
