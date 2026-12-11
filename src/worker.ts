@@ -341,9 +341,12 @@ export class Conductor extends DurableObject<Env> {
             return json(202, { ok: true });
           }
           if (action === "encore") {
+            if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            this.background(a.encore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd)));
-            return json(202, { ok: true });
+            // Compose first, so an unknown run is a 404 and the caller learns the new run's id.
+            const next = await a.prepareEncore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd));
+            this.background(a.perform(next));
+            return json(202, { ok: true, runId: next.id });
           }
           if (action === "comments") {
             const text = String(b.text ?? "");

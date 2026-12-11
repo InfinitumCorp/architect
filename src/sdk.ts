@@ -95,7 +95,7 @@ export class ArchitectClient {
     return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/recover`, { budgetUsd });
   }
   encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/encore`, { inputs, autonomy });
+    return this.req<{ ok: true; runId: string }>("POST", `/v1/runs/${encodeURIComponent(runId)}/encore`, { inputs, autonomy });
   }
   cancel(runId: string) {
     return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/cancel`, {});

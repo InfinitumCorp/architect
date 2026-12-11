@@ -912,8 +912,9 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (action === "encore") {
             if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            background(architect.encore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd)));
-            return json(res, 202, { ok: true });
+            const next = await architect.prepareEncore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd));
+            background(architect.perform(next));
+            return json(res, 202, { ok: true, runId: next.id });
           }
           if (action === "comments") {
             const text = String(b.text ?? "");

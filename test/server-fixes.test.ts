@@ -63,6 +63,18 @@ describe("server", () => {
     await expect(architect.encore(run.id, {})).rejects.toThrow(/plan review/);
   });
 
+  it("encore answers with the new run's id, and 404 for a run that does not exist", async () => {
+    expect((await call(`/v1/runs/run_doesnotexist/encore`, { method: "POST", body: "{}" })).status).toBe(404);
+    const run = await architect.start("look");
+    await architect.store.save({ ...run, status: "succeeded" });
+    const res = await call(`/v1/runs/${run.id}/encore`, { method: "POST", body: "{}" });
+    expect(res.status).toBe(202);
+    const { runId } = (await res.json()) as { runId: string };
+    expect(runId).toMatch(/^run_/);
+    expect(runId).not.toBe(run.id);
+    expect((await architect.store.load(runId)).parentRunId).toBe(run.id);
+  });
+
   it("answers 409, not 202, when a finished run is recovered", async () => {
     const run = await architect.start("look");
     await architect.store.save({ ...run, status: "succeeded" });

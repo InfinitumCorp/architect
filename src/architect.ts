@@ -1015,6 +1015,11 @@ ${knowledgePrompt(known)}`;
 
   /** Rerun a Score with new inputs. */
   async encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
+    return this.perform(await this.prepareEncore(runId, inputs, autonomy, budgetUsd));
+  }
+
+  /** The new run for an encore, composed but not yet performing (so an API can answer with its id first). */
+  async prepareEncore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
     const prev = await this.store.load(runId);
     // Like recover, a rerun must not be a way around reviewing the plan first.
     if (this.awaitingPlanReview(prev)) throw new Error(`run ${runId} is waiting for plan review`);
@@ -1026,7 +1031,7 @@ ${knowledgePrompt(known)}`;
       parentRunId: prev.id,
     });
     await this.emitEvent(run.id, "run.encore", { from: prev.id, inputs });
-    return this.perform(run);
+    return run;
   }
 
   /**
