@@ -43,11 +43,15 @@ function send(res: ServerResponse, status: number, data: unknown) {
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
-  let raw = "";
+  // Collect bytes and decode once: a character split across two chunks would become U+FFFD.
+  const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 1_000_000) throw new Error("body too large");
+    size += (chunk as Buffer).length;
+    if (size > 1_000_000) throw new Error("body too large");
+    chunks.push(chunk as Buffer);
   }
+  const raw = Buffer.concat(chunks).toString("utf8");
   const parsed = raw ? JSON.parse(raw) : {};
   return typeof parsed === "object" && parsed && !Array.isArray(parsed) ? parsed : {};
 }
@@ -57,7 +61,9 @@ export function createActionHandler(opts: ActionHandlerOptions) {
   const base = (opts.basePath ?? "/architect/v1").replace(/\/$/, "");
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (!url.pathname.startsWith(`${base}/actions`)) return false;
+    const rest = url.pathname.slice(`${base}/actions`.length);
+    // ".../actionsfoo" is not this contract's path.
+    if (!url.pathname.startsWith(`${base}/actions`) || (rest && !rest.startsWith("/"))) return false;
 
     if (opts.token) {
       const got = Buffer.from(req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "");

@@ -45,6 +45,25 @@ describe("a product's own risk declaration", () => {
   });
 });
 
+describe("action adapter", () => {
+  it("keeps non-ASCII payloads intact across chunks and ignores look-alike paths", async () => {
+    let got: unknown;
+    const handler = createActionHandler({ actions: { echo: { description: "e", risk: "read", run: (p) => ((got = p), {}) } } });
+    const server = createServer((req, res) => void handler(req, res).then((h) => h || res.writeHead(404).end()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/architect/v1`;
+    try {
+      const text = "привет ".repeat(30_000); // well over one 64 KiB chunk
+      const res = await fetch(`${base}/actions/echo`, { method: "POST", body: JSON.stringify({ payload: { text } }) });
+      expect(res.status).toBe(200);
+      expect((got as { text: string }).text).toBe(text);
+      expect((await fetch(`${base}/actionsfoo`, { method: "POST", body: "{}" })).status).toBe(404);
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("Cumulus ID owner matching", () => {
   it("does not let a handle stand in for an email address", () => {
     const impostor = { cid: "cid_x", username: "mallory", handle: "william@cumuluscloud.app", email: "m@example.com" };
