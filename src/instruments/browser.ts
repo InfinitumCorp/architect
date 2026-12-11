@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { hostRefusal } from "../agentic.js";
 import { classifyByLabel, truncate } from "../policy.js";
+import type { Score } from "../types.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 export interface BrowserInstrumentOptions {
@@ -70,6 +72,9 @@ export class BrowserInstrument implements Instrument {
   private browser?: Browser;
   private context?: BrowserContext;
   private page?: Page;
+  /** The context the load guard is installed on, and the lists of the run now using the browser. */
+  private guarded?: BrowserContext;
+  private runHosts?: Score["hosts"];
 
   constructor(private opts: BrowserInstrumentOptions = {}) {}
 
@@ -190,18 +195,31 @@ export class BrowserInstrument implements Instrument {
         viewport: this.opts.viewport ?? { width: 1280, height: 860 },
         storageState,
       });
-      // A click, a redirect or a script can leave the allowed hosts as surely as browser_navigate:
-      // every page load (top level and frames) is held to the same list.
-      if (this.opts.allowedHosts?.length) {
-        await this.context.route("**/*", (route) => {
-          const req = route.request();
-          if (!req.isNavigationRequest() || this.hostAllowed(req.url())) return route.continue();
-          return route.abort("blockedbyclient");
-        });
-      }
     }
+    await this.guardContext();
     this.page = await this.context.newPage();
     return this.page;
+  }
+
+  /**
+   * A click, a redirect or a script can leave the allowed hosts as surely as browser_navigate:
+   * every page load (top level and frames) is held to the Score's hosts and the run's own lists.
+   * Installed once a list exists, so a browser without any keeps its usual speed.
+   */
+  private async guardContext() {
+    if (!this.context || this.guarded === this.context) return;
+    if (!this.opts.allowedHosts?.length && !this.runHosts?.allow?.length && !this.runHosts?.block?.length) return;
+    this.guarded = this.context;
+    await this.context.route("**/*", (route) => {
+      const req = route.request();
+      if (!req.isNavigationRequest() || this.mayLoad(req.url())) return route.continue();
+      return route.abort("blockedbyclient");
+    });
+  }
+
+  /** Whether a page may load: inside the Score's allowed hosts and past the current run's allow and block lists. */
+  mayLoad(url: string): boolean {
+    return this.hostAllowed(url) && !hostRefusal({ url }, this.runHosts);
   }
 
   private locator(page: Page, ref: string) {
@@ -246,7 +264,9 @@ export class BrowserInstrument implements Instrument {
   }
 
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
+    this.runHosts = ctx.hosts;
     const page = await this.ensurePage();
+    await this.guardContext();
     switch (tool) {
       case "browser_navigate": {
         const url = String(input.url);
