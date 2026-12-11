@@ -28,7 +28,15 @@ function globToRegExp(glob: string): string {
         i += slash ? 2 : 1;
       } else out += "[^/]*";
     } else if (c === "?") out += "[^/]";
-    else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    else if (c === "[" && glob.indexOf("]", i + 2) > i) {
+      // A character class, as in .gitignore: [abc], [a-z], [!abc] (never matching "/").
+      const end = glob.indexOf("]", i + 2);
+      let set = glob.slice(i + 1, end);
+      const not = set.startsWith("!") || set.startsWith("^");
+      if (not) set = set.slice(1);
+      out += `(?!/)[${not ? "^" : ""}${set.replace(/[\\\]^]/g, "\\$&")}]`;
+      i = end;
+    } else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
   return out;
 }
@@ -48,8 +56,9 @@ export function parseIgnore(text: string): Rule[] {
     line = line.replace(/^\/+/, "").replace(/\*{3,}/g, "**").replace(/(?:\*\*\/)+/g, "**/").replace(/(?:\/\*\*)+$/, "/**");
     if (line.length > 500) continue;
     const body = globToRegExp(line);
-    // A match covers the path itself and everything under it.
-    rules.push({ re: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}(?:/.*)?$`, FOLD_CASE ? "i" : ""), negate, dirOnly });
+    // Only the path itself: what is under a matched folder is covered by isIgnored's folder check.
+    // ("!public" must not re-include public/a.secret, which git keeps ignored.)
+    rules.push({ re: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}$`, FOLD_CASE ? "is" : "s"), negate, dirOnly });
   }
   return rules;
 }
@@ -64,17 +73,24 @@ function normalizeRel(rel: string): string {
   return p === "." ? "" : p;
 }
 
-/** True when the forward-slash relative path is ignored. `isDir` tells folder-only rules apart. */
+/**
+ * True when the forward-slash relative path is ignored. `isDir` tells folder-only rules apart.
+ * As in git, nothing inside an ignored folder can be re-included: `dir/` then `!dir/keep.txt`
+ * leaves dir/keep.txt ignored.
+ */
 export function isIgnored(rules: Rule[], rel: string, isDir = false): boolean {
   const p = normalizeRel(rel);
   if (!p) return false;
+  const parts = p.split("/");
+  for (let i = 1; i < parts.length; i++) if (matches(rules, parts.slice(0, i).join("/"), true)) return true;
+  return matches(rules, p, isDir);
+}
+
+function matches(rules: Rule[], p: string, isDir: boolean): boolean {
   let ignored = false;
   for (const r of rules) {
-    if (r.dirOnly && !isDir) {
-      // A folder rule still covers files inside that folder.
-      const parent = p.split("/").slice(0, -1).join("/");
-      if (!parent || !r.re.test(parent)) continue;
-    } else if (!r.re.test(p)) continue;
+    if (r.dirOnly && !isDir) continue; // files inside the folder are covered by the folder check
+    if (!r.re.test(p)) continue;
     ignored = !r.negate;
   }
   return ignored;

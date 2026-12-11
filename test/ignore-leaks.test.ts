@@ -62,3 +62,22 @@ describe("@git leaves ignored files out", () => {
     expect(out).not.toContain("hidden-change");
   });
 });
+
+describe("ignore rules follow gitignore where it keeps files hidden", () => {
+  const ig = (rules: string, p: string) => isIgnored(parseIgnore(rules), p);
+  it("matches names with line breaks", () => {
+    expect(ig(".env", "a\nb/.env")).toBe(true);
+    expect(ig("secrets", "secrets/a\u2028b.txt")).toBe(true);
+  });
+  it("understands character classes", () => {
+    expect(ig("secret[0-9].txt", "secret1.txt")).toBe(true);
+    expect(ig("secret[0-9].txt", "secretx.txt")).toBe(false);
+    expect(ig("a[!b]c", "axc")).toBe(true);
+  });
+  it("never re-includes a file inside an ignored folder", () => {
+    expect(ig("dir/\n!dir/keep.txt", "dir/keep.txt")).toBe(true);
+    expect(ig("*.secret\n!public", "public/a.secret")).toBe(true);
+    expect(ig("*\n!*/\n!*.ts", "src/a.ts")).toBe(false);
+    expect(ig("*\n!*/\n!*.ts", "src/a.js")).toBe(true);
+  });
+});
