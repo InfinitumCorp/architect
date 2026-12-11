@@ -45,6 +45,16 @@ describe("Cumulus ID access", () => {
     expect(isCidOwner(null, ["c1"])).toBe(false);
   });
 
+  it("never matches an owner email the issuer says is unconfirmed", () => {
+    expect(isCidOwner({ cid: "C1", email: "a@b.co", emailVerified: false }, ["a@b.co"])).toBe(false);
+    // An issuer that uses emails as usernames carries the same unconfirmed address there.
+    expect(isCidOwner({ cid: "C1", username: "a@b.co", emailVerified: false }, ["a@b.co"])).toBe(false);
+    expect(isCidOwner({ cid: "C1", email: "a@b.co", emailVerified: true }, ["a@b.co"])).toBe(true);
+    // A cid or username owner entry is not about the email.
+    expect(isCidOwner({ cid: "C1", username: "will", emailVerified: false }, ["will"])).toBe(true);
+    expect(isForeverAdmin({ cid: "x", email: FOREVER_ADMIN, emailVerified: false })).toBe(false);
+  });
+
   it("admits the machine token and owner Cumulus IDs, and nobody else", async () => {
     const opts = { apiToken: "machine", owners: ["william"], verify, tokenMatches: same };
     expect(await checkAccess("machine", opts)).toMatchObject({ ok: true, by: "token" });
@@ -101,6 +111,18 @@ describe("Cumulus ID access", () => {
     expect(await v("bad token with spaces")).toBeNull();
     expect(await v(OWNER)).toBeNull();
     expect(calls).toHaveLength(2);
+  });
+
+  it("carries the issuer's email_verified into the profile", async () => {
+    const { jwk, sign } = await keys();
+    const info = (extra: Record<string, unknown>) =>
+      (async (url: string) =>
+        url.endsWith("/certs")
+          ? new Response(JSON.stringify({ keys: [jwk] }))
+          : new Response(JSON.stringify({ sub: "cid_7c1e", email: "w@cumuluscloud.app", ...extra }))) as unknown as typeof fetch;
+    expect(await createCidVerifier({ issuer: ISSUER, fetch: info({ email_verified: false }) })(await sign())).toMatchObject({ emailVerified: false });
+    expect(await createCidVerifier({ issuer: ISSUER, fetch: info({ email_verified: true }) })(await sign())).toMatchObject({ emailVerified: true });
+    expect((await createCidVerifier({ issuer: ISSUER, fetch: info({}) })(await sign()))?.emailVerified).toBeUndefined();
   });
 
   it("refuses another issuer, client, type, key, expiry or subject without asking userinfo", async () => {

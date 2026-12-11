@@ -31,6 +31,8 @@ export interface CidProfile {
   username?: string;
   handle?: string;
   email?: string;
+  /** False when the issuer says the email address was never confirmed (absent: not stated). */
+  emailVerified?: boolean;
   name?: string;
 }
 
@@ -49,7 +51,9 @@ export function isCidOwner(profile: CidProfile | null, owners: readonly string[]
   const ids = lower([profile.cid, profile.username, profile.handle, profile.email]);
   // An email address in the list is never matched by a handle, which a person can type freely.
   const forEmail = lower([profile.cid, profile.username, profile.email]);
-  return owners.some((o) => (/^[^@\s]+@[^@\s]+$/.test(o) ? forEmail : ids).includes(o));
+  // Nor by an address the issuer says is unconfirmed: anyone can sign up claiming an owner's email
+  // (and an issuer that uses emails as usernames carries the same unconfirmed address there).
+  return owners.some((o) => (/^[^@\s]+@[^@\s]+$/.test(o) ? profile.emailVerified !== false && forEmail.includes(o) : ids.includes(o)));
 }
 
 const JWT = /^[A-Za-z0-9_-]{2,4000}\.[A-Za-z0-9_-]{2,4000}\.[A-Za-z0-9_-]{2,400}$/;
@@ -181,6 +185,7 @@ export function createCidVerifier(
               username: str(p.preferred_username) ?? str(p.username),
               handle: str(p.handle),
               email: str(p.email),
+              emailVerified: typeof p.email_verified === "boolean" ? p.email_verified : p.email_verified === "false" ? false : undefined,
               name: str(p.name),
             };
           }
