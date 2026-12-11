@@ -18,6 +18,7 @@ import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
 import { AtRest } from "./crypto/atrest.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
 import { RunStore, type RunStoreLike } from "./store.js";
+import { withFileLock } from "./fs-safe.js";
 import { ReceiptLedger } from "./receipts.js";
 import { addUsage, emptyUsage, estimateCost, type TurnUsage } from "./usage.js";
 import {
@@ -475,12 +476,14 @@ ${knowledgePrompt(known)}`;
 
   /** A person approved the plan: record it and perform the run. */
   async approvePlan(runId: string, by?: string): Promise<Run> {
-    const run = await this.store.load(runId);
-    if (run.status !== "composed") throw new Error(`run is ${run.status}`);
-    run.planReview = { ...(run.planReview ?? { required: true, reason: "reviewed" }), approvedAt: now(), by };
-    await this.persist(run);
-    await this.emitEvent(run.id, "plan.approved", { by });
-    return run;
+    return withFileLock(`run:${runId}`, async () => {
+      const run = await this.store.load(runId);
+      if (run.status !== "composed") throw new Error(`run is ${run.status}`);
+      run.planReview = { ...(run.planReview ?? { required: true, reason: "reviewed" }), approvedAt: now(), by };
+      await this.persist(run);
+      await this.emitEvent(run.id, "plan.approved", { by });
+      return run;
+    });
   }
 
   // ───────────────────────────── Comments & knowledge ─────────────────────────────
@@ -490,15 +493,18 @@ ${knowledgePrompt(known)}`;
    * performs, the comment reaches the performer on its next turn without stopping the run.
    */
   async comment(runId: string, target: string, text: string, by?: string): Promise<RunComment> {
-    const run = this.live.get(runId) ?? (await this.store.load(runId));
-    const clean = text.trim().slice(0, 4_000);
-    if (!clean) throw new Error("comment text is required");
-    if (!validTarget(run, target)) throw new Error(`unknown comment target ${target}`);
-    const c: RunComment = { id: newId("cmt"), target, text: clean, by, at: now() };
-    (run.comments ??= []).push(c);
-    await this.persist(run);
-    await this.emitEvent(run.id, "comment", { ...c });
-    return c;
+    // One at a time per run: two comments loading their own copies would each save over the other.
+    return withFileLock(`run:${runId}`, async () => {
+      const run = this.live.get(runId) ?? (await this.store.load(runId));
+      const clean = text.trim().slice(0, 4_000);
+      if (!clean) throw new Error("comment text is required");
+      if (!validTarget(run, target)) throw new Error(`unknown comment target ${target}`);
+      const c: RunComment = { id: newId("cmt"), target, text: clean, by, at: now() };
+      (run.comments ??= []).push(c);
+      await this.persist(run);
+      await this.emitEvent(run.id, "comment", { ...c });
+      return c;
+    });
   }
 
   /** Rule files (AGENTS.md, CLAUDE.md, .cursorrules…) from the instruments that have them. */
@@ -1005,7 +1011,10 @@ ${knowledgePrompt(known)}`;
   /** Rerun a Score with new inputs. */
   async encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
     const prev = await this.store.load(runId);
+    // Like recover, a rerun must not be a way around reviewing the plan first.
+    if (this.awaitingPlanReview(prev)) throw new Error(`run ${runId} is waiting for plan review`);
     const run = await this.prepare(prev.score, {
+      owner: prev.owner,
       inputs,
       autonomy: autonomy ?? prev.autonomy,
       budgetUsd: budgetUsd ?? prev.budgetUsd,
@@ -1022,7 +1031,7 @@ ${knowledgePrompt(known)}`;
    */
   async prepare(
     base: Score,
-    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string } = {},
+    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string; owner?: string } = {},
   ): Promise<Run> {
     const known = new Set(this.instruments.map((i) => i.name));
     const score: Score = {
@@ -1037,6 +1046,7 @@ ${knowledgePrompt(known)}`;
       parentRunId: opts.parentRunId,
       budgetUsd: opts.budgetUsd,
       source: opts.source,
+      owner: opts.owner,
     });
     await this.store.save(run);
     await this.emitEvent(run.id, "run.composed", { score, estimate: this.estimate(score), budgetUsd: run.budgetUsd });

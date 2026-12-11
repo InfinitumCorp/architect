@@ -177,7 +177,9 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
   // in this map carries the original task and the agents still to run; when it succeeds, the next agent
   // starts as a follow-up. A run that pauses for approval or fails does not chain until it succeeds.
-  const teams = new Map<string, { task: string; rest: string[] }>();
+  // The limits the person set on the first run (permissions, review, autonomy) hold for every agent after it.
+  type Limits = { permissions?: Permission[]; review?: ReviewPolicy; autonomy?: Autonomy };
+  const teams = new Map<string, { task: string; rest: string[]; limits: Limits }>();
   architect.on("event", (ev) => {
     if (ev.type !== "run.status" || (ev.data as { status?: string }).status !== "succeeded") return;
     const t = teams.get(ev.runId);
@@ -187,10 +189,17 @@ export function createArchitectServer(opts: ServerOptions): Server {
     const agent = nextId ? scalvsAgent(nextId) : undefined;
     if (!agent) return;
     background(
-      architect.followUp(ev.runId, scalvsGoal(agent, t.task), { autonomy: agent.autonomy, permissions: agent.permissions }).then((run) => {
-        if (rest.length) teams.set(run.id, { task: t.task, rest });
-        return architect.perform(run);
-      }),
+      architect
+        .followUp(ev.runId, scalvsGoal(agent, t.task), {
+          autonomy: t.limits.autonomy ?? agent.autonomy,
+          permissions: t.limits.permissions ? agent.permissions.filter((p) => t.limits.permissions!.includes(p)) : agent.permissions,
+          review: t.limits.review,
+        })
+        .then(async (run) => {
+          if (rest.length) teams.set(run.id, { ...t, rest });
+          // Waiting for review: it chains on once a person approves it and it succeeds.
+          if (!architect.awaitingPlanReview(run)) await architect.perform(run);
+        }),
     );
   });
 
@@ -274,7 +283,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // A bad HRVST_USAGE_ENDPOINT stops the server at start rather than sending tokens somewhere unsafe.
   usageEndpoint(process.env);
   return createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // A request line like "GET //" is not a URL; thrown here it would be unhandled and stop the server.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      return json(res, 400, { error: "bad request path" });
+    }
     const parts = url.pathname.split("/").filter(Boolean);
     try {
       if (url.pathname === "/api/labyrinth") return await serveNodeLabyrinthProxy(req, res, opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT, "architect");
@@ -829,7 +844,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
             throw err;
           });
           // Register the rest of the team so it chains when this run succeeds.
-          if (team.length > 1) teams.set(run.id, { task, rest: team.slice(1) });
+          if (team.length > 1) {
+            const chosen = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : parsed.autonomy;
+            teams.set(run.id, { task, rest: team.slice(1), limits: { permissions: permissions(b.permissions), review, autonomy: chosen } });
+          }
           // Activity trail: note the run was started, and how it was staffed.
           void architect.activity?.record({
             owner: memOwner, kind: "run.started", runId: run.id, agent: agent?.id,
@@ -852,9 +870,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (req.method === "GET" && action === "events") return await streamEvents(req, res, architect, id);
         if (req.method === "GET" && action === "evidence" && file) {
           if (!/^[\w.-]+\.png$/.test(file)) throw new HttpError(400, "bad evidence name");
-          res.writeHead(200, { "content-type": "image/png" });
           // Through the store so a sealed (inf512-v1) evidence file is decrypted on the way out.
-          res.end(await architect.store.getFile(id, `evidence/${file}`));
+          // Read before the headers, so a missing file is a 404 rather than an empty image.
+          const png = await architect.store.getFile(id, `evidence/${file}`).catch((err: unknown) => {
+            if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new HttpError(404, `no evidence file ${file}`);
+            throw err;
+          });
+          res.writeHead(200, { "content-type": "image/png" });
+          res.end(png);
           return;
         }
         if (req.method === "POST") {
@@ -873,6 +896,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
+            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
             background(architect.encore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd)));
             return json(res, 202, { ok: true });
