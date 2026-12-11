@@ -520,13 +520,15 @@ ${knowledgePrompt(known)}`;
 
   // ───────────────────────────── Perform ─────────────────────────────
 
-  async perform(run: Run): Promise<Run> {
+  /** `onStarted` fires once the run is recorded as performing. */
+  async perform(run: Run, onStarted?: () => void): Promise<Run> {
     if (this.active.has(run.id)) throw new Error(`run ${run.id} is already performing`);
     this.active.add(run.id);
     this.live.set(run.id, run);
     this.cancelled.delete(run.id);
     try {
       await this.setStatus(run, "performing");
+      onStarted?.();
       for (const step of run.score.steps) {
         const state = run.steps.find((s) => s.id === step.id)!;
         if (state.status === "done" || state.status === "skipped") continue;
@@ -1054,7 +1056,7 @@ ${knowledgePrompt(known)}`;
   }
 
   /** Resume after a failed step without repeating completed work. */
-  async recover(runId: string, opts: { budgetUsd?: number } = {}): Promise<Run> {
+  async recover(runId: string, opts: { budgetUsd?: number; onStarted?: () => void } = {}): Promise<Run> {
     const run = await this.store.load(runId);
     if (["succeeded", "rehearsed"].includes(run.status)) throw new Error(`run ${runId} already finished (${run.status})`);
     // Recover resumes work; it must not be a way around reviewing the plan first.
@@ -1065,7 +1067,7 @@ ${knowledgePrompt(known)}`;
     run.error = undefined;
     run.verdict = undefined;
     await this.emitEvent(run.id, "run.recovering", {});
-    return this.perform(run);
+    return this.perform(run, opts.onStarted);
   }
 
   /** Package the run's state so a person can take over. */

@@ -322,7 +322,9 @@ export class Conductor extends DurableObject<Env> {
           if (action === "recover") {
             if (a.isActive(id)) throw new HttpError(409, "run is still performing");
             if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
-            this.background(a.recover(id, { budgetUsd: budget(b.budgetUsd) }));
+            const budgetUsd = budget(b.budgetUsd);
+            // Answer once the run is performing again, so the caller does not read its old final status.
+            await new Promise<void>((started) => this.background(a.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(202, { ok: true });
           }
           if (action === "encore") {
@@ -418,6 +420,8 @@ export class Conductor extends DurableObject<Env> {
       }
       live = true;
       for (const ev of buffered.splice(0)) send(ev);
+      // Tells a reader the stored log is over: a final status seen before this may be an earlier attempt's.
+      writer.write(enc.encode(": replayed\n\n")).catch(() => stop());
     } catch (err) {
       stop();
       throw err;

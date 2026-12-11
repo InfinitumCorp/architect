@@ -892,7 +892,9 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (action === "recover") {
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
             if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
-            background(architect.recover(id, { budgetUsd: budget(b.budgetUsd) }));
+            const budgetUsd = budget(b.budgetUsd);
+            // Answer once the run is performing again, so the caller does not read its old final status.
+            await new Promise<void>((started) => background(architect.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
@@ -1085,6 +1087,8 @@ async function streamEvents(req: IncomingMessage, res: ServerResponse, architect
     }
     live = true;
     for (const ev of buffered.splice(0)) send(ev);
+    // Tells a reader the stored log is over: a final status seen before this may be an earlier attempt's.
+    if (open) res.write(": replayed\n\n");
   } catch (err) {
     stop();
     throw err;
