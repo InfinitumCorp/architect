@@ -26,7 +26,8 @@ const GEO_COOLDOWN_MS = 3_600_000;
 const DEFAULT_COOLDOWN_MS = 60_000;
 /** A zero-quota 429 means this model has no free-tier quota at all (Pro on the free plan). */
 const NO_QUOTA_COOLDOWN_MS = 24 * 3_600_000;
-const ZERO_QUOTA = /limit:\s*0\b|"limit"\s*:\s*0\b|check your plan and billing/i;
+// Only an explicit zero limit: Google's ordinary per-minute 429 also says "check your plan and billing".
+const ZERO_QUOTA = /limit:\s*0\b|"limit"\s*:\s*0\b/i;
 
 /** How long a failed model sits out: a day with no quota, else Retry-After, else a minute (503 "high demand"). */
 export function cooldownFor(err: unknown, retryAfterMs?: number): number {

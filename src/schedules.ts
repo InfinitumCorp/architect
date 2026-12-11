@@ -44,14 +44,35 @@ export interface Schedule {
 export function inWindow(s: Schedule, at: Date): boolean {
   const w = s.window;
   if (!w) return true;
-  if (w.days?.length && !w.days.includes(at.getDay())) return false;
-  if (!w.from || !w.to) return true;
+  const onDay = (day: number) => !w.days?.length || w.days.includes(day);
+  if (!w.from || !w.to) return onDay(at.getDay());
   const [fh, fm] = w.from.split(":").map(Number);
   const [th, tm] = w.to.split(":").map(Number);
   const f = fh! * 60 + fm!;
   const t = th! * 60 + tm!;
   const m = at.getHours() * 60 + at.getMinutes();
-  return f <= t ? m >= f && m < t : m >= f || m < t;
+  if (f <= t) return onDay(at.getDay()) && m >= f && m < t;
+  // A span past midnight belongs to the day it started on: Friday 22:00–06:00 includes Saturday 02:00.
+  if (m >= f) return onDay(at.getDay());
+  return m < t && onDay((at.getDay() + 6) % 7);
+}
+
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/**
+ * Parse "mon,wed" / "monday,friday" / "1,5". An unknown day is an error: silently dropping it
+ * could leave no day limit at all, and the schedule would then run every day.
+ */
+export function parseWeekdays(list: string): number[] {
+  return list
+    .split(",")
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean)
+    .map((d) => {
+      const n = /^[0-6]$/.test(d) ? Number(d) : DAY_NAMES.findIndex((name) => name === d || name.slice(0, 3) === d);
+      if (n < 0) throw new InputError(`unknown weekday "${d}" (use sun,mon,…,sat or 0-6)`);
+      return n;
+    });
 }
 
 export function isDue(s: Schedule, at: Date): boolean {
@@ -87,7 +108,7 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     for (const t of [w.from, w.to]) {
       if (t && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new InputError(`window time "${t}" must be HH:MM`);
     }
-    if (w.from === w.to) throw new InputError('window from and to must differ (use no window for "any time")');
+    if (w.from && w.from === w.to) throw new InputError('window from and to must differ (use no window for "any time")');
   }
   return {
     name: s.name,
@@ -122,8 +143,13 @@ export class ScheduleStore {
   update(change: (all: Schedule[]) => Schedule[]): Promise<void> {
     return withFileLock(`schedules:${this.file}`, async () => this.saveAll(change(await this.list())));
   }
+  /** Editing a schedule keeps its run history, so it does not fire again or overlap its own run. */
   async upsert(s: Schedule) {
-    await this.update((all) => [...all.filter((x) => x.name !== s.name), s]);
+    await this.update((all) => {
+      const old = all.find((x) => x.name === s.name);
+      const kept = { ...s, lastRunAt: s.lastRunAt ?? old?.lastRunAt, lastRunId: s.lastRunId ?? old?.lastRunId };
+      return [...all.filter((x) => x.name !== s.name), kept];
+    });
   }
   async remove(name: string) {
     await this.update((all) => all.filter((x) => x.name !== name));

@@ -5,7 +5,7 @@
  */
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type TurnRequest, type TurnResult } from "../brain.js";
 import { z } from "zod";
-import type { TurnUsage } from "../usage.js";
+import { sumUsage, type TurnUsage } from "../usage.js";
 import { DRAFT_EXAMPLE, ModelCallError, extractJson, isSchemaEcho, unwrapDraft } from "./openai.js";
 
 export interface AnthropicCompatOptions {
@@ -93,13 +93,15 @@ export class AnthropicCompatBrain implements Brain {
     const sys = `${system}\n\nReply with only a JSON object matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(ScoreDraftSchema))}\nSame shape as this example: ${JSON.stringify(DRAFT_EXAMPLE)}`;
     const messages: Array<{ role: "user" | "assistant"; content: string }> = [{ role: "user", content: prompt }];
     let last = "";
+    let spent: TurnUsage | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
       const { res, usage } = await this.send({ system: sys, messages });
+      spent = sumUsage(spent, usage);
       const text = (res.content ?? []).map((c) => c.text ?? "").join("");
       try {
         const parsed = extractJson(text);
         if (isSchemaEcho(parsed)) throw new Error("you returned the JSON Schema itself");
-        return { draft: ScoreDraftSchema.parse(unwrapDraft(parsed)), usage, model: res.model ?? this.model };
+        return { draft: ScoreDraftSchema.parse(unwrapDraft(parsed)), usage: spent, model: res.model ?? this.model };
       } catch (err) {
         last = err instanceof Error ? err.message.slice(0, 300) : String(err);
         messages.push({ role: "assistant", content: text || "{}" }, { role: "user", content: `That was not valid: ${last}. Reply with only the corrected JSON object.` });

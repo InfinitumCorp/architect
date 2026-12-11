@@ -23,7 +23,7 @@ import { createArchitectServer } from "./server.js";
 import { readFile } from "node:fs/promises";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
-import { ScheduleStore, Scheduler, validateSchedule } from "./schedules.js";
+import { ScheduleStore, Scheduler, parseWeekdays, validateSchedule } from "./schedules.js";
 import { RouterBrain } from "./brains/router.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
 import { writeGeoSettings } from "./geo/settings.js";
@@ -437,15 +437,9 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       }
       if (sub === "remove") return schedules.remove(required(rest[1], "name"));
       if (sub === "add") {
-        const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
         let window: { days?: number[]; from?: string; to?: string } | undefined;
         if (values.from || values.to || values.days) {
-          const days = (values.days ?? "")
-            .split(",")
-            .map((d) => d.trim().toLowerCase())
-            .filter(Boolean)
-            .map((d) => (/^\d$/.test(d) ? Number(d) : WEEKDAYS.indexOf(d)))
-            .filter((n) => n >= 0);
+          const days = parseWeekdays(values.days ?? "");
           window = { ...(days.length ? { days } : {}), ...(values.from ? { from: values.from } : {}), ...(values.to ? { to: values.to } : {}) };
         }
         const s = validateSchedule({

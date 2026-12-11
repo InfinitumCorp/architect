@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type MessageParam, type TurnRequest, type TurnResult } from "../brain.js";
-import type { TurnUsage } from "../usage.js";
+import { sumUsage, type TurnUsage } from "../usage.js";
 
 export interface OpenAICompatOptions {
   /** e.g. http://localhost:20128/v1 (OmniRoute), http://localhost:11434/v1 (Ollama). */
@@ -299,16 +299,18 @@ export class OpenAICompatBrain implements Brain {
     ];
     let lastErr = "";
     let lastContent = "";
+    let spent: TurnUsage | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (lastErr) messages.push({ role: "user", content: `That was not valid: ${lastErr}. Reply with only the corrected JSON object, with every required field at the top level.` });
       const { res, usage, model } = await this.chat({ messages, response_format: { type: "json_object" } });
+      spent = sumUsage(spent, usage);
       const content = res.choices?.[0]?.message?.content ?? "";
       try {
         lastContent = content;
         const parsed = extractJson(content);
         if (isSchemaEcho(parsed)) throw new SchemaEcho();
         const draft = ScoreDraftSchema.parse(unwrapDraft(parsed));
-        return { draft, usage, model };
+        return { draft, usage: spent, model };
       } catch (err) {
         lastErr =
           err instanceof SchemaEcho

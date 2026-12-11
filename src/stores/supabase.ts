@@ -89,7 +89,7 @@ export class SupabaseRunStore implements RunStoreLike {
 
   /** Saves for one run go out in order, so a slow earlier save never overwrites a later one. */
   save(run: Run): Promise<void> {
-    const doc = JSON.parse(JSON.stringify(run)) as Run;
+    const doc = forJsonb(run);
     const prev = this.writes.get(run.id) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(() => this.rpc<void>("architect_save_run", { p_run: doc }));
     this.writes.set(run.id, next);
@@ -116,7 +116,7 @@ export class SupabaseRunStore implements RunStoreLike {
   }
 
   async appendEvent(ev: RunEvent) {
-    await this.rpc<void>("architect_append_event", { p_event: ev });
+    await this.rpc<void>("architect_append_event", { p_event: forJsonb(ev) });
   }
 
   async events(runId: string): Promise<RunEvent[]> {
@@ -138,6 +138,16 @@ export class SupabaseRunStore implements RunStoreLike {
     const bin = atob(b64.replace(/\s/g, ""));
     return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   }
+}
+
+const UNSTORABLE = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * A JSON copy that Postgres jsonb accepts. Tool output can hold NUL bytes (binary downloads) or half
+ * an emoji (cut by truncation); jsonb rejects both, which would leave the run stuck unsaved.
+ */
+function forJsonb<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (_k, v) => (typeof v === "string" ? v.replace(UNSTORABLE, "\uFFFD") : v))) as T;
 }
 
 function toBase64(bytes: Uint8Array): string {
