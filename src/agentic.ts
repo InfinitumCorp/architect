@@ -157,31 +157,52 @@ export function knowledgePrompt(items: KnowledgeItem[]): string {
 
 // ───────────────────────────── Host lists ─────────────────────────────
 
+/** A URL's host, lower case and without the trailing dot DNS allows ("evil.com." is "evil.com"). */
 const host = (u: string) => {
   try {
-    return new URL(u).hostname.toLowerCase();
+    return new URL(u).hostname.toLowerCase().replace(/\.+$/, "");
   } catch {
     return undefined;
   }
 };
 const matches = (h: string, rule: string) => {
-  const r = rule.toLowerCase().replace(/^\*\./, "");
+  const r = rule.toLowerCase().replace(/^\*\./, "").replace(/\.+$/, "");
   return h === r || h.endsWith(`.${r}`);
 };
+const URL_KEY = /url|href|endpoint|link|origin/i;
 
-/** Any URL field in a tool's input must pass the run's allow and block lists. Returns the reason when it does not. */
+/**
+ * Any URL field in a tool's input must pass the run's allow and block lists. Returns the reason when it does not.
+ * Nested fields count too ({ request: { url } }, { links: [...] }): a URL is checked under the nearest named key.
+ */
 export function hostRefusal(input: Record<string, unknown>, hosts: Score["hosts"]): string | undefined {
   if (!hosts || (!hosts.allow?.length && !hosts.block?.length)) return undefined;
-  for (const [k, v] of Object.entries(input)) {
+  const check = (key: string, v: unknown, depth: number): string | undefined => {
+    if (depth > 6) return undefined;
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        const why = check(key, item, depth + 1);
+        if (why) return why;
+      }
+      return undefined;
+    }
+    if (v && typeof v === "object") {
+      for (const [k, inner] of Object.entries(v)) {
+        const why = check(k, inner, depth + 1);
+        if (why) return why;
+      }
+      return undefined;
+    }
     // Only fields that address a location (url, href, endpoint…), so file contents that mention a URL still pass.
-    if (!/url|href|endpoint|link|origin/i.test(k)) continue;
-    if (typeof v !== "string" || !/^https?:\/\//i.test(v)) continue;
-    const h = host(v);
+    if (!URL_KEY.test(key)) return undefined;
+    if (typeof v !== "string" || !/^\s*(https?|wss?):\/\//i.test(v)) return undefined;
+    const h = host(v.trim());
     if (!h) return `unreadable URL ${v}`;
     if (hosts.block?.some((r) => matches(h, r))) return `${h} is on this run's block list`;
     if (hosts.allow?.length && !hosts.allow.some((r) => matches(h, r))) return `${h} is not on this run's allow list`;
-  }
-  return undefined;
+    return undefined;
+  };
+  return check("", input, 0);
 }
 
 export function hostList(v: unknown): string[] | undefined {

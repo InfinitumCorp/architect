@@ -920,6 +920,7 @@ ${knowledgePrompt(known)}`;
       runDir: this.store.runDir(run.id),
       putFile: (rel, data) => this.store.putFile(run.id, rel, data),
       addEvidence: (e) => this.addEvidence(run, stepId, e),
+      hosts: run.score.hosts,
     };
   }
 

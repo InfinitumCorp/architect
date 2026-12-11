@@ -1,7 +1,9 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { hostRefusal } from "../agentic.js";
 import { truncate } from "../policy.js";
-import type { Instrument, ToolOutput, ToolSpec } from "./types.js";
+import type { Score } from "../types.js";
+import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 const BLOCKED_V4: Array<[string, number]> = [
   ["0.0.0.0", 8],
@@ -115,7 +117,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session/i;
 
 /** Follow redirects by hand, so every hop is checked, with the usual rules for what carries over. */
-export async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
+export async function fetchPublic(start: URL, init: RequestInit, hosts?: Score["hosts"]): Promise<Response> {
   let url = start;
   let method = init.method ?? "GET";
   let body = init.body;
@@ -126,6 +128,9 @@ export async function fetchPublic(start: URL, init: RequestInit): Promise<Respon
     const location = res.headers.get("location");
     if (!location) throw new Error("redirect without a location");
     const next = await assertPublicUrl(new URL(location, url).toString());
+    // A redirect must not carry the request to a host the run's own lists refuse.
+    const refused = hostRefusal({ url: next.toString() }, hosts);
+    if (refused) throw new Error(`redirect refused: ${refused}`);
     // As browsers do: 303 (and 301/302 after a POST) continues as a GET without the body.
     if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === "POST")) {
       method = "GET";
@@ -200,7 +205,7 @@ export class HttpInstrument implements Instrument {
     },
   ];
 
-  async execute(tool: string, input: Record<string, unknown>): Promise<ToolOutput> {
+  async execute(tool: string, input: Record<string, unknown>, ctx?: ToolContext): Promise<ToolOutput> {
     const url = await assertPublicUrl(String(input.url));
     // Host in any spelling (HOST too) is the target's; a caller's Content-Type replaces the default.
     const headers = Object.fromEntries(Object.entries((input.headers ?? {}) as Record<string, string>).filter(([k]) => k.toLowerCase() !== "host"));
@@ -210,7 +215,7 @@ export class HttpInstrument implements Instrument {
       headers: tool === "http_send" && input.body && !typed ? { "content-type": "application/json", ...headers } : headers,
       body: tool === "http_send" ? (input.body as string | undefined) : undefined,
       signal: AbortSignal.timeout(30_000),
-    });
+    }, ctx?.hosts);
     const { text: body } = await readCapped(res);
     return { text: `HTTP ${res.status} ${res.statusText}\n${truncate(body, 20_000)}`, isError: !res.ok };
   }

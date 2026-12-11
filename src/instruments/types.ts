@@ -1,4 +1,4 @@
-import type { Evidence, EvidenceKind, Permission, Risk } from "../types.js";
+import type { Evidence, EvidenceKind, Permission, Risk, Score } from "../types.js";
 
 export interface JsonSchemaObject {
   type: "object";
@@ -24,6 +24,8 @@ export interface ToolContext {
   /** Save a file with the run (evidence, handoff state), by path relative to the run. */
   putFile(rel: string, data: Uint8Array | string): Promise<void>;
   addEvidence(e: { kind: EvidenceKind; label: string; content?: string; path?: string }): Evidence;
+  /** The run's allow and block lists, for tools that reach further hosts than their input names (redirects). */
+  hosts?: Score["hosts"];
 }
 
 export interface ToolImage {

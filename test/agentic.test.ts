@@ -52,6 +52,17 @@ describe("host lists", () => {
     expect(hostRefusal({ content: "see https://evil.test/" }, { allow: ["acme.io"] })).toBeUndefined();
     expect(hostRefusal({ endpoint: "https://evil.test/api" }, { allow: ["acme.io"] })).toMatch(/allow list/);
   });
+
+  it("cannot be dodged with a trailing dot, a nested field or a websocket URL", () => {
+    expect(hostRefusal({ url: "https://ads.example.com./x" }, { block: ["example.com"] })).toMatch(/block list/);
+    expect(hostRefusal({ url: "https://example.com../" }, { block: ["example.com"] })).toMatch(/block list/);
+    expect(hostRefusal({ url: "https://shop.acme.io./" }, { allow: ["acme.io."] })).toBeUndefined();
+    expect(hostRefusal({ request: { url: "https://evil.test/" } }, { allow: ["acme.io"] })).toMatch(/allow list/);
+    expect(hostRefusal({ links: ["https://acme.io/", "https://evil.test/"] }, { allow: ["acme.io"] })).toMatch(/allow list/);
+    expect(hostRefusal({ fields: [{ name: "x", value: "https://evil.test/" }] }, { allow: ["acme.io"] })).toBeUndefined();
+    expect(hostRefusal({ url: "wss://evil.test/socket" }, { block: ["evil.test"] })).toMatch(/block list/);
+    expect(hostRefusal({ url: " https://evil.test/" }, { block: ["evil.test"] })).toMatch(/block list/);
+  });
 });
 
 const run = (over: Partial<Run>): Run => ({

@@ -79,6 +79,14 @@ describe("redirects", () => {
     expect(next).toMatchObject({ method: "POST", body: "{}" });
   });
 
+  it("refuses a redirect to a host the run blocks or does not allow", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => (calls++, new Response(null, { status: 302, headers: { location: "https://1.1.1.1/b" } })));
+    await expect(fetchPublic(new URL("https://93.184.216.34/a"), {}, { block: ["1.1.1.1"] })).rejects.toThrow(/redirect refused.*block list/);
+    await expect(fetchPublic(new URL("https://93.184.216.34/a"), {}, { allow: ["93.184.216.34"] })).rejects.toThrow(/allow list/);
+    expect(calls).toBe(2);
+  });
+
   it.each([301, 302, 303])("turns a POST into a GET after %i", async (status) => {
     const next = await follow(status, "/b", { method: "POST", body: "{}", headers });
     expect(next.method).toBe("GET");
