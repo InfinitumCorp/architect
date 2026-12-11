@@ -1,3 +1,7 @@
+* text=auto
+*.bat text eol=crlf
+gradlew text eol=lf
+*.jar binary
 # Vendored inf512-v1 crypto must stay byte-identical to upstream commit 6d7b775:
 # no EOL conversion in either direction, so the drift-guard digests hold on every OS.
 src/crypto/inf512/** -text
