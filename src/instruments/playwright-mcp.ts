@@ -61,6 +61,10 @@ export function riskFor(tool: McpTool, input: Record<string, unknown>): Risk {
     .map((v) => (typeof v === "string" ? v : JSON.stringify(v ?? "")))
     .join(" ");
   if (SENSITIVE_FIELD.test(label)) return "irreversible";
+  // As in BrowserInstrument: submitting, Enter/Space and accepting a dialog act whatever the label says.
+  if (input.submit === true || input.submit === "true") return "irreversible";
+  if (tool.name === "browser_press_key" && /(^|\+)(enter|numpadenter|space| )$|[\r\n]$/i.test(String(input.key))) return "irreversible";
+  if (tool.name === "browser_handle_dialog" && input.accept !== false && input.accept !== "false") return "irreversible";
   return classifyByLabel(label);
 }
 

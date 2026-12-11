@@ -31,6 +31,28 @@ The gate (`src/policy.ts`) is pure and deterministic. A tool whose permission th
 - **Recover** — resume a failed or handed-off run; completed steps are not repeated and the performer sees what the last attempt did.
 - **Handoff** — when Architect needs a person (sign-in, CAPTCHA, payment details, a judgment call) it writes `handoff/HANDOFF.md`, the browser session state and a last screenshot, then stops.
 
+### Proof Receipts™ — outcomes you can keep
+
+Every run that passes verification seals a receipt into a local, tamper-evident hash chain: goal, verdict, evidence digest, model and spend. No network, no key, no chain required — with Firmament Network connected, the same digest carries an on-chain attestation; without it, you still hold proof that survives any later editing of history (any change to a past receipt breaks its chain loudly).
+
+```bash
+architect receipts              # show the chain of verified outcomes
+architect receipts --verify     # re-walk every hash from genesis to head
+GET /v1/receipts                # JSON chain  ·  GET /v1/receipts/verify → { ok, length }
+```
+
+### LLM harness AutoDetect — Architect finds its own brains
+
+Architect scans this machine and your environment for places an LLM is already running or keyed — Ollama (`:11434`), LM Studio (`:1234`), llama.cpp (`:8080`), vLLM (`:8000`) on loopback, plus OpenRouter, Groq, Together, Mistral, DeepSeek, xAI and Fireworks keys in the environment — knocks once on each (a single one-token request), and reports who answered. Adopted providers join the routing fallback chain behind every explicitly configured source; nothing proprietary is used unless it was already configured by name.
+
+```bash
+architect models detect         # scan + probe; prints what answered, writes nothing
+architect models detect --apply # adopt what answered (.architect/detected-models.json)
+GET /v1/detect                  # same scan over the API (loopback only)
+```
+
+Secrets never enter reports or cache: entries carry env-var *names*, never key values. `ARCHITECT_AUTODETECT=off` turns adoption off entirely.
+
 ### Estimates and spending limits
 
 Every plan shows a cost estimate before it runs, and every run tracks tokens and dollars as it goes (CLI, app, `run.usage`). Give a limit with `--budget 5` (or `budgetUsd` in the API): when it is reached, Architect hands off instead of continuing, and `recover --budget 10` resumes with a higher limit.
@@ -46,6 +68,13 @@ architect schedule add weekly-quotes --score supplier-quote --daily 09:00 -i sup
 ```
 
 A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves.
+
+**Office hours** — schedules may fire only inside a weekly window you define (server-local time; spans may wrap past midnight):
+
+```bash
+architect schedule add nightly-inbox --score inbox-triage --every 30 --from 22:00 --to 06:00
+architect schedule add weekday-reports --score daily-report --daily 17:00 --days mon,tue,wed,thu,fri
+```
 
 ### Safe by design
 
@@ -178,7 +207,7 @@ To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http:/
 
 `POST /v1/runs`, `/recover` and `/encore` also accept `budgetUsd`.
 
-People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realms/cumulus`, public client `architect`, PKCE S256; "Create a Cumulus://ID" sends `prompt=create`). The web app (the Cumulus://ID button), the Android and desktop apps and the Chrome extension send that session as `Authorization: Bearer <access token>`. The server verifies it against the issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud: architect`, `exp`), confirms the session at the issuer's `userinfo`, keys the person by `sub` (the cid), and admits the cids, usernames, handles or emails in `ARCHITECT_CID_OWNERS`. **william@cumuluscloud.app is the forever admin** for Infinitum products: that Cumulus://ID is always admitted and flagged admin (`GET /v1/me` returns `admin: true`), whatever `ARCHITECT_CID_OWNERS` says. No configuration can lock the forever admin out. The extension, the desktop app and the Android app use the OIDC endpoints with a nonce and verify the ID token against the JWKS (`iss`, `aud`, `exp`, `nonce`) before keeping a session (on Android, `android/src/com/infinitum/architect/CidIdToken.java` with `java.security`; its JVM tests run with `cd android && ./gradlew testDebugUnitTest`); the web button uses the issuer's `/api/id/*` compatibility routes. Sign-out revokes the token at the issuer. `ARCHITECT_API_TOKEN` is for machines (scripts, MCP); nobody types it. With neither set, a local `architect serve` stays open; the hosted Worker refuses `/v1`.
+People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realms/cumulus`, public client `architect`, PKCE S256; "Create a Cumulus://ID" sends `prompt=create`). The web app (the Cumulus://ID button), the Android and desktop apps and the Chrome extension send that session as `Authorization: Bearer <access token>`. The server verifies it against the issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud: architect`, `exp`), confirms the session at the issuer's `userinfo`, keys the person by `sub` (the cid), and admits the cids, usernames, handles or emails in `ARCHITECT_CID_OWNERS`. **william@cumuluscloud.app is the forever admin** for Infinitum products: that Cumulus://ID is always admitted and flagged admin (`GET /v1/me` returns `admin: true`), whatever `ARCHITECT_CID_OWNERS` says. No configuration can lock the forever admin out. The extension, the desktop app and the Android app use the OIDC endpoints with a nonce and verify the ID token against the JWKS (`iss`, `aud`, `exp`, `nonce`) before keeping a session (on Android, `android/src/com/infinitum/architect/CidIdToken.java` with `java.security`; its JVM tests run with `cd android && ./gradlew testDebugUnitTest`); the web button uses the issuer's `/api/id/*` compatibility routes. Sign-out revokes the token at the issuer. `ARCHITECT_API_TOKEN` is for machines (scripts, MCP); nobody types it. With neither set, a local `architect serve` stays open to this computer only: requests from other machines, from other web pages (cross-origin) and through other host names are refused. `ARCHITECT_OPEN_NETWORK=1` allows other machines on a network you trust. The hosted Worker refuses `/v1`.
 
 ## MCP server (Claude Code, Cursor, other agents)
 
@@ -296,10 +325,12 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 | `ARCHITECT_EFFORT` | `high` | `low` … `max` |
 | `ARCHITECT_FALLBACKS` | on | server-side refusal fallback; set `off` on Bedrock / Vertex / Foundry |
 | `ARCHITECT_DATA_DIR` | `.architect` | runs, events, evidence |
+| `INF512_MASTER_KEY` | — | 64 bytes (128 hex chars or base64). Set it to encrypt local state at rest (inf512-v1); unset keeps plaintext with one warning. See [SECURITY-ENCRYPTION.md](SECURITY-ENCRYPTION.md) |
 | `ARCHITECT_WORKSPACE` | `.architect/workspace` | the folder Architect may build in |
 | `ARCHITECT_CID_OWNERS` | — | Cumulus IDs (or usernames, handles, emails) who may use `/v1` |
 | `CID_ISSUER` | `https://id.cumuluscloud.app/realms/cumulus` | Cumulus://ID issuer, e.g. a mirror |
 | `ARCHITECT_API_TOKEN` | — | machine bearer token for `serve` (scripts, MCP) |
+| `ARCHITECT_OPEN_NETWORK` | — | `1` lets other machines use a `serve` that has no token or owners |
 | `GITHUB_TOKEN` + `ARCHITECT_GITHUB_REPOS` | — | cloud coding on GitHub (hosted Worker; locally only when both are set) (edits on its own `architect/<run>` branch, `repo_diff`, opening a PR, and Bugbot-style PR review with `repo_pr_diff` / `repo_pr_review`; opening a PR and posting a review wait for approval) |
 | `GITHUB_WEBHOOK_SECRET` | — | hosted Worker or `architect serve`: automatic PR review (Bugbot-style). Point a GitHub `pull_request` webhook (JSON, this secret) at `/github/webhook`; opened, updated and ready PRs in `ARCHITECT_GITHUB_REPOS` start a review run, and posting the review waits for approval |
 | `HRVST_USAGE_ENDPOINT` | — | [HRVST] usage base (`https://…/v1/usage`); unset sends no usage |

@@ -10,11 +10,16 @@ jobs:
   test:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
+    strategy:
+      matrix:
+        # Node 22 proves the supported floor; Node 26 runs the Argon2id KATs
+        # (crypto.argon2Sync needs Node >= 24).
+        node-version: [22, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
       # The browser instrument tests drive a real Chromium.

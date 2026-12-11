@@ -501,8 +501,7 @@
     .view { background:var(--deck); }
     .agent-card, .ide-proposal, .team-builder .tb-row { border-radius:var(--radius-lg); }
   }
-  @media (prefers-color-scheme:dark) {
-    :root {
+  :root[data-theme="dark"] {
       color-scheme:dark;
       --paper:#1c1c1c; --ink:#f3f3f3; --muted:#a3a3a3; --line:#2e2e2e; --line-strong:#4a4a4a;
       --deck:#121212; --hover:#262626; --wash:#222222;
@@ -511,9 +510,59 @@
       --ok:#f3f3f3; --ok-soft:#222222; --warn:#c8c8c8; --warn-soft:#2a2a2a; --bad:#f3f3f3;
       --diff-add:#2a2a2a; --diff-del:#242424; --on-ink-muted:#5c5c5c;
       --shadow-rest:0 1px 2px rgba(0,0,0,.45);
+  }
+  @media (prefers-color-scheme:dark) {
+    :root:not([data-theme]) {
+        color-scheme:dark;
+        --paper:#1c1c1c; --ink:#f3f3f3; --muted:#a3a3a3; --line:#2e2e2e; --line-strong:#4a4a4a;
+        --deck:#121212; --hover:#262626; --wash:#222222;
+        --action:#f3f3f3; --on-action:#121212; --action-hover:#d6d6d6;
+        --accent:#f3f3f3; --accent-soft:#262626;
+        --ok:#f3f3f3; --ok-soft:#222222; --warn:#c8c8c8; --warn-soft:#2a2a2a; --bad:#f3f3f3;
+        --diff-add:#2a2a2a; --diff-del:#242424; --on-ink-muted:#5c5c5c;
+        --shadow-rest:0 1px 2px rgba(0,0,0,.45);
     }
   }
-</style></head>
+  .bar { position:relative; }
+  .theme-btn { position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:12px; padding:4px 12px; border-radius:var(--radius-pill); border-color:var(--line-strong); background:transparent; color:var(--muted); }
+  .theme-btn:hover { color:var(--ink); background:var(--hover); }
+</style>
+<script>
+  (function () {
+    var KEY = "architect.theme", stored = null;
+    try { stored = localStorage.getItem(KEY); } catch (e) {}
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    var start = stored === "dark" || stored === "light" ? stored : mq.matches ? "dark" : "light";
+    document.documentElement.dataset.theme = start;
+    if (!stored && mq.addEventListener) {
+      mq.addEventListener("change", function (e) { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; });
+    }
+    function label() { return document.documentElement.dataset.theme === "dark" ? "\u263E Dark" : "\u2600 Light"; }
+    function refresh() {
+      var b = document.getElementById("theme-btn");
+      if (!b) return;
+      b.textContent = label();
+      b.setAttribute("aria-pressed", String(document.documentElement.dataset.theme === "dark"));
+    }
+    window.__architectThemeToggle = function () {
+      var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+      refresh();
+    };
+    document.addEventListener("DOMContentLoaded", function () {
+      var bar = document.querySelector(".bar");
+      if (!bar || document.getElementById("theme-btn")) return;
+      var b = document.createElement("button");
+      b.id = "theme-btn"; b.className = "quiet theme-btn"; b.type = "button";
+      b.title = "Switch appearance";
+      b.addEventListener("click", window.__architectThemeToggle);
+      bar.appendChild(b);
+      refresh();
+    });
+  })();
+  </script>
+</head>
 <body>
 <a class="skip-link" href="#prompt">Skip to the composer</a>
 <!-- Mobile view switcher: the sidebar nav is in a drawer on phones, so this stays reachable everywhere. -->

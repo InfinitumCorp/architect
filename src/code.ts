@@ -7,15 +7,17 @@
  * Nothing here writes until a person accepts: `proposeEdit` and `proposeComposer` return the
  * before/after and a diff; the web app shows the diff and only then calls back to write.
  */
+import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
-import { truncate } from "./policy.js";
+import { InputError, truncate } from "./policy.js";
 import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
+import { diffArgs } from "./git-diff.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -23,6 +25,9 @@ const SKIP = new Set([
 ]);
 const MAX_FILE = 2_000_000;
 const MAX_READ = 400_000;
+/** The largest files a model is shown whole. It rewrites whole files, so it must never see only part of one. */
+const MAX_INLINE_EDIT = 120_000;
+const MAX_CONTEXT_FILE = 60_000;
 
 export interface TreeNode {
   name: string;
@@ -127,7 +132,7 @@ export class CodebaseService {
    */
   async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
     const target = relPath ? this.rel(await this.resolve(relPath)) : null;
-    const args = ["--no-pager", "diff", "HEAD", "--no-color"];
+    const args = diffArgs("HEAD");
     if (target) args.push("--", target);
     return await new Promise((resolve) => {
       execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
@@ -232,7 +237,14 @@ export class CodebaseService {
   async write(relPath: string, content: string): Promise<{ path: string; diff: string; bytes: number }> {
     const full = await this.resolve(relPath);
     await mkdir(path.dirname(full), { recursive: true });
-    const before = await readFile(full, "utf8").catch(() => "");
+    const existing = await readFile(full).catch(() => undefined);
+    // The editor was shown a lossy decoding; saving that would destroy the file's real bytes.
+    if (existing && !isUtf8(existing)) throw new InputError(`${relPath} is not UTF-8 text, so saving would corrupt it`);
+    const before = existing?.toString("utf8") ?? "";
+    // The editor was given only the start of a large file: saving that back would delete the rest.
+    if (before.length > MAX_READ && /\n…\[truncated \d+ chars\]/.test(content)) {
+      throw new Error(`${relPath} is larger than the editor can load, so saving would cut it off`);
+    }
     // Editors and models write \n; keep a file's CRLF endings so only real changes show.
     const out = usesCrlf(before) ? toCrlf(content) : content;
     await writeFile(full, out, "utf8");
@@ -286,13 +298,16 @@ export class CodebaseService {
     const rel = this.rel(full);
     await this.assertAiAllowed(rel);
     const before = await readFile(full, "utf8").catch(() => "");
+    if (before.length > MAX_INLINE_EDIT) {
+      throw new Error(`${rel} is larger than ${MAX_INLINE_EDIT / 1000}k characters, too large for an AI rewrite`);
+    }
     const brain = this.brainOf(args.model);
     const region =
       args.selection && args.selection.end > args.selection.start
         ? `\n\nThe person selected characters ${args.selection.start}–${args.selection.end}:\n"""\n${before.slice(args.selection.start, args.selection.end)}\n"""\nFocus the change there, but return the whole file.`
         : "";
     const system = INLINE_SYSTEM;
-    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${truncate(before, 120_000)}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
+    const user = `${await this.rulesFor([rel])}File: ${rel}\n\nCurrent contents:\n\`\`\`\n${before}\n\`\`\`${region}\n\nInstruction: ${args.instruction}\n\nCall write_file once with the complete updated file, then explain the change.`;
     const { after, note } = await this.runEdit(brain, system, user, rel, before);
     return { path: rel, before, after, diff: lineDiff(before, after, rel), note };
   }
@@ -314,7 +329,7 @@ export class CodebaseService {
       if (!full || ignored(this.rel(full))) continue;
       const text = await readFile(full, "utf8").catch(() => null);
       if (text === null || text.includes("\0")) continue;
-      ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, 20_000)}`);
+      ctxParts.push(`--- ${this.rel(full)} ---\n${truncate(text, MAX_CONTEXT_FILE)}`);
     }
     const system = COMPOSER_SYSTEM;
     const user = `${await this.rulesFor(args.context)}Task: ${args.instruction}\n\n${ctxParts.length ? `Relevant files:\n\n${ctxParts.join("\n\n")}` : "No files were attached; create what is needed."}\n\nCall write_file once per file you change (whole file each time), then explain the change in one sentence.`;
@@ -324,6 +339,9 @@ export class CodebaseService {
       files.map(async (f) => {
         const full = await this.resolve(f.path);
         const before = await readFile(full, "utf8").catch(() => "");
+        if (before.length > MAX_CONTEXT_FILE) {
+          throw new Error(`${this.rel(full)} is larger than ${MAX_CONTEXT_FILE / 1000}k characters, too large for an AI rewrite`);
+        }
         return { path: this.rel(full), before, after: f.content, diff: lineDiff(before, f.content, this.rel(full)) };
       }),
     );
@@ -365,8 +383,7 @@ export class CodebaseService {
     if (after === undefined) {
       // Fall back to a fenced block if the model answered in text.
       const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
-      const m = text.match(/```[\w.-]*\n([\s\S]*?)```/);
-      if (m) after = m[1]!;
+      after = fencedBlocks(text)[0]?.body;
     }
     if (after === undefined) throw new Error("the model did not return a new version of the file");
     if (after === before) throw new Error("the model made no change");
@@ -407,6 +424,33 @@ export class CodebaseService {
 }
 
 /**
+ * The fenced blocks in a model's reply. A fence ends only on a line of its own, and a block that
+ * contains blocks (a README with ```bash examples) is not cut off at the first inner fence.
+ * A block that never closes is left out: it is half a file.
+ */
+function fencedBlocks(text: string): Array<{ info: string; body: string; index: number; end: number }> {
+  const out: Array<{ info: string; body: string; index: number; end: number }> = [];
+  let open: { ticks: number; info: string; index: number; from: number; depth: number } | undefined;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const next = at + line.length + 1;
+    const fence = /^\s*(`{3,})(.*?)\s*$/.exec(line);
+    if (!open) {
+      if (fence) open = { ticks: fence[1]!.length, info: fence[2]!.trim(), index: at, from: next, depth: 0 };
+    } else if (fence && fence[1]!.length >= open.ticks) {
+      if (fence[2]!.trim()) open.depth++;
+      else if (open.depth) open.depth--;
+      else {
+        out.push({ info: open.info, body: text.slice(open.from, at), index: open.index, end: Math.min(next, text.length) });
+        open = undefined;
+      }
+    }
+    at = next;
+  }
+  return out;
+}
+
+/**
  * Parse fenced code blocks with a file path, for models that answer the composer in prose instead of
  * calling write_file. Supports a path on the fence info string (```ts src/a.ts), a path on the line
  * just before the fence (File: src/a.ts, **src/a.ts**, ### src/a.ts), or a leading path comment
@@ -417,12 +461,10 @@ export function parseFileBlocks(text: string): Array<{ path: string; content: st
   const pathRe = /^[\w./-]+\.[A-Za-z0-9]+$/;
   const clean = (s: string) =>
     s.trim().replace(/^[*#>\s`]+/, "").replace(/[*`:]+$/, "").replace(/^(?:file|path)\s*:?\s*/i, "").trim();
-  const re = /```([^\n]*)\n([\s\S]*?)```/g;
-  let m: RegExpExecArray | null;
   let lastIndex = 0;
-  while ((m = re.exec(text))) {
-    const info = m[1]!.trim();
-    let body = m[2]!;
+  for (const m of fencedBlocks(text)) {
+    const info = m.info;
+    let body = m.body;
     let p = "";
     // 1) path on the fence info string, after the language, e.g. ```ts src/a.ts
     const infoParts = info.split(/\s+/).filter(Boolean);
@@ -442,7 +484,7 @@ export function parseFileBlocks(text: string): Array<{ path: string; content: st
       const c = clean(first.replace(/^(?:\/\/|#|<!--|\/\*)\s*/, "").replace(/\s*(?:-->|\*\/)\s*$/, ""));
       if (pathRe.test(c)) { p = c; body = body.split("\n").slice(1).join("\n"); }
     }
-    lastIndex = re.lastIndex;
+    lastIndex = m.end;
     if (p) out.push({ path: p, content: body.replace(/\n$/, "") + "\n" });
   }
   return out;

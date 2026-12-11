@@ -8,9 +8,11 @@
  * production host or secret is invented. The trail is append-only from the caller's point of view; the
  * owner may clear their own.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ActivityKind =
   | "run.started"
@@ -38,31 +40,34 @@ const MAX_TEXT = 500;
 
 export class ActivityLog {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private entries: ActivityEntry[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "activity", "activity.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
-      if (Array.isArray(parsed?.entries)) this.entries = parsed.entries;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<ActivityEntry>(this.rest, this.file, "activity", "activity", "entries").then(
+      (list) => {
+        this.entries = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.entries = this.entries.slice(-MAX_ENTRIES);
-    await writeFile(this.file, JSON.stringify({ version: 1, entries: this.entries }, null, 2), "utf8");
+    this.entries = capPerOwner(this.entries, MAX_ENTRIES);
+    await writeSealedText(this.rest, this.file, "activity", "activity", JSON.stringify({ version: 1, entries: this.entries }, null, 2));
   }
 
   /** Record one entry. Never throws for a bad shape — the trail must not break the thing it records. */
   async record(input: { owner?: string; kind: ActivityKind; text: string; runId?: string; agent?: string }): Promise<ActivityEntry> {
-    await this.load();
     const entry: ActivityEntry = {
       id: `act_${randomUUID().slice(0, 12)}`,
       owner: input.owner || "local",
@@ -72,8 +77,13 @@ export class ActivityLog {
       agent: input.agent,
       at: new Date().toISOString(),
     };
-    this.entries.push(entry);
-    await this.persist();
+    try {
+      await this.load();
+      this.entries.push(entry);
+      await this.persist();
+    } catch (err) {
+      console.warn(`[architect] activity not recorded: ${err instanceof Error ? err.message : err}`);
+    }
     return entry;
   }
 

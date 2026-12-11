@@ -83,5 +83,7 @@ export async function handleGitHubWebhook(
   const job = reviewJob(event, payload, repos);
   if ("ignored" in job) return reply(200, { ok: true, ignored: job.ignored });
   const run = await start(job.goal);
+  // A failed delivery stays visible in GitHub (and can be redelivered); a 202 would lose the review silently.
+  if (!run?.id) return reply(502, { error: "the review run could not be started" });
   return reply(202, { ok: true, review: `${job.repo}#${job.number}`, run: run?.id });
 }

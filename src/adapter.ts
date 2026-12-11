@@ -68,7 +68,13 @@ export function createActionHandler(opts: ActionHandlerOptions) {
       }
     }
 
-    const name = decodeURIComponent(url.pathname.slice(`${base}/actions`.length).replace(/^\//, ""));
+    let name: string;
+    try {
+      name = decodeURIComponent(url.pathname.slice(`${base}/actions`.length).replace(/^\//, ""));
+    } catch {
+      send(res, 400, { error: "malformed action name" });
+      return true;
+    }
     if (req.method === "GET" && !name) {
       send(res, 200, Object.entries(opts.actions).map(([n, a]) => ({ name: n, description: a.description, risk: a.risk })));
       return true;

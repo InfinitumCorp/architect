@@ -15,6 +15,7 @@
 import { spawn } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { killTree } from "./proc.js";
 
 export type RunOutcome = "succeeded" | "failed" | "rehearsed" | "handed_off" | "cancelled" | string;
 
@@ -127,8 +128,16 @@ export class RunSupervisor {
       const key = workspaceKey(runId);
       const root = this.rootFor(runId);
       const fresh = !(await exists(root));
-      if (fresh) await this.seed(root);
-      if (fresh && this.opts.hooks?.afterCreate) await this.hook(this.opts.hooks.afterCreate, root, "afterCreate");
+      if (fresh) {
+        try {
+          await this.seed(root);
+          if (this.opts.hooks?.afterCreate) await this.hook(this.opts.hooks.afterCreate, root, "afterCreate");
+        } catch (err) {
+          // A half-prepared folder would look ready to the next attempt, which would skip setup.
+          await this.remove(root).catch(() => {});
+          throw err;
+        }
+      }
       const rec: LeaseRecord = { runId, root, pid: process.pid, startedAt: new Date().toISOString(), seed: this.opts.seed?.kind ?? "empty" };
       await mkdir(path.dirname(this.leaseFile(key)), { recursive: true });
       await writeFile(this.leaseFile(key), JSON.stringify(rec, null, 2));
@@ -226,7 +235,7 @@ export class RunSupervisor {
   private async hook(command: string, cwd: string, name: string) {
     await new Promise<void>((resolve, reject) => {
       const child = spawn(command, { cwd, shell: true, stdio: "ignore" });
-      const timer = setTimeout(() => child.kill(), this.opts.hookTimeoutMs ?? 120_000);
+      const timer = setTimeout(() => killTree(child), this.opts.hookTimeoutMs ?? 120_000);
       child.on("error", (err) => {
         clearTimeout(timer);
         reject(err);

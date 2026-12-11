@@ -5,7 +5,7 @@
  */
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type TurnRequest, type TurnResult } from "../brain.js";
 import { z } from "zod";
-import type { TurnUsage } from "../usage.js";
+import { sumUsage, type TurnUsage } from "../usage.js";
 import { DRAFT_EXAMPLE, ModelCallError, extractJson, isSchemaEcho, unwrapDraft } from "./openai.js";
 
 export interface AnthropicCompatOptions {
@@ -49,7 +49,7 @@ export class AnthropicCompatBrain implements Brain {
     };
   }
 
-  private async send(body: Record<string, unknown>): Promise<{ res: AResponse; usage: TurnUsage & { costUsd: number } }> {
+  private async send(body: Record<string, unknown>): Promise<{ res: AResponse; usage: TurnUsage }> {
     let http: Response;
     try {
       http = await this.f(AnthropicCompatBrain.url(this.opts.baseUrl, "/messages"), {
@@ -76,7 +76,9 @@ export class AnthropicCompatBrain implements Brain {
       cacheReadTokens: u.cache_read_input_tokens ?? 0,
       cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
     };
-    return { res, usage: { ...usage, costUsd: 0 } };
+    // Anthropic itself bills: leave the cost to the price table so spending limits work.
+    const billed = new URL(AnthropicCompatBrain.url(this.opts.baseUrl, "/messages")).hostname === "api.anthropic.com";
+    return { res, usage: billed ? usage : { ...usage, costUsd: 0 } };
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
@@ -91,13 +93,15 @@ export class AnthropicCompatBrain implements Brain {
     const sys = `${system}\n\nReply with only a JSON object matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(ScoreDraftSchema))}\nSame shape as this example: ${JSON.stringify(DRAFT_EXAMPLE)}`;
     const messages: Array<{ role: "user" | "assistant"; content: string }> = [{ role: "user", content: prompt }];
     let last = "";
+    let spent: TurnUsage | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
       const { res, usage } = await this.send({ system: sys, messages });
+      spent = sumUsage(spent, usage);
       const text = (res.content ?? []).map((c) => c.text ?? "").join("");
       try {
         const parsed = extractJson(text);
         if (isSchemaEcho(parsed)) throw new Error("you returned the JSON Schema itself");
-        return { draft: ScoreDraftSchema.parse(unwrapDraft(parsed)), usage, model: res.model ?? this.model };
+        return { draft: ScoreDraftSchema.parse(unwrapDraft(parsed)), usage: spent, model: res.model ?? this.model };
       } catch (err) {
         last = err instanceof Error ? err.message.slice(0, 300) : String(err);
         messages.push({ role: "assistant", content: text || "{}" }, { role: "user", content: `That was not valid: ${last}. Reply with only the corrected JSON object.` });

@@ -8,9 +8,11 @@
  * src/memory.ts and the HRVST collector) — no production host or secret is invented. Skills are keyed
  * to the Cumulus://ID owner; the forever admin can see every owner's.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface AgentSkill {
   id: string;
@@ -36,26 +38,30 @@ export function slugify(name: string): string {
 
 export class AgentSkillStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private skills: AgentSkill[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "skills", "skills.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
-      if (Array.isArray(parsed?.skills)) this.skills = parsed.skills;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<AgentSkill>(this.rest, this.file, "skills", "skills", "skills").then(
+      (list) => {
+        this.skills = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.skills = this.skills.slice(-MAX_SKILLS);
-    await writeFile(this.file, JSON.stringify({ version: 1, skills: this.skills }, null, 2), "utf8");
+    this.skills = capPerOwner(this.skills, MAX_SKILLS);
+    await writeSealedText(this.rest, this.file, "skills", "skills", JSON.stringify({ version: 1, skills: this.skills }, null, 2));
   }
 
   /** Save a skill. A new name for this owner adds one; an existing name replaces its body/title. */
