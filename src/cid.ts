@@ -244,3 +244,24 @@ export async function checkAccess(
 /** The bearer a request carries: Authorization header, else ?token= (EventSource and <img> can't set headers). */
 export const presentedToken = (authorization: string | null | undefined, url: URL): string =>
   authorization?.replace(/^Bearer\s+/i, "").trim() || url.searchParams.get("token") || "";
+
+/** The header the Worker uses to tell its Durable Object who the verified caller is (never taken from a client). */
+export const ACTOR_HEADER = "x-architect-actor";
+
+/**
+ * Who to record for a decision, approval or comment. A Cumulus ID person is named from their verified
+ * profile: a request body may not sign someone else's name. Its own label (a client such as
+ * "chrome-extension") is kept only as where the person acted from. A machine token or an open local
+ * server has no person to name, so its label stands.
+ */
+export function actorName(access: Access | undefined, claimed: unknown, fallback?: string): string | undefined {
+  const p = access?.ok && access.by === "cid" ? access.profile : undefined;
+  return recordedActor(p ? `cid:${p.username || p.email || p.cid}`.slice(0, 80) : undefined, claimed, fallback);
+}
+
+/** The name to record given the verified person (if any) and the label a request claims. */
+export function recordedActor(verified: string | undefined, claimed: unknown, fallback?: string): string | undefined {
+  const label = typeof claimed === "string" && claimed.trim() ? claimed.trim().replace(/\s+/g, " ").slice(0, 40) : undefined;
+  if (!verified) return label ?? fallback;
+  return label && label !== verified ? `${verified} via ${label}`.slice(0, 120) : verified;
+}

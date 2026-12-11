@@ -40,7 +40,7 @@ import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
 import { listLimit, readTextLimited } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
-import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
+import { ACTOR_HEADER, actorName, checkAccess, recordedActor, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
@@ -195,7 +195,11 @@ export default {
       searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
       const found = await searchRoute(req, { user: "operator" });
       if (found) return found;
-      return env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(req);
+      // The Durable Object learns who the verified caller is from this header alone: a client's copy is replaced.
+      const forwarded = new Request(req);
+      forwarded.headers.delete(ACTOR_HEADER);
+      if (access.by === "cid") forwarded.headers.set(ACTOR_HEADER, encodeURIComponent(actorName(access, undefined)!));
+      return env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(forwarded);
     }
     return env.ASSETS.fetch(req);
   },
@@ -266,6 +270,9 @@ export class Conductor extends DurableObject<Env> {
       const a = this.arch;
       // Same limits as `architect serve`: 25 MB to start a run (images), 1 MB for anything else.
       // Refused, never truncated, and never read whole into memory first.
+      // A signed-in person is named from their verified profile (set by the outer fetch), never from the body.
+      const actor = req.headers.get(ACTOR_HEADER);
+      const by = (claimed: unknown, fallback?: string) => recordedActor(actor ? safeDecode(actor) : undefined, claimed, fallback);
       const body = async (): Promise<Record<string, unknown>> => {
         const text = await readTextLimited(req, resource === "runs" && !id ? 25_000_000 : 1_000_000);
         if (text === null) throw new HttpError(413, "body too large");
@@ -330,7 +337,7 @@ export class Conductor extends DurableObject<Env> {
           if (action === "perform") {
             let run = await a.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, by(b.by));
             const r = run;
             await whenStarted((onStarted) => a.perform(r, onStarted), (p) => this.background(p)).catch(conflict);
             return json(202, { ok: true });
@@ -355,7 +362,7 @@ export class Conductor extends DurableObject<Env> {
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(201, await a.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(201, await a.comment(id, target, text, by(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -380,7 +387,7 @@ export class Conductor extends DurableObject<Env> {
         if (req.method === "GET" && !id) return json(200, a.pendingApprovals);
         if (req.method === "POST" && id) {
           const b = await body();
-          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: b.by ? String(b.by) : "api" });
+          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: by(b.by, "api") });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(200, { ok: true });
         }
@@ -480,4 +487,13 @@ function budget(v: unknown): number | undefined {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) throw new HttpError(400, "budgetUsd must be a positive number");
   return n;
+}
+
+/** A percent-encoded header value, or the raw value when it is not validly encoded. */
+function safeDecode(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
 }

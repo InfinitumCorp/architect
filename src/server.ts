@@ -20,7 +20,7 @@ import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
-import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
+import { actorName, checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
@@ -896,7 +896,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (action === "perform") {
             let run = await architect.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, actorName(allowed, b.by));
             const r = run;
             await whenStarted((onStarted) => architect.perform(r, onStarted), background).catch(conflict);
             return json(res, 202, { ok: true });
@@ -920,7 +920,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(res, 201, await architect.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(res, 201, await architect.comment(id, target, text, actorName(allowed, b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -1013,7 +1013,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const ok = architect.decide(id, {
             approved: b.approved === true,
             note: b.note ? String(b.note) : undefined,
-            by: b.by ? String(b.by) : "api",
+            by: actorName(allowed, b.by, "api"),
           });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(res, 200, { ok: true });

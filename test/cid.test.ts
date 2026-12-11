@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Architect } from "../src/architect.js";
-import { checkAccess, cidIssuer, cidOwners, createCidVerifier, FOREVER_ADMIN, isCidOwner, isForeverAdmin, presentedToken, type CidVerifier } from "../src/cid.js";
+import { actorName, checkAccess, cidIssuer, recordedActor, cidOwners, createCidVerifier, FOREVER_ADMIN, isCidOwner, isForeverAdmin, presentedToken, type CidVerifier } from "../src/cid.js";
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
@@ -214,6 +214,45 @@ describe("architect serve with Cumulus ID owners", () => {
     const r = await fetch(`${base}/cid-return.html`);
     expect(r.status).toBe(200);
     expect(await r.text()).toContain("architect://");
+  });
+});
+
+describe("who a decision or comment is recorded as", () => {
+  it("names a signed-in person from the verified profile, not from the request body", () => {
+    const cid = { ok: true as const, by: "cid" as const, profile: { cid: "C123", username: "william" } };
+    expect(actorName(cid, "Someone Else")).toBe("cid:william via Someone Else");
+    expect(actorName(cid, undefined, "api")).toBe("cid:william");
+    expect(actorName(cid, "cid:william")).toBe("cid:william");
+    expect(actorName({ ok: true, by: "cid", profile: { cid: "C9", email: "a@b.c" } }, "")).toBe("cid:a@b.c");
+  });
+
+  it("keeps a machine token's or open server's own label", () => {
+    expect(actorName({ ok: true, by: "token" }, "ci-bot")).toBe("ci-bot");
+    expect(actorName({ ok: true, by: "open" }, undefined, "api")).toBe("api");
+    expect(actorName({ ok: true, by: "open" }, 42, "api")).toBe("api");
+    expect(recordedActor(undefined, "  chrome\n  extension ")).toBe("chrome extension");
+  });
+
+  it("records the signed-in owner on a comment made through architect serve", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "architect-actor-"));
+    const draft = { summary: "s", permissions: [], steps: [{ title: "t", instruction: "i", instruments: [], checkpoint: false }], successCriteria: ["done"] };
+    const architect = new Architect({ brain: new ScriptedBrain(draft as never, []), instruments: [], dataDir: path.join(dir, "data") });
+    const server = createArchitectServer({ architect, cidOwners: ["william"], cidVerify: verify });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const run = await architect.start("check the thing");
+      const res = await fetch(`${base}/v1/runs/${run.id}/comments`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${OWNER}`, "content-type": "application/json" },
+        body: JSON.stringify({ text: "looks fine", by: "the CFO" }),
+      });
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as { by?: string }).by).toBe("cid:william via the CFO");
+    } finally {
+      server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
