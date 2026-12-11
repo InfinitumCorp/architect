@@ -146,6 +146,25 @@ const PACKAGE_RUNNERS: Record<string, string[] | undefined> = {
   yarn: ["exec", "dlx"],
   bun: ["x"],
 };
+/** Wrapper options whose value is the next word: `env -u FOO git push` runs git, not FOO. */
+const WRAPPER_VALUE_OPTIONS: Record<string, string[]> = {
+  env: ["-u", "--unset", "-C", "--chdir"],
+  timeout: ["-s", "--signal", "-k", "--kill-after"],
+  nice: ["-n", "--adjustment"],
+  xargs: ["-I", "-n", "-L", "-P", "-d", "-E", "-s", "-a", "--arg-file", "--delimiter", "--max-args", "--max-lines", "--max-procs", "--max-chars", "--eof"],
+  npx: ["-p", "--package"],
+  bunx: ["-p", "--package"],
+  exec: ["-a"],
+  time: ["-f", "--format", "-o", "--output"],
+};
+/** Wrapper options that run a command written as text, which the parser cannot see into. */
+const WRAPPER_TEXT_OPTIONS: Record<string, RegExp> = {
+  env: /^(-S|--split-string)(=.*)?$|^-[a-zA-Z]*S/,
+  npx: /^(-c|--call)(=.*)?$/,
+};
+/** Stands for a program the parser cannot name (chosen at run time, or written as text). */
+const UNSEEN = "$(unseen)";
+
 /** Shell words that can stand in front of a command: `if x; then git push; fi`, `! git push`. */
 const KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!"]);
 
@@ -339,15 +358,58 @@ function baseCommand(argv: string[]): string[] {
   let i = 0;
   let fromRegistry = false;
   for (;;) {
-    while (i < argv.length && (KEYWORDS.has(argv[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i]))) i++;
+    for (;;) {
+      const w = argv[i];
+      if (w === undefined) break;
+      if (/^if$/i.test(w)) {
+        // cmd.exe: `if [/i] [not] exist x cmd`, `if defined V cmd`, `if errorlevel 1 cmd`, `if a==b cmd`.
+        i++;
+        while (/^(\/i|not)$/i.test(argv[i] ?? "")) i++;
+        if (/^(exist|defined|errorlevel|cmdextversion)$/i.test(argv[i] ?? "")) i += 2;
+        else if (/==/.test(argv[i] ?? "")) i++;
+        else if (argv[i + 1] === "==") i += 3;
+        continue;
+      }
+      if (/^for$/i.test(w)) {
+        // cmd.exe: `for %i in (…) do cmd` runs what follows "do".
+        const at = argv.findIndex((x, j) => j > i && /^do$/i.test(x));
+        if (at < 0) break;
+        i = at + 1;
+        continue;
+      }
+      if (KEYWORDS.has(w) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) {
+        i++;
+        continue;
+      }
+      break;
+    }
     const head = programName(argv[i] ?? "");
+    if (/^call$/i.test(head)) {
+      i++;
+      continue;
+    }
+    if (/^start$/i.test(head)) {
+      // cmd.exe: `start ["title"] [/b /wait …] cmd`
+      i++;
+      if (argv[i] === "" || /\s/.test(argv[i] ?? "")) i++;
+      while (/^\/\w+$/.test(argv[i] ?? "")) i++;
+      continue;
+    }
     // Two-word package runners: `pnpm dlx vercel`, `npm exec -- wrangler deploy`.
     const runner = PACKAGE_RUNNERS[head]?.includes(argv[i + 1] ?? "") ?? false;
     if (!runner && !WRAPPERS.has(head)) break;
     fromRegistry ||= runner || head === "npx" || head === "bunx";
     i += runner ? 2 : 1;
     // Wrapper options and a numeric timeout, e.g. `timeout 30 cmd`, `npx -y pkg`.
-    while (i < argv.length && (argv[i].startsWith("-") || /^\d+[smh]?$/.test(argv[i]))) i++;
+    const takesValue = WRAPPER_VALUE_OPTIONS[head] ?? [];
+    while (i < argv.length && (argv[i].startsWith("-") || /^\d+(\.\d+)?[smhd]?$/.test(argv[i]))) {
+      if (WRAPPER_TEXT_OPTIONS[head]?.test(argv[i])) return [UNSEEN];
+      if (argv[i] === "--") {
+        i++;
+        break;
+      }
+      i += takesValue.includes(argv[i]) ? 2 : 1;
+    }
   }
   const rest = argv.slice(i);
   if (rest.length) rest[0] = programName(rest[0]);
@@ -415,6 +477,8 @@ function decide(parsed: ParsedLine, line: string, policy: CommandPolicy): Comman
   }
   for (const raw of parsed.commands) {
     const argv = baseCommand(raw);
+    // `$X push`, `%TOOL% push`: the program is only known when the line runs.
+    if (/[$%`]/.test(argv[0] ?? "")) raise(policy.opaqueDecision, "the program is chosen when the line runs");
     let matched = false;
     for (const rule of policy.rules) {
       if (!ruleMatches(rule, argv)) continue;

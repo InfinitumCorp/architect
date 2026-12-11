@@ -18,14 +18,36 @@ describe("commands that need a person", () => {
     "rm -Rv src",
     "# don't skip this\ngit push origin main\n# that's it",
     "echo ${#a}; git push",
+    // Wrapper options that take a value, and cmd.exe prefixes, do not hide the program.
+    "env -u FOO git push",
+    "timeout -s KILL 10 git push",
+    "timeout --kill-after 5 30 git push",
+    "npx -p pkg wrangler deploy",
+    "npx -c 'git push'",
+    "env -S 'git push'",
+    "xargs -I {} git push",
+    "call git push",
+    'start "" /b git push',
+    "if exist a git push",
+    "if not defined X git push",
+    "for %i in (1) do git push",
+    // A program chosen when the line runs.
+    "X=git; $X push",
+    "git${IFS}push",
   ])("%j", (line) => {
     expect(decide(line)).not.toBe("allow");
   });
 
   it("leaves ordinary commands alone", () => {
-    for (const line of ["npm test # don't worry", "rm notes.txt", "rm -f a.log", "pnpm exec tsc --noEmit", "npx vitest@latest run"]) {
+    for (const line of ["npm test # don't worry", "rm notes.txt", "rm -f a.log", "pnpm exec tsc --noEmit", "npx vitest@latest run", "env -u FOO npm test", "timeout 30 npm test", "if exist a.txt echo yes", "call npm test"]) {
       expect(decide(line), line).toBe("allow");
     }
+  });
+});
+
+describe("wrapped privileged commands", () => {
+  it("are judged by the program they run", () => {
+    expect(decide("env -u A sudo ls")).toBe(decide("sudo ls"));
   });
 });
 
