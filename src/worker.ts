@@ -389,7 +389,8 @@ export class Conductor extends DurableObject<Env> {
         : 500;
       if (status === 500) console.error("[architect]", err);
       let message = err instanceof Error ? err.message : String(err);
-      if (/authentication method|api[_ ]?key|401/i.test(message) && status === 500) {
+      // Only a model's missing credentials: a storage 401 (a bad Supabase service key) must say so itself.
+      if (/authentication method|api[_ ]?key|401/i.test(message) && !/supabase|postgres/i.test(message) && status === 500) {
         message = "No AI model is configured on the server. Set ANTHROPIC_API_KEY (or OMNIROUTE_URL) as a Worker secret.";
       }
       return json(status, { error: message });

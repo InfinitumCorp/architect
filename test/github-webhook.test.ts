@@ -54,4 +54,20 @@ describe("pull request review jobs", () => {
     expect((await handleGitHubWebhook(delivery(pr()), { GITHUB_TOKEN: "t" }, start)).status).toBe(404);
     expect(goals).toHaveLength(1);
   });
+
+  it("reviews a commit once, however often the delivery is redelivered", async () => {
+    let n = 0;
+    const start = async () => ({ id: `run_${++n}` });
+    const at = (sha: string) => pr({ action: "synchronize", pull_request: { number: 77, draft: false, head: { sha } } });
+    expect((await handleGitHubWebhook(delivery(at("abc1234")), env, start)).status).toBe(202);
+    const again = await handleGitHubWebhook(delivery(at("abc1234")), env, start);
+    expect(again.status).toBe(200);
+    expect(n).toBe(1);
+    // A new commit is a new review.
+    expect((await handleGitHubWebhook(delivery(at("def5678")), env, start)).status).toBe(202);
+    // A start that failed can be redelivered.
+    const failing = async () => undefined;
+    expect((await handleGitHubWebhook(delivery(at("0123456")), env, failing)).status).toBe(502);
+    expect((await handleGitHubWebhook(delivery(at("0123456")), env, start)).status).toBe(202);
+  });
 });
