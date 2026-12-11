@@ -1,6 +1,7 @@
 package com.infinitum.architect;
 
 import android.app.Activity;
+import android.graphics.Color;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,6 +29,8 @@ final class Ads {
     private final FrameLayout slot;
     private final AtomicBoolean started = new AtomicBoolean(false);
     private AdView banner;
+    /** Grey plate behind the banner. No brand hue. */
+    private static final int BANNER_BG = Color.parseColor("#eceff3");
 
     Ads(Activity activity, FrameLayout slot) {
         this.activity = activity;
@@ -70,6 +73,8 @@ final class Ads {
         banner.setAdUnitId(AdsConfig.bannerUnit(activity));
         banner.setAdSize(adaptiveSize());
         banner.setContentDescription("Advertisement");
+        banner.setBackgroundColor(BANNER_BG);
+        slot.setBackgroundColor(BANNER_BG);
         banner.setAdListener(new AdListener() {
             @Override
             public void onAdLoaded() {
