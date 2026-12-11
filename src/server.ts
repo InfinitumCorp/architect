@@ -926,7 +926,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
             }
           }
           if (action === "cancel") {
-            architect.cancel(id);
+            if (!architect.cancel(id)) {
+              const run = await architect.store.load(id); // 404 if there is no such run
+              throw new HttpError(409, `run is ${run.status}, not performing`);
+            }
             return json(res, 202, { ok: true });
           }
         }

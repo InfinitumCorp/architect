@@ -356,7 +356,10 @@ export class Conductor extends DurableObject<Env> {
             }
           }
           if (action === "cancel") {
-            a.cancel(id);
+            if (!a.cancel(id)) {
+              const run = await a.store.load(id); // 404 if there is no such run
+              throw new HttpError(409, `run is ${run.status}, not performing`);
+            }
             return json(202, { ok: true });
           }
         }

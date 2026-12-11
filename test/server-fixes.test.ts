@@ -71,6 +71,14 @@ describe("server", () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/already finished/);
   });
 
+  it("cancels only a run that is performing", async () => {
+    expect((await call("/v1/runs/run_nosuchrun/cancel", { method: "POST", body: "{}" })).status).toBe(404);
+    const run = await architect.start("look");
+    const res = await call(`/v1/runs/${run.id}/cancel`, { method: "POST", body: "{}" });
+    expect(res.status).toBe(409);
+    expect(architect.cancel(run.id)).toBe(false);
+  });
+
   it("answers 404, not 500, for a malformed run id", async () => {
     expect((await call("/v1/runs/abc")).status).toBe(404);
     expect((await call("/v1/runs/abc/events")).status).toBe(404);

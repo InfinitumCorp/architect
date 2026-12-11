@@ -599,6 +599,7 @@ ${knowledgePrompt(known)}`;
       return run;
     } finally {
       this.active.delete(run.id);
+      this.cancelled.delete(run.id);
       this.live.delete(run.id);
       await Promise.all(this.instruments.map((i) => i.endRun?.(run.id, run.status).catch(() => {})));
     }
@@ -1104,7 +1105,13 @@ ${knowledgePrompt(known)}`;
     return path.join(this.store.runDir(run.id), "handoff", "HANDOFF.md");
   }
 
-  cancel(runId: string) {
+  /**
+   * Stop a performing run. Returns false when no run with that id is performing here: nothing is
+   * recorded then (a mark for a run that is not running was never cleared, and perform would
+   * wipe it anyway when the run starts).
+   */
+  cancel(runId: string): boolean {
+    if (!this.active.has(runId)) return false;
     this.cancelled.add(runId);
     for (const [id, p] of this.pending) {
       if (p.req.runId === runId) {
@@ -1112,6 +1119,7 @@ ${knowledgePrompt(known)}`;
         p.resolve({ approved: false, note: "run cancelled" });
       }
     }
+    return true;
   }
 
   // ───────────────────────────── Approvals ─────────────────────────────
