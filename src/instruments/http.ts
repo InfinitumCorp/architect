@@ -138,6 +138,33 @@ export async function fetchPublic(start: URL, init: RequestInit): Promise<Respon
   throw new Error("too many redirects");
 }
 
+/** The most of a response body read: more is never shown, and an endless stream must not fill memory. */
+const MAX_BODY_BYTES = 1_000_000;
+
+/** Read at most `max` bytes of a body as UTF-8 (a character split at the limit is dropped, not mangled). */
+export async function readCapped(res: Response, max = MAX_BODY_BYTES): Promise<{ text: string; cut: boolean }> {
+  if (!res.body) return { text: "", cut: false };
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { text: text + decoder.decode(), cut: false };
+      const room = max - size;
+      if (value.byteLength > room) {
+        text += decoder.decode(value.subarray(0, room), { stream: true });
+        return { text, cut: true };
+      }
+      size += value.byteLength;
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 /** Direct API access, for services that have one. Cheaper and more reliable than driving their UI. */
 export class HttpInstrument implements Instrument {
   name = "http";
@@ -175,16 +202,16 @@ export class HttpInstrument implements Instrument {
 
   async execute(tool: string, input: Record<string, unknown>): Promise<ToolOutput> {
     const url = await assertPublicUrl(String(input.url));
-    const headers = { ...((input.headers ?? {}) as Record<string, string>) };
-    delete headers.host;
-    delete headers.Host;
+    // Host in any spelling (HOST too) is the target's; a caller's Content-Type replaces the default.
+    const headers = Object.fromEntries(Object.entries((input.headers ?? {}) as Record<string, string>).filter(([k]) => k.toLowerCase() !== "host"));
+    const typed = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
     const res = await fetchPublic(url, {
       method: tool === "http_get" ? "GET" : String(input.method),
-      headers: tool === "http_send" && input.body ? { "content-type": "application/json", ...headers } : headers,
+      headers: tool === "http_send" && input.body && !typed ? { "content-type": "application/json", ...headers } : headers,
       body: tool === "http_send" ? (input.body as string | undefined) : undefined,
       signal: AbortSignal.timeout(30_000),
     });
-    const body = await res.text();
+    const { text: body } = await readCapped(res);
     return { text: `HTTP ${res.status} ${res.statusText}\n${truncate(body, 20_000)}`, isError: !res.ok };
   }
 }
