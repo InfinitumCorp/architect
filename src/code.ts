@@ -7,12 +7,13 @@
  * Nothing here writes until a person accepts: `proposeEdit` and `proposeComposer` return the
  * before/after and a diff; the web app shows the diff and only then calls back to write.
  */
+import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
-import { truncate } from "./policy.js";
+import { InputError, truncate } from "./policy.js";
 import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
@@ -236,7 +237,10 @@ export class CodebaseService {
   async write(relPath: string, content: string): Promise<{ path: string; diff: string; bytes: number }> {
     const full = await this.resolve(relPath);
     await mkdir(path.dirname(full), { recursive: true });
-    const before = await readFile(full, "utf8").catch(() => "");
+    const existing = await readFile(full).catch(() => undefined);
+    // The editor was shown a lossy decoding; saving that would destroy the file's real bytes.
+    if (existing && !isUtf8(existing)) throw new InputError(`${relPath} is not UTF-8 text, so saving would corrupt it`);
+    const before = existing?.toString("utf8") ?? "";
     // The editor was given only the start of a large file: saving that back would delete the rest.
     if (before.length > MAX_READ && /\n…\[truncated \d+ chars\]/.test(content)) {
       throw new Error(`${relPath} is larger than the editor can load, so saving would cut it off`);
@@ -379,8 +383,7 @@ export class CodebaseService {
     if (after === undefined) {
       // Fall back to a fenced block if the model answered in text.
       const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
-      const m = text.match(/```[\w.-]*\n([\s\S]*?)```/);
-      if (m) after = m[1]!;
+      after = fencedBlocks(text)[0]?.body;
     }
     if (after === undefined) throw new Error("the model did not return a new version of the file");
     if (after === before) throw new Error("the model made no change");
@@ -421,6 +424,33 @@ export class CodebaseService {
 }
 
 /**
+ * The fenced blocks in a model's reply. A fence ends only on a line of its own, and a block that
+ * contains blocks (a README with ```bash examples) is not cut off at the first inner fence.
+ * A block that never closes is left out: it is half a file.
+ */
+function fencedBlocks(text: string): Array<{ info: string; body: string; index: number; end: number }> {
+  const out: Array<{ info: string; body: string; index: number; end: number }> = [];
+  let open: { ticks: number; info: string; index: number; from: number; depth: number } | undefined;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const next = at + line.length + 1;
+    const fence = /^\s*(`{3,})(.*?)\s*$/.exec(line);
+    if (!open) {
+      if (fence) open = { ticks: fence[1]!.length, info: fence[2]!.trim(), index: at, from: next, depth: 0 };
+    } else if (fence && fence[1]!.length >= open.ticks) {
+      if (fence[2]!.trim()) open.depth++;
+      else if (open.depth) open.depth--;
+      else {
+        out.push({ info: open.info, body: text.slice(open.from, at), index: open.index, end: Math.min(next, text.length) });
+        open = undefined;
+      }
+    }
+    at = next;
+  }
+  return out;
+}
+
+/**
  * Parse fenced code blocks with a file path, for models that answer the composer in prose instead of
  * calling write_file. Supports a path on the fence info string (```ts src/a.ts), a path on the line
  * just before the fence (File: src/a.ts, **src/a.ts**, ### src/a.ts), or a leading path comment
@@ -431,12 +461,10 @@ export function parseFileBlocks(text: string): Array<{ path: string; content: st
   const pathRe = /^[\w./-]+\.[A-Za-z0-9]+$/;
   const clean = (s: string) =>
     s.trim().replace(/^[*#>\s`]+/, "").replace(/[*`:]+$/, "").replace(/^(?:file|path)\s*:?\s*/i, "").trim();
-  const re = /```([^\n]*)\n([\s\S]*?)```/g;
-  let m: RegExpExecArray | null;
   let lastIndex = 0;
-  while ((m = re.exec(text))) {
-    const info = m[1]!.trim();
-    let body = m[2]!;
+  for (const m of fencedBlocks(text)) {
+    const info = m.info;
+    let body = m.body;
     let p = "";
     // 1) path on the fence info string, after the language, e.g. ```ts src/a.ts
     const infoParts = info.split(/\s+/).filter(Boolean);
@@ -456,7 +484,7 @@ export function parseFileBlocks(text: string): Array<{ path: string; content: st
       const c = clean(first.replace(/^(?:\/\/|#|<!--|\/\*)\s*/, "").replace(/\s*(?:-->|\*\/)\s*$/, ""));
       if (pathRe.test(c)) { p = c; body = body.split("\n").slice(1).join("\n"); }
     }
-    lastIndex = re.lastIndex;
+    lastIndex = m.end;
     if (p) out.push({ path: p, content: body.replace(/\n$/, "") + "\n" });
   }
   return out;

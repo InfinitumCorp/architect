@@ -4,7 +4,8 @@
  * Kept as JSON under <project>/.architect/checkpoints (a folder the tree, search and git skip).
  */
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { isUtf8 } from "node:buffer";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { CodebaseService } from "./code.js";
@@ -13,7 +14,8 @@ export interface Checkpoint {
   id: string;
   at: string;
   label: string;
-  files: Array<{ path: string; existed: boolean; content: string }>;
+  /** `encoding: "base64"` marks a file that is not UTF-8 text. */
+  files: Array<{ path: string; existed: boolean; content: string; encoding?: "base64" }>;
 }
 
 const KEEP = 50;
@@ -31,11 +33,17 @@ export class CheckpointStore {
     for (const p of [...new Set(paths)].slice(0, 200)) {
       const full = await this.code.resolve(p);
       // Only a missing file counts as missing: restoring would delete one that merely failed to read.
-      const content = await readFile(full, "utf8").catch((err: NodeJS.ErrnoException) => {
+      const bytes = await readFile(full).catch((err: NodeJS.ErrnoException) => {
         if (err.code === "ENOENT") return null;
         throw err;
       });
-      files.push({ path: this.code.rel(full), existed: content !== null, content: content ?? "" });
+      const binary = bytes !== null && !isUtf8(bytes);
+      files.push({
+        path: this.code.rel(full),
+        existed: bytes !== null,
+        content: bytes?.toString(binary ? "base64" : "utf8") ?? "",
+        ...(binary ? { encoding: "base64" as const } : {}),
+      });
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
     await mkdir(this.dir, { recursive: true });
@@ -64,7 +72,10 @@ export class CheckpointStore {
     const removed: string[] = [];
     for (const f of cp.files) {
       if (f.existed) {
-        await this.code.write(f.path, f.content);
+        // Exactly the saved bytes: going through code.write would adopt the current line endings.
+        const full = await this.code.resolve(f.path);
+        await mkdir(path.dirname(full), { recursive: true });
+        await writeFile(full, Buffer.from(f.content, f.encoding ?? "utf8"));
         restored.push(f.path);
       } else {
         await this.code.remove(f.path);

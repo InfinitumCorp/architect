@@ -725,7 +725,12 @@ ${knowledgePrompt(known)}`;
       // Cancelled while the model was thinking: none of what it asked for runs.
       if (this.cancelled.has(run.id)) throw new RunCancelled();
       if (res.stop_reason === "refusal") throw new Error("the model declined to continue this step");
-      messages.push({ role: "assistant", content: res.content as ContentBlockParam[] });
+      // An empty reply (all tokens spent thinking) must not enter history: most APIs reject an empty
+      // assistant message, which would fail every later call in this step.
+      messages.push({
+        role: "assistant",
+        content: res.content.length ? (res.content as ContentBlockParam[]) : [{ type: "text", text: "(no output)" }],
+      });
 
       for (const block of res.content) {
         if (block.type === "text" && block.text.trim()) {
@@ -950,10 +955,14 @@ ${knowledgePrompt(known)}`;
     }
     const result = await this.loop(run, "verify", verifySystem(run), content, instruments, ["submit_verdict"], true);
     const input = result.input as { passed?: boolean; summary?: string; reason?: string; criteria?: Verdict["criteria"] };
+    // The model's input is not schema-checked, and weak models send "false" as a string: only a real
+    // yes counts, for the verdict and for every criterion.
+    const yes = (v: unknown) => v === true || (typeof v === "string" && v.trim().toLowerCase() === "true");
+    const criteria = (Array.isArray(input.criteria) ? input.criteria : []).map((c) => ({ ...c, met: yes(c?.met) }));
     const verdict: Verdict = {
-      passed: result.name === "submit_verdict" && !!input.passed && (input.criteria ?? []).every((c) => c.met),
+      passed: result.name === "submit_verdict" && yes(input.passed) && criteria.every((c) => c.met),
       summary: String(input.summary ?? input.reason ?? "verification did not complete"),
-      criteria: input.criteria ?? [],
+      criteria,
       at: now(),
     };
     run.verdict = verdict;
@@ -1101,31 +1110,37 @@ ${knowledgePrompt(known)}`;
     if (this.cancelled.has(run.id)) throw new RunCancelled();
     const req: ApprovalRequest = { id: newId("apr"), runId: run.id, createdAt: now(), ...partial };
     const previous = run.status;
-    await this.setStatus(run, "awaiting_approval");
-    await this.emitEvent(run.id, "approval.requested", { ...req });
-
-    let decision: ApprovalDecision;
-    if (this.opts.approvalHandler) {
-      decision = await this.opts.approvalHandler(req);
-    } else {
-      decision = await new Promise<ApprovalDecision>((resolve) => {
-        const timeout = setTimeout(() => {
-          this.pending.delete(req.id);
-          resolve({ approved: false, note: "approval timed out" });
-        }, this.opts.approvalTimeoutMs ?? 24 * 60 * 60 * 1000);
-        this.pending.set(req.id, {
-          req,
-          resolve: (d) => {
-            clearTimeout(timeout);
-            resolve(d);
-          },
-        });
-      });
+    // Open for a decision before anything is announced: a cancel, or an answer sent as soon as the
+    // event arrives, must find it while the status and event are still being stored.
+    const waiting = this.opts.approvalHandler ? undefined : this.openApproval(req);
+    try {
+      await this.setStatus(run, "awaiting_approval");
+      await this.emitEvent(run.id, "approval.requested", { ...req });
+    } catch (err) {
+      this.decide(req.id, { approved: false, note: "approval could not be requested" });
+      throw err;
     }
+    const decision = await (waiting ?? this.opts.approvalHandler!(req));
     await this.emitEvent(run.id, "approval.decided", { approvalId: req.id, ...decision });
     if (this.cancelled.has(run.id)) throw new RunCancelled();
     await this.setStatus(run, previous === "awaiting_approval" ? "performing" : previous);
     return decision;
+  }
+
+  private openApproval(req: ApprovalRequest): Promise<ApprovalDecision> {
+    return new Promise<ApprovalDecision>((resolve) => {
+      const timeout = setTimeout(() => {
+        this.pending.delete(req.id);
+        resolve({ approved: false, note: "approval timed out" });
+      }, this.opts.approvalTimeoutMs ?? 24 * 60 * 60 * 1000);
+      this.pending.set(req.id, {
+        req,
+        resolve: (d) => {
+          clearTimeout(timeout);
+          resolve(d);
+        },
+      });
+    });
   }
 
   /** Resolve a pending approval (from the web app, the API or another product). */

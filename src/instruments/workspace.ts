@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { glob, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { truncate } from "../policy.js";
@@ -261,8 +262,11 @@ export class WorkspaceInstrument implements Instrument {
       case "workspace_edit": {
         const file = await this.resolve(String(input.path), root);
         const rel = path.relative(root, file).replace(/\\/g, "/");
-        const before = await readFile(file, "utf8").catch(() => undefined);
-        if (before === undefined) return { text: `${rel} does not exist; create it with workspace_write.`, isError: true };
+        const bytes = await readFile(file).catch(() => undefined);
+        if (bytes === undefined) return { text: `${rel} does not exist; create it with workspace_write.`, isError: true };
+        // Rewriting it as UTF-8 would replace every other byte, far from the line being edited.
+        if (!isUtf8(bytes)) return { text: `${rel} is not UTF-8 text, so editing it here would corrupt it. Change it with a command that keeps its encoding.`, isError: true };
+        const before = bytes.toString("utf8");
         let oldS = String(input.old_string);
         let newS = String(input.new_string);
         if (!oldS) return { text: "old_string is empty; use workspace_write to create or replace a whole file.", isError: true };
@@ -271,9 +275,10 @@ export class WorkspaceInstrument implements Instrument {
         // Models write \n; a Windows checkout has CRLF. Match and replace in the file's own line endings.
         if (count === 0 && usesCrlf(before) && oldS.includes("\n")) {
           oldS = toCrlf(oldS);
-          newS = toCrlf(newS);
           count = before.split(oldS).length - 1;
         }
+        // Also when old_string is a single line: lines added by new_string need the same endings.
+        if (usesCrlf(before)) newS = toCrlf(newS);
         if (count === 0) return { text: `old_string was not found in ${rel}. Read the file and copy the text exactly, including indentation.`, isError: true };
         if (count > 1 && !input.replace_all) return { text: `old_string matches ${count} places in ${rel}. Add surrounding lines to make it unique, or set replace_all.`, isError: true };
         const after = input.replace_all ? before.split(oldS).join(newS) : before.replace(oldS, () => newS);
