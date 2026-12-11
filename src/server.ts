@@ -8,6 +8,7 @@ import type { Architect, PerformOptions } from "./architect.js";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
+import { isLoopbackAddress, openRequestProblem } from "./open-guard.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { expandMentions, findFiles, runShell, webLookupFromEnv } from "./mentions.js";
 import { CodebaseService } from "./code.js";
@@ -17,15 +18,16 @@ import { expandSkill, leadingSlug, RESERVED_SLUGS, slugify } from "./agent-skill
 import type { Routine } from "./routines.js";
 import { withConnections } from "./connections.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
+import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
-import { InputError, NotFoundError, now } from "./policy.js";
+import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
-import { CheckpointStore } from "./code-checkpoints.js";
+import { CheckpointStore, MAX_CHECKPOINT_FILES } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { complete as completeCode, reviewChanges } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
@@ -166,14 +168,18 @@ function permissions(v: unknown): Permission[] | undefined {
 export function createArchitectServer(opts: ServerOptions): Server {
   const { architect } = opts;
   const triggers = opts.triggers ?? new TriggerRouter();
-  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"));
-  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root);
+  // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
+  const atRest = new AtRest();
+  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"), atRest);
+  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root, atRest);
   const background = (p: Promise<unknown>) => p.catch((err) => console.error("[architect]", err));
 
   // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
   // in this map carries the original task and the agents still to run; when it succeeds, the next agent
   // starts as a follow-up. A run that pauses for approval or fails does not chain until it succeeds.
-  const teams = new Map<string, { task: string; rest: string[] }>();
+  // The limits the person set on the first run (permissions, review, autonomy) hold for every agent after it.
+  type Limits = { permissions?: Permission[]; review?: ReviewPolicy; autonomy?: Autonomy };
+  const teams = new Map<string, { task: string; rest: string[]; limits: Limits }>();
   architect.on("event", (ev) => {
     if (ev.type !== "run.status" || (ev.data as { status?: string }).status !== "succeeded") return;
     const t = teams.get(ev.runId);
@@ -183,10 +189,17 @@ export function createArchitectServer(opts: ServerOptions): Server {
     const agent = nextId ? scalvsAgent(nextId) : undefined;
     if (!agent) return;
     background(
-      architect.followUp(ev.runId, scalvsGoal(agent, t.task), { autonomy: agent.autonomy, permissions: agent.permissions }).then((run) => {
-        if (rest.length) teams.set(run.id, { task: t.task, rest });
-        return architect.perform(run);
-      }),
+      architect
+        .followUp(ev.runId, scalvsGoal(agent, t.task), {
+          autonomy: t.limits.autonomy ?? agent.autonomy,
+          permissions: t.limits.permissions ? agent.permissions.filter((p) => t.limits.permissions!.includes(p)) : agent.permissions,
+          review: t.limits.review,
+        })
+        .then(async (run) => {
+          if (rest.length) teams.set(run.id, { ...t, rest });
+          // Waiting for review: it chains on once a person approves it and it succeeds.
+          if (!architect.awaitingPlanReview(run)) await architect.perform(run);
+        }),
     );
   });
 
@@ -215,9 +228,25 @@ export function createArchitectServer(opts: ServerOptions): Server {
   }
   // Optional ticker — OFF unless ARCHITECT_ROUTINES_TICK is set, so nothing runs on its own unasked.
   if (architect.routines && process.env.ARCHITECT_ROUTINES_TICK) {
+    // A routine is marked ran only after planning, which can outlast a tick.
+    const starting = new Set<string>();
     const timer = setInterval(() => {
       void (async () => {
-        try { for (const r of await architect.routines!.due()) background(runRoutine(r).then(() => undefined)); }
+        try {
+          for (const r of await architect.routines!.due()) {
+            if (starting.has(r.id)) continue;
+            starting.add(r.id);
+            background(
+              runRoutine(r)
+                // One that cannot start waits for its next slot instead of retrying every tick.
+                .catch(async (err) => {
+                  await architect.routines!.markRan(r.id);
+                  throw err;
+                })
+                .finally(() => starting.delete(r.id)),
+            );
+          }
+        }
         catch (err) { console.error("[architect] routine tick", err); }
       })();
     }, 60_000);
@@ -238,7 +267,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
   const projectRoot = opts.workspace ?? architect.workspaceRoot;
   const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
-  const checkpoints = codebase ? new CheckpointStore(codebase) : undefined;
+  const checkpoints = codebase ? new CheckpointStore(codebase, atRest) : undefined;
 
   const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
@@ -254,7 +283,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // A bad HRVST_USAGE_ENDPOINT stops the server at start rather than sending tokens somewhere unsafe.
   usageEndpoint(process.env);
   return createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // A request line like "GET //" is not a URL; thrown here it would be unhandled and stop the server.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      return json(res, 400, { error: "bad request path" });
+    }
     const parts = url.pathname.split("/").filter(Boolean);
     try {
       if (url.pathname === "/api/labyrinth") return await serveNodeLabyrinthProxy(req, res, opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT, "architect");
@@ -323,6 +358,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (parts[0] !== "v1") throw new HttpError(404, "not found");
       const allowed = await access(req, url);
       if (!allowed.ok) throw new HttpError(allowed.status, allowed.error);
+      const refused = allowed.by === "open" ? openRequestProblem(req) : undefined;
+      if (refused) throw new HttpError(403, refused);
 
       const [, resource, id, action, file] = parts;
       const project = opts.workspace ?? architect.workspaceRoot;
@@ -361,6 +398,28 @@ export function createArchitectServer(opts: ServerOptions): Server {
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
       }
+      // Proof Receipts™: the local tamper-evident chain of verified outcomes.
+      if (resource === "receipts") {
+        const { ReceiptLedger } = await import("./receipts.js");
+        const ledger = new ReceiptLedger(architect.store.root, atRest);
+        if (req.method === "GET" && id === "verify") return json(res, 200, await ledger.verify());
+        if (req.method === "GET" && id) return json(res, 200, (await ledger.forRun(id)) ?? (() => { throw new HttpError(404, `no receipt for run ${id}`); })());
+        if (req.method === "GET") return json(res, 200, await ledger.all());
+      }
+
+      // LLM harness AutoDetect: scan this machine and environment for providers.
+      // Loopback-only, like shell: another machine's ports and keys are not ours to probe.
+      if (resource === "detect" && loopback(req)) {
+        const { detectProviders, reportToProviderEntries, writeDetectedCacheSync } = await import("./brains/detect.js");
+        if (req.method === "GET" && !id) return json(res, 200, await detectProviders());
+        if (req.method === "POST" && id === "adopt") {
+          const report = await detectProviders();
+          const entries = reportToProviderEntries(report).filter((e) => e.smart);
+          writeDetectedCacheSync(architect.store.root, entries);
+          return json(res, 200, { adopted: entries.length, entries });
+        }
+      }
+
       if (resource === "files" && req.method === "GET") {
         if (!project) return json(res, 200, { files: [] });
         return json(res, 200, { files: await findFiles(project, String(url.searchParams.get("q") ?? "").slice(0, 200)) });
@@ -439,14 +498,18 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const b = await body(req, 16_000_000);
             const files = Array.isArray(b.files) ? b.files : b.path ? [{ path: b.path, content: b.content }] : [];
             if (!files.length) throw new HttpError(400, "files (or path + content) are required");
+            // Check every entry before anything is written, so a bad one cannot leave a half-applied change.
+            for (const f of files as Array<{ path?: unknown; content?: unknown } | null>) {
+              if (!f?.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
+            }
+            if (files.length > MAX_CHECKPOINT_FILES) throw new HttpError(400, `at most ${MAX_CHECKPOINT_FILES} files per change`);
             const written = [];
             // Save the files as they were first, so the change can be rolled back (Cursor-style checkpoint).
             const checkpoint = await checkpoints!.save(
-              (files as Array<{ path: unknown }>).filter((f) => f.path).map((f) => String(f.path)),
+              (files as Array<{ path: unknown }>).map((f) => String(f.path)),
               typeof b.label === "string" ? b.label : "Before AI changes",
             );
-            for (const f of files as Array<{ path: unknown; content: unknown }>) {
-              if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
+            for (const f of files as Array<{ path: unknown; content: string }>) {
               written.push(await codebase.write(String(f.path), f.content));
             }
             return json(res, 200, { written, checkpoint: checkpoint.id });
@@ -720,7 +783,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       }
 
       if (resource === "runs" && !id) {
-        if (req.method === "GET") return json(res, 200, await architect.store.list(Number(url.searchParams.get("limit") ?? 50)));
+        if (req.method === "GET") return json(res, 200, await architect.store.list(listLimit(url.searchParams.get("limit"))));
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
@@ -757,7 +820,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
           const shapedWithConns = withConnections(shaped, conns);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup }) : shapedWithConns;
+          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup, webText: task }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
@@ -785,7 +848,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
             throw err;
           });
           // Register the rest of the team so it chains when this run succeeds.
-          if (team.length > 1) teams.set(run.id, { task, rest: team.slice(1) });
+          if (team.length > 1) {
+            const chosen = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : parsed.autonomy;
+            teams.set(run.id, { task, rest: team.slice(1), limits: { permissions: permissions(b.permissions), review, autonomy: chosen } });
+          }
           // Activity trail: note the run was started, and how it was staffed.
           void architect.activity?.record({
             owner: memOwner, kind: "run.started", runId: run.id, agent: agent?.id,
@@ -808,8 +874,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (req.method === "GET" && action === "events") return await streamEvents(req, res, architect, id);
         if (req.method === "GET" && action === "evidence" && file) {
           if (!/^[\w.-]+\.png$/.test(file)) throw new HttpError(400, "bad evidence name");
+          // Through the store so a sealed (inf512-v1) evidence file is decrypted on the way out.
+          // Read before the headers, so a missing file is a 404 rather than an empty image.
+          const png = await architect.store.getFile(id, `evidence/${file}`).catch((err: unknown) => {
+            if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new HttpError(404, `no evidence file ${file}`);
+            throw err;
+          });
           res.writeHead(200, { "content-type": "image/png" });
-          res.end(await readFile(path.join(architect.store.runDir(id), "evidence", file)));
+          res.end(png);
           return;
         }
         if (req.method === "POST") {
@@ -823,10 +895,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
           }
           if (action === "recover") {
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
-            background(architect.recover(id, { budgetUsd: budget(b.budgetUsd) }));
+            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
+            const budgetUsd = budget(b.budgetUsd);
+            // Answer once the run is performing again, so the caller does not read its old final status.
+            await new Promise<void>((started) => background(architect.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
+            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
             background(architect.encore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd)));
             return json(res, 202, { ok: true });
@@ -888,6 +964,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
             score: String(b.score ?? ""),
             everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined,
             dailyAt: b.dailyAt ? String(b.dailyAt) : undefined,
+            window:
+              b.window && typeof b.window === "object"
+                ? {
+                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6) } : {}),
+                    ...(typeof (b.window as { from?: unknown }).from === "string" ? { from: (b.window as { from: string }).from } : {}),
+                    ...(typeof (b.window as { to?: unknown }).to === "string" ? { to: (b.window as { to: string }).to } : {}),
+                  }
+                : undefined,
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined,
             budgetUsd: budget(b.budgetUsd),
@@ -976,19 +1060,46 @@ export function createArchitectServer(opts: ServerOptions): Server {
 async function streamEvents(req: IncomingMessage, res: ServerResponse, architect: Architect, runId: string) {
   await architect.store.load(runId); // 404s if unknown
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
-  const send = (ev: RunEvent) => res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
-  for (const ev of await architect.store.events(runId)) send(ev);
-  const listener = (ev: RunEvent) => ev.runId === runId && send(ev);
+  res.flushHeaders();
+  const send = (ev: RunEvent) => {
+    if (open) res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+  };
+  // Subscribe before reading the stored log: an event emitted while the log is being
+  // replayed must not fall in the gap between the snapshot and the live feed.
+  const buffered: RunEvent[] = [];
+  let live = false;
+  let open = true;
+  const listener = (ev: RunEvent) => {
+    if (ev.runId !== runId) return;
+    if (live) send(ev);
+    else buffered.push(ev);
+  };
   architect.on("event", listener);
   const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
-  req.on("close", () => {
+  const stop = () => {
+    open = false;
     clearInterval(ping);
     architect.off("event", listener);
-  });
+  };
+  req.on("close", stop);
+  try {
+    for (const ev of await architect.store.events(runId)) {
+      // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
+      const i = buffered.findIndex((b) => b.type === ev.type && b.at === ev.at && JSON.stringify(b.data) === JSON.stringify(ev.data));
+      if (i >= 0) buffered.splice(i, 1);
+      send(ev);
+    }
+    live = true;
+    for (const ev of buffered.splice(0)) send(ev);
+    // Tells a reader the stored log is over: a final status seen before this may be an earlier attempt's.
+    if (open) res.write(": replayed\n\n");
+  } catch (err) {
+    stop();
+    throw err;
+  }
 }
 
 /** True for requests from this computer. */
 function loopback(req: IncomingMessage): boolean {
-  const a = req.socket.remoteAddress ?? "";
-  return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+  return isLoopbackAddress(req.socket.remoteAddress ?? "");
 }

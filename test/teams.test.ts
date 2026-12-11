@@ -51,7 +51,7 @@ describe("SCALVS teams run in sequence", () => {
   });
   afterAll(async () => {
     await new Promise((r) => server.close(r));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it("chains the next agent as a follow-up when the first succeeds", async () => {

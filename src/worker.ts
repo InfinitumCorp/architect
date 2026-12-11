@@ -37,6 +37,7 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
+import { listLimit } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -108,8 +109,11 @@ async function sameToken(given: string, token: string): Promise<boolean> {
   return (crypto.subtle as unknown as { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean }).timingSafeEqual(a, b);
 }
 
-// One DeepSearch route (and its rate limit) per isolate.
+// One route (and its rate limit) per isolate: building one per request would reset the limit each time.
 let deepRoute: ReturnType<typeof deepSearchRoute> | undefined;
+let searchRoute: ReturnType<typeof searchRoutesFromEnv> | undefined;
+let conjureRoute: ReturnType<typeof conjureRoutesFromEnv> | undefined;
+let clawRoute: ReturnType<typeof openClawRoutesFromEnv> | undefined;
 
 // One verifier per isolate, so its short cache is shared across requests.
 let verifier: { issuer: string; verify: CidVerifier } | undefined;
@@ -168,10 +172,12 @@ export default {
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
-      const forecast = await conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" })(req, { user: "operator" });
+      conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" });
+      const forecast = await conjureRoute(req, { user: "operator" });
       if (forecast) return forecast;
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
-      const claw = await openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" })(req, { user: "operator" });
+      clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" });
+      const claw = await clawRoute(req, { user: "operator" });
       if (claw) return claw;
       // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
       if (url.pathname === "/v1/search/deep") {
@@ -180,7 +186,8 @@ export default {
         if (deep) return deep;
       }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
-      const found = await searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" })(req, { user: "operator" });
+      searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
+      const found = await searchRoute(req, { user: "operator" });
       if (found) return found;
       return env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(req);
     }
@@ -262,7 +269,7 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "models" && req.method === "GET") return json(200, { ...a.models(), files: false, shell: false, labyrinth: Boolean(this.env.LBRNTH_ENDPOINT), revenueUrl: this.env.REVENUE_URL || undefined });
 
       if (resource === "runs" && !id) {
-        if (req.method === "GET") return json(200, await a.store.list(Number(url.searchParams.get("limit") ?? 50)));
+        if (req.method === "GET") return json(200, await a.store.list(listLimit(url.searchParams.get("limit"))));
         if (req.method === "POST") {
           const b = await body();
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
@@ -320,7 +327,10 @@ export class Conductor extends DurableObject<Env> {
           }
           if (action === "recover") {
             if (a.isActive(id)) throw new HttpError(409, "run is still performing");
-            this.background(a.recover(id, { budgetUsd: budget(b.budgetUsd) }));
+            if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
+            const budgetUsd = budget(b.budgetUsd);
+            // Answer once the run is performing again, so the caller does not read its old final status.
+            await new Promise<void>((started) => this.background(a.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(202, { ok: true });
           }
           if (action === "encore") {
@@ -385,17 +395,55 @@ export class Conductor extends DurableObject<Env> {
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
     const enc = new TextEncoder();
-    const send = (ev: RunEvent) => writer.write(enc.encode(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`)).catch(() => stop());
-    const listener = (ev: RunEvent) => void (ev.runId === runId && send(ev));
+    const send = (ev: RunEvent) => {
+      if (!open) return;
+      writer.write(enc.encode(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`)).catch(() => stop());
+    };
+    // Subscribe before reading the stored log: an event emitted while the log is being
+    // replayed must not fall in the gap between the snapshot and the live feed.
+    const buffered: RunEvent[] = [];
+    let live = false;
+    let open = true;
+    const listener = (ev: RunEvent) => {
+      if (ev.runId !== runId) return;
+      if (live) send(ev);
+      else buffered.push(ev);
+    };
+    a.on("event", listener);
     const ping = setInterval(() => writer.write(enc.encode(": ping\n\n")).catch(() => stop()), 20_000);
     const stop = () => {
+      open = false;
       clearInterval(ping);
       a.off("event", listener);
     };
-    for (const ev of await a.store.events(runId)) void send(ev);
-    a.on("event", listener);
+    try {
+      for (const ev of await a.store.events(runId)) {
+        // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
+        const key = eventKey(ev);
+        const i = buffered.findIndex((b) => eventKey(b) === key);
+        if (i >= 0) buffered.splice(i, 1);
+        send(ev);
+      }
+      live = true;
+      for (const ev of buffered.splice(0)) send(ev);
+      // Tells a reader the stored log is over: a final status seen before this may be an earlier attempt's.
+      writer.write(enc.encode(": replayed\n\n")).catch(() => stop());
+    } catch (err) {
+      stop();
+      throw err;
+    }
     return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
   }
+}
+
+/**
+ * Identifies an event across the live feed and the stored log. Postgres hands the timestamp back as
+ * "+00:00" rather than "Z" and jsonb reorders object keys, so neither can be compared as text.
+ */
+function eventKey(ev: RunEvent): string {
+  const sorted = (_k: string, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
+  return `${ev.type}|${Date.parse(ev.at)}|${JSON.stringify(ev.data, sorted)}`;
 }
 
 function stringMap(v: unknown): Record<string, string> | undefined {

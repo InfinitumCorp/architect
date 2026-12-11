@@ -66,6 +66,35 @@ describe("run supervisor", () => {
     expect(second).toBe(true);
   });
 
+  it("wakes queued acquires when a parked open fails instead of stranding them", async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    const sup = new RunSupervisor({ baseDir: dir, maxConcurrent: 1, retain: "never" });
+    // Make the first seed attempt fail, the rest succeed.
+    const inner = sup as unknown as { seed(root: string): Promise<void> };
+    const realSeed = inner.seed.bind(sup);
+    let calls = 0;
+    inner.seed = async (root: string) => {
+      if (++calls === 2) throw new Error("seed boom"); // fail only doomed's open
+      return realSeed(root);
+    };
+
+    const holder = await sup.acquire("holder");
+    // Two acquires park at the concurrency gate, in order: doomed then late.
+    const failing = sup.acquire("doomed").then(
+      () => "opened",
+      () => "failed",
+    );
+    const late = sup.acquire("late");
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Freeing the slot lets doomed's open run and fail; that failure must hand the slot to late.
+    await sup.release("holder", "succeeded");
+    expect(await failing).toBe("failed");
+    const lateLease = await late; // stranded forever before the fix
+    expect(lateLease.runId).toBe("late");
+    await sup.release("late", "succeeded");
+  });
+
   it("seeds new folders from a template, skipping node_modules and .git", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
     const tpl = path.join(dir, "template");

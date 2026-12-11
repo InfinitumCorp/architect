@@ -173,7 +173,8 @@ function up(t: Tier): Tier {
 
 /** Errors no other model would fix (the user cancelled). */
 function isFatal(err: unknown) {
-  return err instanceof Error && (err.name === "AbortError" || /cancelled/i.test(err.message));
+  // By name only: a model's reply or a gateway's message may well contain the word "cancelled".
+  return err instanceof Error && err.name === "AbortError";
 }
 
 /** Failures that may clear on their own: the network, a timeout, rate limits, a busy or failing server. */

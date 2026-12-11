@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { isUtf8 } from "node:buffer";
 import { glob, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { truncate } from "../policy.js";
+import { runCommandLine } from "../proc.js";
 import { evaluateCommand, policyFromEnv, riskOf, type CommandPolicy } from "../sandbox/execpolicy.js";
 import {
   RuntimeSandbox,
@@ -13,6 +14,7 @@ import {
 } from "../sandbox/runtime.js";
 import type { RunSupervisor } from "../supervisor.js";
 import { aiIgnored } from "../ignore.js";
+import { DIFF_CONFIG, DIFF_FLAGS, dropIgnored } from "../git-diff.js";
 import { loadRules, rulesPrompt } from "../project-rules.js";
 import { lineDiff } from "./diff.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
@@ -172,6 +174,8 @@ export class WorkspaceInstrument implements Instrument {
     const out: string[] = [];
     for await (const f of glob(pattern || "**/*", { cwd: root, exclude: (p: unknown) => skip(String(typeof p === "string" ? p : (p as { name: string }).name)) })) {
       const rel = String(f).replace(/\\/g, "/");
+      // A pattern such as ../** or an absolute one must not reach outside the workspace.
+      if (path.isAbsolute(rel) || path.posix.normalize(rel).split("/")[0] === "..") continue;
       if (skip(rel)) continue;
       out.push(rel);
       if (out.length >= limit) break;
@@ -258,8 +262,11 @@ export class WorkspaceInstrument implements Instrument {
       case "workspace_edit": {
         const file = await this.resolve(String(input.path), root);
         const rel = path.relative(root, file).replace(/\\/g, "/");
-        const before = await readFile(file, "utf8").catch(() => undefined);
-        if (before === undefined) return { text: `${rel} does not exist; create it with workspace_write.`, isError: true };
+        const bytes = await readFile(file).catch(() => undefined);
+        if (bytes === undefined) return { text: `${rel} does not exist; create it with workspace_write.`, isError: true };
+        // Rewriting it as UTF-8 would replace every other byte, far from the line being edited.
+        if (!isUtf8(bytes)) return { text: `${rel} is not UTF-8 text, so editing it here would corrupt it. Change it with a command that keeps its encoding.`, isError: true };
+        const before = bytes.toString("utf8");
         let oldS = String(input.old_string);
         let newS = String(input.new_string);
         if (!oldS) return { text: "old_string is empty; use workspace_write to create or replace a whole file.", isError: true };
@@ -268,9 +275,10 @@ export class WorkspaceInstrument implements Instrument {
         // Models write \n; a Windows checkout has CRLF. Match and replace in the file's own line endings.
         if (count === 0 && usesCrlf(before) && oldS.includes("\n")) {
           oldS = toCrlf(oldS);
-          newS = toCrlf(newS);
           count = before.split(oldS).length - 1;
         }
+        // Also when old_string is a single line: lines added by new_string need the same endings.
+        if (usesCrlf(before)) newS = toCrlf(newS);
         if (count === 0) return { text: `old_string was not found in ${rel}. Read the file and copy the text exactly, including indentation.`, isError: true };
         if (count > 1 && !input.replace_all) return { text: `old_string matches ${count} places in ${rel}. Add surrounding lines to make it unique, or set replace_all.`, isError: true };
         const after = input.replace_all ? before.split(oldS).join(newS) : before.replace(oldS, () => newS);
@@ -312,10 +320,18 @@ export class WorkspaceInstrument implements Instrument {
         return { text: found.length ? found.join("\n") + (found.length >= 1_000 ? "\n…first 1000 files" : "") : "No files match." };
       }
       case "workspace_diff": {
-        const target = input.path ? ` -- "${String(input.path).replace(/"/g, "")}"` : "";
-        const r = await this.run(`git status --short && git diff${target}`, { cwd: root, timeoutMs: 30_000 });
+        // The pathspec is interpolated into a shell line; command substitution (`$(...)`, backticks)
+        // inside double quotes would run even though it never passed the command policy. Allow only
+        // plain path characters so a model-supplied path can never inject a shell command.
+        const raw = String(input.path ?? "");
+        if (raw && /[^A-Za-z0-9_./\\\- ]/.test(raw)) {
+          return { text: `Path "${raw}" has characters the git diff tool does not accept (only letters, digits, "_-. /" and spaces).`, isError: true };
+        }
+        const target = raw ? ` -- "${raw}"` : "";
+        const git = ["git", ...DIFF_CONFIG].join(" ");
+        const r = await this.run(`git status --short && ${git} diff ${DIFF_FLAGS.join(" ")}${target}`, { cwd: root, timeoutMs: 30_000 });
         if (r.code !== 0) return { text: `Not a git repository, or git failed: ${truncate(r.stderr, 1_000)}`, isError: true };
-        return { text: truncate(r.stdout || "No uncommitted changes.", 30_000) };
+        return { text: truncate(dropIgnored(r.stdout, await aiIgnored(root)) || "No uncommitted changes.", 30_000) };
       }
       case "workspace_run": {
         const command = String(input.command);
@@ -358,25 +374,13 @@ export class WorkspaceInstrument implements Instrument {
     }
     const timeoutMs = opts.timeoutMs ?? this.opts.commandTimeoutMs ?? 180_000;
     const env = { ...scrubEnv(process.env, [...(this.opts.passEnv ?? []), ...(opts.passEnv ?? [])]), ...wrapped.env };
-    const result = await new Promise<CommandResult>((resolve) => {
-      const child = spawn(wrapped.command, { cwd, shell: true, env });
-      let stdout = "";
-      let stderr = "";
-      const timer = setTimeout(() => {
-        stderr += `\n[architect] command timed out after ${timeoutMs}ms`;
-        child.kill();
-      }, timeoutMs);
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        resolve({ code: code ?? 1, stdout, stderr, sandbox: sandbox.name });
-      });
-      child.on("error", (err) => {
-        clearTimeout(timer);
-        resolve({ code: 1, stdout, stderr: String(err), sandbox: sandbox.name });
-      });
-    });
+    const ran = await runCommandLine(wrapped.command, { cwd, env, timeoutMs });
+    const result: CommandResult = {
+      code: ran.code,
+      stdout: ran.stdout,
+      stderr: ran.timedOut ? `${ran.stderr}\n[architect] command timed out after ${timeoutMs}ms` : ran.stderr,
+      sandbox: sandbox.name,
+    };
     wrapped.done();
     if (sandbox instanceof RuntimeSandbox) result.stderr = sandbox.annotate(command, result.stderr);
     if (!sandbox.isolating && sandbox.note && sandbox.note !== "sandboxing is off") {

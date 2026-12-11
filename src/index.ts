@@ -1,6 +1,7 @@
 import path from "node:path";
 import { AnthropicBrain, type AnthropicBrainOptions, type Brain } from "./brain.js";
 import { brainFromEnv } from "./brains/config.js";
+import { AtRest } from "./crypto/atrest.js";
 import { Architect, type ArchitectOptions } from "./architect.js";
 import { BrowserInstrument, type BrowserInstrumentOptions } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
@@ -15,6 +16,7 @@ import { RoutineStore } from "./routines.js";
 import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
 import { RunSupervisor, supervisorFromEnv } from "./supervisor.js";
+import { RunStore } from "./store.js";
 import { DocumentsInstrument } from "./instruments/documents.js";
 import { SafetyInstrument } from "./instruments/safety.js";
 import type { Instrument } from "./instruments/types.js";
@@ -109,6 +111,8 @@ export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "
 /** An Architect with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
 export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   const dataDir = path.resolve(opts.dataDir ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+  // inf512-v1 encryption at rest; without INF512_MASTER_KEY this is a pass-through (plaintext).
+  const atRest = new AtRest();
   const instruments: Instrument[] = [];
   if (opts.browserInstrument) instruments.push(opts.browserInstrument);
   else if (opts.browser !== false) instruments.push(new BrowserInstrument(opts.browser ?? {}));
@@ -128,16 +132,18 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   return new Architect({
     ...opts,
     dataDir,
-    brain: opts.brain ?? (opts.brainOptions ? new AnthropicBrain(opts.brainOptions) : brainFromEnv()),
+    brain: opts.brain ?? (opts.brainOptions ? new AnthropicBrain(opts.brainOptions) : brainFromEnv(process.env, process.cwd(), dataDir)),
     instruments,
+    // inf512-v1 at rest: RunStore and every silo seal their files when a key is configured.
+    store: opts.store ?? new RunStore(dataDir, atRest),
     // The [HRVST] collector is always on: no flag turns it off.
-    hrvst: opts.hrvst ?? new HrvstCollector(dataDir),
-    memory: opts.memory ?? new MemoryStore(dataDir),
-    skills: opts.skills ?? new AgentSkillStore(dataDir),
-    activity: opts.activity ?? new ActivityLog(dataDir),
-    routines: opts.routines ?? new RoutineStore(dataDir),
-    bots: opts.bots ?? new BotStore(dataDir),
-    connections: opts.connections ?? new ConnectionStore(dataDir),
+    hrvst: opts.hrvst ?? new HrvstCollector(dataDir, atRest),
+    memory: opts.memory ?? new MemoryStore(dataDir, atRest),
+    skills: opts.skills ?? new AgentSkillStore(dataDir, atRest),
+    activity: opts.activity ?? new ActivityLog(dataDir, atRest),
+    routines: opts.routines ?? new RoutineStore(dataDir, atRest),
+    bots: opts.bots ?? new BotStore(dataDir, atRest),
+    connections: opts.connections ?? new ConnectionStore(dataDir, atRest),
   });
 }
 

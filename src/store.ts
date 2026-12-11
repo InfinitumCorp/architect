@@ -1,8 +1,8 @@
-import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { readSecureText, sealText, openText, sealBlob, openBlob } from "./inf512/index.js";
+import type { AtRest } from "./crypto/atrest.js";
 import type { Run, RunEvent } from "./types.js";
 
 /**
@@ -30,15 +30,6 @@ export interface RunStoreLike {
   getFile(runId: string, rel: string): Promise<Uint8Array>;
 }
 
-/** events.jsonl is line-oriented: each line is "INF5:" + base64 of a sealed record (plaintext lines still read). */
-function encLine(json: string, runId: string): string {
-  const sealed = sealText(json, { purpose: "event", id: runId });
-  return typeof sealed === "string" ? sealed : `INF5:${sealed.toString("base64")}`;
-}
-function decLine(line: string, runId: string): string {
-  return line.startsWith("INF5:") ? openText(Buffer.from(line.slice(5), "base64"), { purpose: "event", id: runId }) : line;
-}
-
 /** Reject absolute paths and `..` so a run file can never escape its run. */
 export function safeRel(rel: string): string {
   const clean = rel.replace(/\\/g, "/");
@@ -48,8 +39,34 @@ export function safeRel(rel: string): string {
   return clean;
 }
 
+/** If a crash left the last line unfinished, close it so the next event starts on its own line. */
+async function endLastLine(file: string): Promise<void> {
+  const handle = await open(file, "r").catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  });
+  if (!handle) return;
+  let torn = false;
+  try {
+    const { size } = await handle.stat();
+    if (size) {
+      const last = Buffer.alloc(1);
+      await handle.read(last, 0, 1, size - 1);
+      torn = last[0] !== 0x0a;
+    }
+  } finally {
+    await handle.close();
+  }
+  if (torn) await appendFile(file, "\n");
+}
+
 export class RunStore implements RunStoreLike {
-  constructor(readonly root: string) {}
+  /** inf512-v1 at-rest encryption; undefined (no INF512_MASTER_KEY) keeps the old plaintext files. */
+  readonly rest?: AtRest;
+
+  constructor(readonly root: string, rest?: AtRest) {
+    this.rest = rest;
+  }
 
   runDir(runId: string) {
     if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
@@ -74,7 +91,8 @@ export class RunStore implements RunStoreLike {
     const dir = this.runDir(runId);
     await mkdir(dir, { recursive: true });
     const tmp = path.join(dir, `run.json.${process.pid}.${randomUUID().slice(0, 8)}.tmp`);
-    await writeFile(tmp, sealText(data, { purpose: "run", id: runId }));
+    // inf512-v1: sealed when a master key is configured; the tmp name keeps its atomic rename.
+    await writeFile(tmp, this.sealBytes("run", runId, new TextEncoder().encode(data)));
     // Windows refuses to replace a file another handle is reading (EPERM/EBUSY/EACCES): retry briefly.
     for (let attempt = 0; ; attempt++) {
       try {
@@ -92,7 +110,16 @@ export class RunStore implements RunStoreLike {
   }
 
   async load(runId: string): Promise<Run> {
-    return JSON.parse(await readSecureText(path.join(this.runDir(runId), "run.json"), { purpose: "run", id: runId })) as Run;
+    const raw = new Uint8Array(await readFile(path.join(this.runDir(runId), "run.json")));
+    return JSON.parse(new TextDecoder().decode(this.unsealBytes("run", runId, raw))) as Run;
+  }
+
+  /** inf512-v1 helpers: pass-through when no master key is configured. */
+  private sealBytes(purpose: string, id: string, pt: Uint8Array): Uint8Array {
+    return this.rest ? this.rest.seal(purpose, id, pt) : pt;
+  }
+  private unsealBytes(purpose: string, id: string, blob: Uint8Array): Uint8Array {
+    return this.rest ? this.rest.open(purpose, id, blob) : blob;
   }
 
   async exists(runId: string) {
@@ -102,17 +129,48 @@ export class RunStore implements RunStoreLike {
   async appendEvent(ev: RunEvent) {
     const dir = this.runDir(ev.runId);
     await mkdir(dir, { recursive: true });
-    await appendFile(path.join(dir, "events.jsonl"), `${encLine(JSON.stringify(ev), ev.runId)}\n`);
+    const file = path.join(dir, "events.jsonl");
+    // inf512-v1: each line is one GCM envelope (base64) so appends stay line-oriented.
+    const blob = this.sealBytes("events", ev.runId, new TextEncoder().encode(JSON.stringify(ev)));
+    const line = Buffer.from(blob).toString("base64");
+    let ready = this.tails.get(file);
+    if (!ready) this.tails.set(file, (ready = endLastLine(file)));
+    try {
+      await ready;
+      await appendFile(file, `${line}\n`);
+    } catch (err) {
+      this.tails.delete(file); // a failed append may have left a partial line: check again next time
+      throw err;
+    }
   }
 
   async events(runId: string): Promise<RunEvent[]> {
     const file = path.join(this.runDir(runId), "events.jsonl");
     if (!existsSync(file)) return [];
-    return (await readFile(file, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(decLine(l, runId)) as RunEvent);
+    const events: RunEvent[] = [];
+    let failure: unknown;
+    for (const l of (await readFile(file, "utf8")).split("\n")) {
+      if (!l) continue;
+      try {
+        // inf512-v1 writes one base64 GCM envelope per line; legacy logs wrote raw JSON.
+        // A line beginning with "{" cannot be base64, so migration on read is free.
+        const raw = l.startsWith("{") ? new TextEncoder().encode(l) : Buffer.from(l, "base64");
+        events.push(JSON.parse(new TextDecoder().decode(this.unsealBytes("events", runId, raw))) as RunEvent);
+      } catch (err) {
+        failure = err;
+      }
+    }
+    // A line cut short by a crash or a full disk must not hide the rest. When nothing at all can
+    // be read (wrong or missing key), say so instead of showing an empty log.
+    if (failure) {
+      if (!events.length) throw failure;
+      console.warn(`[architect] skipped unreadable lines in the event log of ${runId}`);
+    }
+    return events;
   }
+
+  /** Per log file: resolves once it is known to end in a newline. */
+  private tails = new Map<string, Promise<void>>();
 
   async list(limit = 50): Promise<Run[]> {
     const dir = path.join(this.root, "runs");
@@ -128,10 +186,13 @@ export class RunStore implements RunStoreLike {
   async putFile(runId: string, rel: string, data: Uint8Array | string) {
     const file = path.join(this.runDir(runId), safeRel(rel));
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, sealBlob(typeof data === "string" ? Buffer.from(data) : data, { purpose: "evidence", id: `${runId}/${safeRel(rel)}` }));
+    const pt = typeof data === "string" ? new TextEncoder().encode(data) : data;
+    // inf512-v1: files >= 16 bytes go out as XTS+HMAC envelopes (bound to run id + path).
+    await writeFile(file, this.sealBytes("file", `${runId}/${safeRel(rel)}`, pt));
   }
 
   async getFile(runId: string, rel: string): Promise<Uint8Array> {
-    return new Uint8Array(openBlob(await readFile(path.join(this.runDir(runId), safeRel(rel))), { purpose: "evidence", id: `${runId}/${safeRel(rel)}` }));
+    const raw = new Uint8Array(await readFile(path.join(this.runDir(runId), safeRel(rel))));
+    return this.unsealBytes("file", `${runId}/${safeRel(rel)}`, raw);
   }
 }

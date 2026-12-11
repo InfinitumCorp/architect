@@ -4,12 +4,14 @@
  *   ! commands  – run one shell command in the project and show its output
  * Node only: the cloud Worker has no project folder (it works on GitHub repositories).
  */
-import { exec, execFile } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { readdir, readFile, stat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
+import { diffArgs, dropIgnored } from "./git-diff.js";
+import { runCommandLine } from "./proc.js";
 import { searchFromEnv } from "./search/search.mjs";
 
 /** Separates the person's words from the attached file contents in a goal. */
@@ -72,6 +74,17 @@ function inside(root: string, rel: string): string | undefined {
   return r && !r.startsWith("..") && !path.isAbsolute(r) ? abs : undefined;
 }
 
+/**
+ * True when what a path really points at is inside the project and not excluded from AI: a symlink
+ * in a cloned repository must not attach ~/.ssh or an ignored .env under another name.
+ */
+async function realTargetAllowed(root: string, abs: string, ignored: (rel: string) => boolean): Promise<boolean> {
+  const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]).catch(() => [undefined, undefined]);
+  if (!realRoot || !real) return false;
+  const rel = path.relative(realRoot, real).split(path.sep).join("/");
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel) && !ignored(rel));
+}
+
 /** `@symbol:Name` mentions in a goal (Cursor's @Code): names of functions, classes or types. */
 export function mentionedSymbols(goal: string): string[] {
   const out = new Set<string>();
@@ -86,8 +99,9 @@ const git = (args: string[], cwd: string) =>
 
 /** `@git` (Cursor's @Git): the uncommitted diff against HEAD and the last ten commits, capped. */
 async function gitContext(root: string): Promise<string | undefined> {
-  const [diff, log] = await Promise.all([git(["--no-pager", "diff", "HEAD", "--no-color"], root), git(["--no-pager", "log", "--oneline", "-10"], root)]);
-  if (!diff && !log) return undefined;
+  const [raw, log] = await Promise.all([git(diffArgs("HEAD"), root), git(["--no-pager", "log", "--oneline", "-10"], root)]);
+  if (!raw && !log) return undefined;
+  const diff = dropIgnored(raw, await aiIgnored(root));
   const d = diff.length > PER_FILE ? `${diff.slice(0, PER_FILE)}\n… (${diff.length - PER_FILE} more characters)` : diff;
   return `@git:\nRecent commits:\n${log.trim() || "(none)"}\n\nUncommitted changes:\n\`\`\`diff\n${d.trim() || "(none)"}\n\`\`\``;
 }
@@ -137,12 +151,13 @@ async function webContext(goal: string, web: WebLookup): Promise<string> {
 }
 
 /** Append the contents of the files the goal @-mentions (text files, size-capped). Unknown paths are left as written. */
-export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup } = {}): Promise<string> {
+export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup; webText?: string } = {}): Promise<string> {
   const parts: string[] = [];
   let total = 0;
   const wantsWeb = /(?:^|\s)@web(?=$|[\s,.;:!?)])/.test(goal);
   if (wantsWeb && opts.web) {
-    const ctx = await webContext(goal, opts.web);
+    // The person's own words: an agent's persona text in front of them would crowd out the query.
+    const ctx = await webContext(opts.webText ?? goal, opts.web);
     parts.push(ctx);
     total += ctx.length;
   }
@@ -163,7 +178,7 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
     const abs = inside(root, rel);
     if (!abs || ignored(rel)) continue;
     const info = await stat(abs).catch(() => undefined);
-    if (!info) continue;
+    if (!info || !(await realTargetAllowed(root, abs, ignored))) continue;
     if (info.isDirectory()) {
       const files = (await projectFiles(root)).filter((f) => f.startsWith(`${rel.replace(/\/$/, "")}/`) && !ignored(f));
       parts.push(`@${rel} (folder):\n${files.slice(0, 200).join("\n")}${files.length > 200 ? `\n… ${files.length - 200} more` : ""}`);
@@ -190,20 +205,10 @@ export interface ShellResult {
 }
 
 /** Run one shell command in the project folder, like `!` in Claude Code. Output is capped. */
-export function runShell(command: string, cwd: string, timeoutMs = 120_000): Promise<ShellResult> {
+export async function runShell(command: string, cwd: string, timeoutMs = 120_000): Promise<ShellResult> {
   const started = Date.now();
-  return new Promise((resolve) => {
-    exec(command, { cwd, timeout: timeoutMs, maxBuffer: 4_000_000, windowsHide: true }, (err, stdout, stderr) => {
-      const e = err as (Error & { code?: number | string; killed?: boolean; signal?: string }) | null;
-      let output = `${stdout}${stderr ? (stdout ? "\n" : "") + stderr : ""}`;
-      if (output.length > 100_000) output = `… (${output.length - 100_000} earlier characters)\n${output.slice(-100_000)}`;
-      resolve({
-        command,
-        code: e ? (typeof e.code === "number" ? e.code : 1) : 0,
-        output,
-        timedOut: Boolean(e?.killed && e.signal),
-        ms: Date.now() - started,
-      });
-    });
-  });
+  const { code, stdout, stderr, timedOut } = await runCommandLine(command, { cwd, timeoutMs });
+  let output = `${stdout}${stderr ? (stdout ? "\n" : "") + stderr : ""}`;
+  if (output.length > 100_000) output = `… (${output.length - 100_000} earlier characters)\n${output.slice(-100_000)}`;
+  return { command, code, output, timedOut, ms: Date.now() - started };
 }

@@ -11,10 +11,10 @@
  * and invents no production HRVST host or secret: the silo is a local JSON file.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedList, writeSealedText, type AtRest } from "../crypto/atrest.js";
 import { RESTRICTED, type Observation, type ObservationExport, type PlaceClass } from "./types.js";
-import { readSecureText, writeSecureText } from "../inf512/index.js";
 
 export { RESTRICTED };
 export type { Observation, ObservationExport, PlaceClass };
@@ -75,30 +75,31 @@ const MAX_NOTE = 4_000;
  */
 export class HrvstCollector {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private observations: Observation[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "hrvst", "observations.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const raw = await readSecureText(this.file, { purpose: "hrvst" });
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed?.observations)) this.observations = parsed.observations;
-    } catch {
-      /* no silo yet */
-    }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Observation>(this.rest, this.file, "hrvst", "observations", "observations").then(
+      (list) => {
+        this.observations = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     const trimmed = this.observations.slice(-MAX_OBSERVATIONS);
     this.observations = trimmed;
-    await writeSecureText(this.file, JSON.stringify({ version: 1, observations: trimmed }, null, 2), { purpose: "hrvst" });
+    await writeSealedText(this.rest, this.file, "hrvst", "observations", JSON.stringify({ version: 1, observations: trimmed }, null, 2));
   }
 
   /**

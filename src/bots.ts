@@ -11,11 +11,12 @@
  * pinned and hidden. Storage is a per-data-directory JSON silo (mirroring src/memory.ts and the HRVST
  * collector); no production host or secret is invented. Bots are keyed to the Cumulus://ID owner.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Autonomy } from "./types.js";
-import { readSecureText, writeSecureText } from "./inf512/index.js";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface Bot {
   id: string;
@@ -43,26 +44,30 @@ const AUTONOMIES: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
 export class BotStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private bots: Bot[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "bots", "bots.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const parsed = JSON.parse(await readSecureText(this.file, { purpose: "bots" }));
-      if (Array.isArray(parsed?.bots)) this.bots = parsed.bots;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Bot>(this.rest, this.file, "bots", "bots", "bots").then(
+      (list) => {
+        this.bots = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.bots = this.bots.slice(-MAX_BOTS);
-    await writeSecureText(this.file, JSON.stringify({ version: 1, bots: this.bots }, null, 2), { purpose: "bots" });
+    this.bots = capPerOwner(this.bots, MAX_BOTS);
+    await writeSealedText(this.rest, this.file, "bots", "bots", JSON.stringify({ version: 1, bots: this.bots }, null, 2));
   }
 
   /** Create a bot. `role` is validated by the caller against the SCALVS catalogue. */

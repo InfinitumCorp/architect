@@ -128,7 +128,8 @@ export class BrowserInstrument implements Instrument {
       description: "Press a keyboard key such as Enter, Escape, Tab, ArrowDown.",
       input_schema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
       permission: "browser",
-      risk: (input) => (String(input.key).toLowerCase() === "enter" ? "irreversible" : "write"),
+      // Enter and Space activate whatever has focus, with or without modifiers (Control+Enter sends mail).
+      risk: (input) => (/(^|\+)(enter|numpadenter|space| )$|[\r\n]$/i.test(String(input.key)) ? "irreversible" : "write"),
     },
     {
       name: "browser_scroll",
@@ -169,6 +170,18 @@ export class BrowserInstrument implements Instrument {
 
   private async ensurePage(): Promise<Page> {
     if (this.page && !this.page.isClosed()) return this.page;
+    try {
+      return await this.openPage();
+    } catch {
+      // The browser or its session died (crash, idle timeout on a hosted browser): start a fresh one.
+      await this.browser?.close().catch(() => {});
+      this.browser = undefined;
+      this.context = undefined;
+      return await this.openPage();
+    }
+  }
+
+  private async openPage(): Promise<Page> {
     this.browser ??= this.opts.launch ? await this.opts.launch() : await chromium.launch({ headless: this.opts.headless ?? true });
     const storageState =
       this.opts.storageStatePath && existsSync(this.opts.storageStatePath) ? this.opts.storageStatePath : undefined;
@@ -279,12 +292,13 @@ export class BrowserInstrument implements Instrument {
         return { text: `Back at ${page.url()}.` };
       }
       case "browser_wait": {
-        const timeout = Number(input.timeout_ms ?? 10_000);
+        // Zero would mean "no limit" to Playwright and hang the run.
+        const timeout = Math.min(Math.max(Number(input.timeout_ms ?? 10_000) || 10_000, 1), 30_000);
         if (input.text) {
           await page.getByText(String(input.text)).first().waitFor({ timeout });
           return { text: `"${input.text}" is visible.` };
         }
-        await page.waitForTimeout(Math.min(timeout, 30_000));
+        await page.waitForTimeout(timeout);
         return { text: `Waited ${timeout}ms.` };
       }
       case "browser_screenshot": {
