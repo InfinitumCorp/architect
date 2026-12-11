@@ -40,7 +40,12 @@ export class MultiModelBrain implements Brain {
 
   private async run<T>(call: (b: Brain) => Promise<T>): Promise<T> {
     const failures: string[] = [];
-    for (const id of (await this.order()).filter((m) => (this.down.get(m) ?? 0) <= this.now())) {
+    const ids = await this.order();
+    const ready = ids.filter((m) => (this.down.get(m) ?? 0) <= this.now());
+    // With every model cooling down, try the one due back first: otherwise the router's retry after
+    // a single rate limit would fail without sending anything.
+    const due = [...ids].sort((a, b) => (this.down.get(a) ?? 0) - (this.down.get(b) ?? 0)).slice(0, 1);
+    for (const id of ready.length ? ready : due) {
       try {
         return await call(this.make(id));
       } catch (err) {

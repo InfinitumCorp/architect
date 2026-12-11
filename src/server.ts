@@ -820,7 +820,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
           const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
           const shapedWithConns = withConnections(shaped, conns);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
-          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup }) : shapedWithConns;
+          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup, webText: task }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
