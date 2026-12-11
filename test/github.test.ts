@@ -128,4 +128,21 @@ describe("GitHub cloud coding", () => {
     await expect(repo.execute("repo_read", { repo: "evil/other", path: "x" }, ctx)).rejects.toThrow(/not one of the repositories/);
     await expect(repo.execute("repo_read", { repo: "acme/app", path: "../x" }, ctx)).rejects.toThrow(/\.\./);
   });
+
+  it("never lets a repo name of . or .. walk the token to another API endpoint", async () => {
+    const gh = fakeGitHub();
+    // No allow list (any repository), so only the name check stands between the model and /user.
+    const repo = new GitHubInstrument({ token: "t", fetch: gh.fetchImpl });
+    for (const name of ["../user", "acme/..", "./app", "../..", "acme/..."]) {
+      await expect(repo.execute("repo_list", { repo: name }, ctx)).rejects.toThrow(/owner\/name/);
+    }
+    expect(gh.calls).toEqual([]);
+  });
+
+  it("reads ./paths and the root . as the paths they name", async () => {
+    const gh = fakeGitHub();
+    const repo = new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl });
+    expect((await repo.execute("repo_read", { repo: "acme/app", path: "./src/a.ts" }, ctx)).text).toContain("const x = 1;");
+    expect(gh.calls.at(-1)).toBe("GET /repos/acme/app/contents/src/a.ts");
+  });
 });

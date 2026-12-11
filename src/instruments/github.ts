@@ -130,7 +130,8 @@ export class GitHubInstrument implements Instrument {
 
   private repo(input: Record<string, unknown>): string {
     const r = String(input.repo ?? "").trim().replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
-    if (!/^[\w.-]+\/[\w.-]+$/.test(r)) throw new Error(`repo must be owner/name, got "${r}"`);
+    // "." and ".." are never GitHub names: in a URL they would walk out of /repos to another endpoint.
+    if (!/^[\w.-]+\/[\w.-]+$/.test(r) || r.split("/").some((part) => /^\.+$/.test(part))) throw new Error(`repo must be owner/name, got "${r}"`);
     const allowed = this.opts.repos ?? [];
     if (allowed.length && !allowed.some((a) => a.toLowerCase() === r.toLowerCase())) throw new Error(`${r} is not one of the repositories this server may change`);
     return r;
@@ -138,8 +139,9 @@ export class GitHubInstrument implements Instrument {
 
   private static path(p: unknown) {
     const s = String(p ?? "").replace(/^\/+/, "");
-    if (s.split("/").some((part) => part === "..")) throw new Error("path may not contain ..");
-    return s.split("/").map(encodeURIComponent).join("/");
+    const parts = s.split("/").filter((part) => part !== "."); // "./src" and "." (the root) mean what they say
+    if (parts.some((part) => part === "..")) throw new Error("path may not contain ..");
+    return parts.map(encodeURIComponent).join("/");
   }
 
   private async defaultBranch(repo: string): Promise<string> {
