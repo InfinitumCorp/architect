@@ -53,6 +53,20 @@ function fakeGitHub() {
 const ev: Array<{ label: string }> = [];
 const ctx = { runId: "run_abc", stepId: "s1", runDir: "", putFile: async () => {}, addEvidence: (e: { label: string }) => (ev.push(e), e) } as unknown as ToolContext;
 
+describe("GitHub file encodings", () => {
+  it("keeps a CRLF file's line endings and a BOM when editing", async () => {
+    const gh = fakeGitHub();
+    gh.branches.get("main")!.set("win.txt", "\uFEFFone\r\ntwo\r\nthree\r\n");
+    const repo = new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl });
+    const r = await repo.execute("repo_edit", { repo: "acme/app", path: "win.txt", old_string: "one\ntwo", new_string: "one\n1.5\ntwo" }, ctx);
+    expect(r.isError).toBeFalsy();
+    const branch = [...gh.branches.keys()].find((k) => k !== "main")!;
+    expect(gh.branches.get(branch)!.get("win.txt")).toBe("\uFEFFone\r\n1.5\r\ntwo\r\nthree\r\n");
+    await repo.execute("repo_write", { repo: "acme/app", path: "win.txt", content: "a\nb\n" }, ctx);
+    expect(gh.branches.get(branch)!.get("win.txt")).toBe("a\r\nb\r\n");
+  });
+});
+
 describe("GitHub cloud coding", () => {
   it("edits on its own branch, shows the diff and opens a pull request", async () => {
     const gh = fakeGitHub();

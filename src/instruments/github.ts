@@ -1,4 +1,5 @@
 import { truncate } from "../policy.js";
+import { toCrlf, usesCrlf } from "./eol.js";
 import { lineDiff } from "./diff.js";
 import { parseRule, RULE_DIRS, rulesPrompt, type ProjectRule } from "../project-rules.js";
 import { IGNORE_FILES, isIgnored, parseIgnore } from "../ignore.js";
@@ -26,7 +27,16 @@ const toB64 = (text: string) => {
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 };
-const fromB64 = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+const b64Bytes = (b64: string) => Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+/** The file's text, or undefined when it is not UTF-8 (editing it as text would corrupt it). A BOM is kept. */
+const utf8Text = (bytes: Uint8Array): string | undefined => {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+};
+const fromB64 = (b64: string) => utf8Text(b64Bytes(b64)) ?? new TextDecoder().decode(b64Bytes(b64));
 
 const repoProp = { repo: { type: "string", description: "owner/name" } };
 
@@ -158,13 +168,14 @@ export class GitHubInstrument implements Instrument {
     return { name, exists: true, base };
   }
 
-  private async readFileAt(repo: string, path: string, ref: string): Promise<{ text: string; sha: string } | undefined> {
+  private async readFileAt(repo: string, path: string, ref: string): Promise<{ text: string; sha: string; utf8: boolean } | undefined> {
     const r = await this.gh(`/repos/${repo}/contents/${GitHubInstrument.path(path)}?ref=${encodeURIComponent(ref)}`);
     if (r.status === 404) return undefined;
     if (r.status !== 200) throw new Error(`cannot read ${path}: HTTP ${r.status}`);
     if (Array.isArray(r.data)) throw new Error(`${path} is a folder`);
     if (r.data.size > 1_000_000) throw new Error(`${path} is larger than 1 MB`);
-    return { text: fromB64(r.data.content ?? ""), sha: r.data.sha };
+    const text = utf8Text(b64Bytes(r.data.content ?? ""));
+    return { text: text ?? fromB64(r.data.content ?? ""), sha: r.data.sha, utf8: text !== undefined };
   }
 
   private async commit(repo: string, runId: string, path: string, content: string, message: string, sha?: string) {
@@ -271,9 +282,16 @@ export class GitHubInstrument implements Instrument {
         if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         if (!f) return { text: `${path} does not exist; create it with repo_write.`, isError: true };
-        const oldS = String(input.old_string);
-        const newS = String(input.new_string);
-        const count = oldS ? f.text.split(oldS).length - 1 : 0;
+        if (!f.utf8) return { text: `${path} is not UTF-8 text, so editing it here would corrupt it.`, isError: true };
+        let oldS = String(input.old_string);
+        let newS = String(input.new_string);
+        let count = oldS ? f.text.split(oldS).length - 1 : 0;
+        // Models write \n; keep a CRLF file's own line endings, as workspace_edit does.
+        if (count === 0 && oldS.includes("\n") && usesCrlf(f.text)) {
+          oldS = toCrlf(oldS);
+          count = f.text.split(oldS).length - 1;
+        }
+        if (usesCrlf(f.text)) newS = toCrlf(newS);
         if (count === 0) return { text: `old_string was not found in ${path}. Read the file and copy the text exactly.`, isError: true };
         if (count > 1) return { text: `old_string matches ${count} places in ${path}; add surrounding lines to make it unique.`, isError: true };
         const after = f.text.replace(oldS, () => newS);
@@ -284,7 +302,7 @@ export class GitHubInstrument implements Instrument {
       }
       case "repo_write": {
         const prev = await this.readFileAt(repo, path, ref);
-        const content = String(input.content);
+        const content = prev?.utf8 && usesCrlf(prev.text) ? toCrlf(String(input.content)) : String(input.content);
         // A new run branch starts from base, so the file's blob sha is the same there.
         const sha = prev?.sha;
         const branch = await this.commit(repo, ctx.runId, path, content, String(input.message ?? `${prev ? "Update" : "Add"} ${path}`), sha);

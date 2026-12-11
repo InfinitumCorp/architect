@@ -18,6 +18,7 @@ import { DIFF_CONFIG, DIFF_FLAGS, dropIgnored } from "../git-diff.js";
 import { loadRules, rulesPrompt } from "../project-rules.js";
 import { lineDiff } from "./diff.js";
 import { confinedPath } from "../fs-safe.js";
+import { toCrlf, usesCrlf } from "./eol.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 export { lineDiff };
@@ -378,13 +379,4 @@ export class WorkspaceInstrument implements Instrument {
   }
 }
 
-/** True when a file's line endings are CRLF (more \r\n than bare \n). */
-export function usesCrlf(text: string): boolean {
-  const crlf = text.split("\r\n").length - 1;
-  return crlf > 0 && crlf >= text.split("\n").length - 1 - crlf;
-}
-
-/** Text with every line ending as CRLF. */
-export function toCrlf(text: string): string {
-  return text.replace(/\r?\n/g, "\r\n");
-}
+export { toCrlf, usesCrlf } from "./eol.js";
