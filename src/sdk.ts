@@ -68,7 +68,13 @@ export class ArchitectClient {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : undefined;
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      // A proxy's HTML error page, or a gateway timeout: still an HTTP failure with its status.
+      throw new ArchitectError(res.status, res.ok ? `the server sent a reply that is not JSON (HTTP ${res.status})` : `HTTP ${res.status} ${res.statusText || text.slice(0, 200)}`.trim());
+    }
     if (!res.ok) throw new ArchitectError(res.status, (data as { error?: string })?.error ?? res.statusText);
     return data as T;
   }
@@ -77,28 +83,28 @@ export class ArchitectClient {
     return this.req("POST", "/v1/runs", request);
   }
   getRun(runId: string): Promise<Run> {
-    return this.req("GET", `/v1/runs/${runId}`);
+    return this.req("GET", `/v1/runs/${encodeURIComponent(runId)}`);
   }
   listRuns(limit = 50): Promise<Run[]> {
     return this.req("GET", `/v1/runs?limit=${limit}`);
   }
   perform(runId: string) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/perform`, {});
+    return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/perform`, {});
   }
   recover(runId: string, budgetUsd?: number) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/recover`, { budgetUsd });
+    return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/recover`, { budgetUsd });
   }
   encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/encore`, { inputs, autonomy });
+    return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/encore`, { inputs, autonomy });
   }
   cancel(runId: string) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/cancel`, {});
+    return this.req<{ ok: true }>("POST", `/v1/runs/${encodeURIComponent(runId)}/cancel`, {});
   }
   approvals(): Promise<ApprovalRequest[]> {
     return this.req("GET", "/v1/approvals");
   }
   decide(approvalId: string, approved: boolean, note?: string, by?: string) {
-    return this.req<{ ok: true }>("POST", `/v1/approvals/${approvalId}`, { approved, note, by });
+    return this.req<{ ok: true }>("POST", `/v1/approvals/${encodeURIComponent(approvalId)}`, { approved, note, by });
   }
   /** Send a product signal; a matching trigger rule starts a Score. */
   signal(product: string, type: string, payload: Record<string, unknown>) {
@@ -154,7 +160,7 @@ export class ArchitectClient {
   /** Stream a run's events (replay, then live) until the run finishes. */
   async *events(runId: string): AsyncGenerator<RunEvent> {
     const qs = this.token ? `?token=${encodeURIComponent(this.token)}` : "";
-    const res = await this.f(`${this.baseUrl}/v1/runs/${runId}/events${qs}`);
+    const res = await this.f(`${this.baseUrl}/v1/runs/${encodeURIComponent(runId)}/events${qs}`);
     if (!res.ok || !res.body) throw new ArchitectError(res.status, "could not open event stream");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
@@ -162,36 +168,37 @@ export class ArchitectClient {
     // replay only counts once the replay ends without the run having resumed.
     let replayed = false;
     let finished = false;
-    for (;;) {
-      const reading = reader.read();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      // Older servers do not mark the end of the replay: a quiet stream after a final status ends it.
-      const next =
-        finished && !replayed
-          ? await Promise.race([reading, new Promise<null>((r) => (timer = setTimeout(() => r(null), REPLAY_QUIET_MS)))])
-          : await reading;
-      clearTimeout(timer);
-      if (!next) break;
-      if (next.done) return;
-      buffer += next.value;
-      let idx: number;
-      while ((idx = buffer.indexOf("\n\n")) >= 0) {
-        const chunk = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        if (chunk === ": replayed") replayed = true;
-        const data = chunk.split("\n").find((l) => l.startsWith("data: "));
-        if (data) {
-          const ev = JSON.parse(data.slice(6)) as RunEvent;
-          yield ev;
-          if (ev.type === "run.status") finished = TERMINAL.has(String(ev.data.status));
-          else if (ev.type === "run.recovering") finished = false;
-        }
-        if (finished && replayed) {
-          await reader.cancel();
-          return;
+    // However the stream ends (finished, a bad line, or the caller breaking out), close the connection.
+    try {
+      for (;;) {
+        const reading = reader.read();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Older servers do not mark the end of the replay: a quiet stream after a final status ends it.
+        const next =
+          finished && !replayed
+            ? await Promise.race([reading, new Promise<null>((r) => (timer = setTimeout(() => r(null), REPLAY_QUIET_MS)))])
+            : await reading;
+        clearTimeout(timer);
+        if (!next) break;
+        if (next.done) return;
+        buffer += next.value;
+        let idx: number;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const chunk = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          if (chunk === ": replayed") replayed = true;
+          const data = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (data) {
+            const ev = JSON.parse(data.slice(6)) as RunEvent;
+            yield ev;
+            if (ev.type === "run.status") finished = TERMINAL.has(String(ev.data.status));
+            else if (ev.type === "run.recovering") finished = false;
+          }
+          if (finished && replayed) return;
         }
       }
+    } finally {
+      await reader.cancel().catch(() => {});
     }
-    await reader.cancel();
   }
 }
