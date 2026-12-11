@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type MessageParam, type TurnRequest, type TurnResult } from "../brain.js";
-import { sumUsage, type TurnUsage } from "../usage.js";
+import { chargeError, pricedUsage, sumUsage, type TurnUsage } from "../usage.js";
 
 export interface OpenAICompatOptions {
   /** e.g. http://localhost:20128/v1 (OmniRoute), http://localhost:11434/v1 (Ollama). */
@@ -31,6 +31,8 @@ export class ModelCallError extends Error {
   ) {
     super(message);
   }
+  /** What the failed call had already spent (earlier attempts that answered but were unusable). */
+  usage?: TurnUsage;
 }
 
 export type OAMessage =
@@ -302,7 +304,13 @@ export class OpenAICompatBrain implements Brain {
     let spent: TurnUsage | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (lastErr) messages.push({ role: "user", content: `That was not valid: ${lastErr}. Reply with only the corrected JSON object, with every required field at the top level.` });
-      const { res, usage, model } = await this.chat({ messages, response_format: { type: "json_object" } });
+      let reply: { res: OAResponse; usage: TurnUsage; model: string };
+      try {
+        reply = await this.chat({ messages, response_format: { type: "json_object" } });
+      } catch (err) {
+        throw chargeError(err, spent && pricedUsage(spent, this.model));
+      }
+      const { res, usage, model } = reply;
       spent = sumUsage(spent, usage);
       const content = res.choices?.[0]?.message?.content ?? "";
       try {
@@ -319,7 +327,10 @@ export class OpenAICompatBrain implements Brain {
         messages.push({ role: "assistant", content });
       }
     }
-    throw new ModelCallError(`${this.model}: could not produce a valid Score (${lastErr}); last reply began: ${lastContent.replace(/\s+/g, " ").slice(0, 300)}`);
+    throw chargeError(
+      new ModelCallError(`${this.model}: could not produce a valid Score (${lastErr}); last reply began: ${lastContent.replace(/\s+/g, " ").slice(0, 300)}`),
+      spent && pricedUsage(spent, this.model),
+    );
   }
 
   /** Set once this endpoint has rejected native tool history (see toTextToolHistory). */

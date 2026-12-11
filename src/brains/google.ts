@@ -17,6 +17,7 @@
  */
 import type { Brain, ComposeResult, TurnRequest, TurnResult } from "../brain.js";
 import { ModelCallError, OpenAICompatBrain } from "./openai.js";
+import { chargeError, pricedUsage, spentBy, sumUsage, type TurnUsage } from "../usage.js";
 
 export const GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 export const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -263,17 +264,22 @@ export class GoogleBrain implements Brain {
     return this.pool.peek(this.pick);
   }
 
-  private async run<T extends { model?: string }>(call: (b: Brain) => Promise<T>): Promise<T> {
+  private async run<T extends { model?: string; usage?: TurnUsage }>(call: (b: Brain) => Promise<T>): Promise<T> {
     if (this.pool.geoBlocked) throw new ModelCallError("google: Gemini API is not available from this location (cooling down 1 h)", 400);
     const failures: string[] = [];
+    // What models that failed had already spent: billed with whichever call finally answers.
+    let lost: TurnUsage | undefined;
     // Models cooling down are skipped; when none is left Google fails fast and the router moves on.
     for (const id of (await this.pool.order(this.pick)).filter((x) => this.pool.healthy(x))) {
       if (this.pool.geoBlocked) break;
       const { brain, retryAfterMs } = this.pool.brainFor(id);
       try {
-        return await call(brain);
+        const out = await call(brain);
+        return lost ? { ...out, usage: out.usage ? sumUsage(lost, pricedUsage(out.usage, out.model ?? id)) : lost } : out;
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") throw err;
+        if (err instanceof Error && err.name === "AbortError") throw chargeError(err, lost);
+        const spent = spentBy(err);
+        if (spent) lost = sumUsage(lost, pricedUsage(spent, id));
         const msg = err instanceof Error ? err.message : String(err);
         failures.push(msg);
         if (isGeoBlock(err)) {
@@ -283,7 +289,7 @@ export class GoogleBrain implements Brain {
         this.pool.cool(id, cooldownFor(err, retryAfterMs()));
       }
     }
-    throw new ModelCallError(`google: every Google model failed (${failures.join("; ").slice(0, 400) || "all cooling down"})`);
+    throw chargeError(new ModelCallError(`google: every Google model failed (${failures.join("; ").slice(0, 400) || "all cooling down"})`), lost);
   }
 
   compose(system: string, prompt: string): Promise<ComposeResult> {

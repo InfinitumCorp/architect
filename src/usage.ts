@@ -48,6 +48,28 @@ export function sumUsage(a: TurnUsage | undefined, b: TurnUsage): TurnUsage {
   };
 }
 
+/** The same usage with its cost fixed in, so it can be summed with another model's usage. */
+export function pricedUsage(u: TurnUsage, model: string): TurnUsage {
+  return { ...u, costUsd: u.costUsd ?? costOf(u, model) };
+}
+
+/** Usage a failed call had already spent (failed attempts are billed too), if the error carries it. */
+export function spentBy(err: unknown): TurnUsage | undefined {
+  const u = err && typeof err === "object" ? (err as { usage?: unknown }).usage : undefined;
+  return u && typeof u === "object" && typeof (u as TurnUsage).inputTokens === "number" ? (u as TurnUsage) : undefined;
+}
+
+/** Record on an error the usage spent before it was thrown; returns the error for rethrowing. */
+export function chargeError<E>(err: E, u: TurnUsage | undefined): E {
+  if (!u || !err || typeof err !== "object") return err;
+  try {
+    (err as { usage?: TurnUsage }).usage = sumUsage(spentBy(err), u);
+  } catch {
+    /* a frozen error: nothing to record on */
+  }
+  return err;
+}
+
 export function addUsage(total: RunUsage, u: TurnUsage, model: string): RunUsage {
   total.calls += 1;
   total.inputTokens += u.inputTokens;

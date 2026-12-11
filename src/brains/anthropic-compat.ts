@@ -5,7 +5,7 @@
  */
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type TurnRequest, type TurnResult } from "../brain.js";
 import { z } from "zod";
-import { sumUsage, type TurnUsage } from "../usage.js";
+import { chargeError, pricedUsage, sumUsage, type TurnUsage } from "../usage.js";
 import { DRAFT_EXAMPLE, ModelCallError, extractJson, isSchemaEcho, unwrapDraft } from "./openai.js";
 
 export interface AnthropicCompatOptions {
@@ -95,7 +95,13 @@ export class AnthropicCompatBrain implements Brain {
     let last = "";
     let spent: TurnUsage | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { res, usage } = await this.send({ system: sys, messages });
+      let reply: { res: AResponse; usage: TurnUsage };
+      try {
+        reply = await this.send({ system: sys, messages });
+      } catch (err) {
+        throw chargeError(err, spent && pricedUsage(spent, this.model));
+      }
+      const { res, usage } = reply;
       spent = sumUsage(spent, usage);
       const text = (res.content ?? []).map((c) => c.text ?? "").join("");
       try {
@@ -107,7 +113,7 @@ export class AnthropicCompatBrain implements Brain {
         messages.push({ role: "assistant", content: text || "{}" }, { role: "user", content: `That was not valid: ${last}. Reply with only the corrected JSON object.` });
       }
     }
-    throw new ModelCallError(`${this.model}: could not produce a valid Score (${last})`);
+    throw chargeError(new ModelCallError(`${this.model}: could not produce a valid Score (${last})`), spent && pricedUsage(spent, this.model));
   }
 
   /** GET /models for "auto" discovery. */

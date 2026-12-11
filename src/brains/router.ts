@@ -8,6 +8,7 @@
  *   recover – a step that is erroring        → one tier up
  */
 import type { Brain, ComposeResult, MessageParam, TurnRequest, TurnResult } from "../brain.js";
+import { chargeError, pricedUsage, spentBy, sumUsage, type TurnUsage } from "../usage.js";
 
 export type Tier = "fast" | "balanced" | "strong";
 export type Task = "plan" | "act" | "recover" | "verify";
@@ -130,8 +131,10 @@ export class RouterBrain implements Brain {
     return r;
   }
 
-  private async route<T extends { model?: string }>(task: Task, tier: Tier, call: (b: Brain) => Promise<T>): Promise<T> {
+  private async route<T extends { model?: string; usage?: TurnUsage }>(task: Task, tier: Tier, call: (b: Brain) => Promise<T>): Promise<T> {
     const failures: Array<{ id: string; error: string }> = [];
+    // Spent by models that then failed (a Score they could not get right): billed with the answer.
+    let lost: TurnUsage | undefined;
     const delays = this.policy.retryDelaysMs ?? [];
     for (let round = 0; ; round++) {
       const order = this.order(tier);
@@ -141,9 +144,13 @@ export class RouterBrain implements Brain {
           const out = await call(c.brain);
           this.down.delete(c.id);
           this.onRoute?.({ task, tier, order: order.map((o) => o.id), used: c.id, failures });
-          return { ...out, model: out.model ?? c.brain.model };
+          const model = out.model ?? c.brain.model;
+          if (!lost) return { ...out, model };
+          return { ...out, model, usage: out.usage ? sumUsage(lost, pricedUsage(out.usage, model)) : lost };
         } catch (err) {
-          if (isFatal(err)) throw err;
+          if (isFatal(err)) throw chargeError(err, lost); // it carries its own spend; add the earlier models'
+          const spent = spentBy(err);
+          if (spent) lost = sumUsage(lost, pricedUsage(spent, c.brain.model));
           const error = err instanceof Error ? err.message : String(err);
           failures.push({ id: c.id, error });
           roundFailures.push(error);
@@ -154,7 +161,7 @@ export class RouterBrain implements Brain {
       if (round >= delays.length || !roundFailures.some(isTransient)) break;
       await this.sleep(delays[round]!);
     }
-    throw new Error(`every model failed for this ${task} call: ${failures.map((f) => `${f.id} (${f.error})`).join("; ")}`);
+    throw chargeError(new Error(`every model failed for this ${task} call: ${failures.map((f) => `${f.id} (${f.error})`).join("; ")}`), lost);
   }
 
   compose(system: string, prompt: string): Promise<ComposeResult> {

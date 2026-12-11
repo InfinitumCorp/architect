@@ -177,6 +177,28 @@ describe("automatic model router", () => {
     expect(model).toBe("only");
   });
 
+  it("bills the attempts of a model that could not compose to the model that could", async () => {
+    const bad = chat({ content: "{\"summary\": 1}" });
+    const r = new RouterBrain([
+      { id: "weak", tier: "strong", priority: 1, brain: brain("weak", { price: [1, 10] }) },
+      { id: "good", tier: "strong", priority: 2, brain: brain("good", { price: [1, 10] }) },
+    ]);
+    replies.weak = [bad, bad, bad];
+    replies.good = [chat({ content: JSON.stringify(DRAFT) })];
+    const { usage, model } = await r.compose("s", "p");
+    expect(model).toBe("good");
+    // Four answered calls of 1000 in / 100 out each.
+    expect(usage).toMatchObject({ inputTokens: 4000, outputTokens: 400 });
+    expect(usage!.costUsd).toBeCloseTo((4000 * 1 + 400 * 10) / 1e6, 9);
+  });
+
+  it("keeps the spend of failed compose attempts on the error when every model fails", async () => {
+    const r = new RouterBrain([{ id: "weak", tier: "strong", brain: brain("weak", { price: [1, 10] }) }], { retryDelaysMs: [] });
+    replies.weak = [chat({ content: "{}" }), chat({ content: "{}" }), { status: 503, body: { error: { message: "busy" } } }];
+    const err = (await r.compose("s", "p").catch((e: unknown) => e)) as { usage?: { inputTokens: number } };
+    expect(err.usage).toMatchObject({ inputTokens: 2000, outputTokens: 200 });
+  });
+
   it("reports every failure when all models are down", async () => {
     const r = new RouterBrain([{ id: "x", tier: "fast", brain: brain("x") }]);
     r.sleep = async () => {};
