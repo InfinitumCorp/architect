@@ -1,3 +1,4 @@
+import { NotFoundError } from "../policy.js";
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
 
@@ -67,7 +68,7 @@ export class SupabaseRunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new NotFoundError(`run ${runId} not found (invalid run id)`);
     return `${this.root}/${runId}`;
   }
 

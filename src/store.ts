@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { AtRest } from "./crypto/atrest.js";
 import type { Run, RunEvent } from "./types.js";
+import { NotFoundError } from "./policy.js";
 
 /**
  * File-backed run store. Every action is checkpointed here, which is what makes
@@ -69,7 +70,7 @@ export class RunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new NotFoundError(`run ${runId} not found (invalid run id)`);
     return path.join(this.root, "runs", runId);
   }
 

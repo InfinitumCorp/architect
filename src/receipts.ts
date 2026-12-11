@@ -64,7 +64,9 @@ export class ReceiptLedger {
       const raw = await readSealedText(this.rest, this.file, "receipts", "ledger");
       if (raw === null) return []; // always a fresh array: callers (append) mutate what they get
       const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) ? (parsed as ReceiptLink[]) : [];
+      // Anything but a list is a replaced ledger, not an empty one: appending would start a new chain over it.
+      if (!Array.isArray(parsed)) throw new Error("not a list");
+      return parsed as ReceiptLink[];
     } catch {
       // A missing file is an empty ledger; a corrupt or tampered one must shout, not vanish.
       throw new Error("Proof Receipt ledger could not be read; it may have been altered");

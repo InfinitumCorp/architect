@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -108,6 +108,18 @@ describe("Proof Receipts™", () => {
       await ledger.append(run({ id: "run_z" }));
       expect((await ledger.forRun("run_z"))?.n).toBe(1);
       expect(await ledger.forRun("nope")).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a ledger replaced by something that is not a list", async () => {
+    const dir = tmp();
+    try {
+      writeFileSync(path.join(dir, "receipts.json"), "{}");
+      const ledger = new ReceiptLedger(dir);
+      await expect(ledger.all()).rejects.toThrow(/could not be read/);
+      await expect(ledger.append(run({ id: "run_y" }))).rejects.toThrow();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

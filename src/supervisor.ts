@@ -81,7 +81,9 @@ export class RunSupervisor {
   }
 
   get maxConcurrent() {
-    return Math.max(1, this.opts.maxConcurrent ?? 4);
+    // A garbled setting (NaN) must not lift the cap: every comparison with NaN is false.
+    const n = Math.floor(Number(this.opts.maxConcurrent ?? 4));
+    return Number.isFinite(n) ? Math.max(1, n) : 4;
   }
 
   runsDir() {

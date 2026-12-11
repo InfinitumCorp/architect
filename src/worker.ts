@@ -15,7 +15,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { launch, type BrowserWorker } from "@cloudflare/playwright";
 import type { Browser } from "playwright";
-import { Architect, type PerformOptions } from "./architect.js";
+import { Architect, isStateConflict, whenStarted, type PerformOptions } from "./architect.js";
 import { brainFromEnv, hasExplicitModelConfig } from "./brains/config.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_BASE_URL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
@@ -97,6 +97,12 @@ class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+/** A run in the wrong state for the request: 409, not a 202 for something that never ran. */
+function conflict(err: unknown): never {
+  if (isStateConflict(err)) throw new HttpError(409, (err as Error).message);
+  throw err;
 }
 
 async function sameToken(given: string, token: string): Promise<boolean> {
@@ -322,7 +328,8 @@ export class Conductor extends DurableObject<Env> {
             let run = await a.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
             if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, b.by ? String(b.by) : undefined);
-            this.background(a.perform(run));
+            const r = run;
+            await whenStarted((onStarted) => a.perform(r, onStarted), (p) => this.background(p)).catch(conflict);
             return json(202, { ok: true });
           }
           if (action === "recover") {
@@ -330,7 +337,7 @@ export class Conductor extends DurableObject<Env> {
             if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const budgetUsd = budget(b.budgetUsd);
             // Answer once the run is performing again, so the caller does not read its old final status.
-            await new Promise<void>((started) => this.background(a.recover(id, { budgetUsd, onStarted: started }).finally(started)));
+            await whenStarted((onStarted) => a.recover(id, { budgetUsd, onStarted }), (p) => this.background(p)).catch(conflict);
             return json(202, { ok: true });
           }
           if (action === "encore") {

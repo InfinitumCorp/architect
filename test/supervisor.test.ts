@@ -124,5 +124,7 @@ describe("run supervisor", () => {
     expect(() => workspaceKey("///")).toThrow();
     expect(supervisorFromEnv("/tmp/x", {})).toBeUndefined();
     expect(supervisorFromEnv("/tmp/x", { ARCHITECT_ISOLATION: "per-run", ARCHITECT_MAX_CONCURRENT_RUNS: "2" })?.maxConcurrent).toBe(2);
+    // A garbled value keeps the default cap instead of removing it.
+    expect(supervisorFromEnv("/tmp/x", { ARCHITECT_ISOLATION: "per-run", ARCHITECT_MAX_CONCURRENT_RUNS: "abc" })?.maxConcurrent).toBe(4);
   });
 });

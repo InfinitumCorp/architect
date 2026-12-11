@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Architect, PerformOptions } from "./architect.js";
+import { isStateConflict, whenStarted, type Architect, type PerformOptions } from "./architect.js";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
@@ -113,12 +113,19 @@ async function body(req: IncomingMessage, limit = 1_000_000): Promise<Record<str
   }
 }
 
+/** A run in the wrong state for the request: 409, not a 500 or a 202 for nothing. */
+function conflict(err: unknown): never {
+  if (isStateConflict(err)) throw new HttpError(409, (err as Error).message);
+  throw err;
+}
+
 async function rawBody(req: IncomingMessage, limit: number): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > limit) break; // the relay answers 413 for anything this long
+    // Refuse, never truncate: a cut-off body would be relayed or verified as if it were whole.
+    if (size > limit) throw new HttpError(413, "body too large");
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -890,7 +897,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
             let run = await architect.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
             if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, b.by ? String(b.by) : undefined);
-            background(architect.perform(run));
+            const r = run;
+            await whenStarted((onStarted) => architect.perform(r, onStarted), background).catch(conflict);
             return json(res, 202, { ok: true });
           }
           if (action === "recover") {
@@ -898,7 +906,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const budgetUsd = budget(b.budgetUsd);
             // Answer once the run is performing again, so the caller does not read its old final status.
-            await new Promise<void>((started) => background(architect.recover(id, { budgetUsd, onStarted: started }).finally(started)));
+            await whenStarted((onStarted) => architect.recover(id, { budgetUsd, onStarted }), background).catch(conflict);
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
@@ -1042,6 +1050,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
     } catch (err) {
       const status =
         err instanceof HttpError ? err.status
+        // The conjure/openclaw/search request readers refuse big bodies with a plain error.
+        : err instanceof Error && err.message === "body too large" ? 413
         : err instanceof InputError || (err as Error)?.name === "ZodError" ? 400
         : err instanceof NotFoundError || (err as NodeJS.ErrnoException).code === "ENOENT" ? 404
         : 500;
@@ -1059,6 +1069,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
 
 async function streamEvents(req: IncomingMessage, res: ServerResponse, architect: Architect, runId: string) {
   await architect.store.load(runId); // 404s if unknown
+  // Gone while the run loaded: its "close" has fired already, so nothing would ever unsubscribe.
+  if (req.socket.destroyed) return void res.end();
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   res.flushHeaders();
   const send = (ev: RunEvent) => {

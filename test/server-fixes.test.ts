@@ -63,6 +63,25 @@ describe("server", () => {
     await expect(architect.encore(run.id, {})).rejects.toThrow(/plan review/);
   });
 
+  it("answers 409, not 202, when a finished run is recovered", async () => {
+    const run = await architect.start("look");
+    await architect.store.save({ ...run, status: "succeeded" });
+    const res = await call(`/v1/runs/${run.id}/recover`, { method: "POST", body: "{}" });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/already finished/);
+  });
+
+  it("answers 404, not 500, for a malformed run id", async () => {
+    expect((await call("/v1/runs/abc")).status).toBe(404);
+    expect((await call("/v1/runs/abc/events")).status).toBe(404);
+  });
+
+  it("refuses an oversized relay body instead of truncating it", async () => {
+    const res = await call("/hrvst-usage/events", { method: "POST", body: JSON.stringify({ pad: "x".repeat(300_000) }) });
+    expect(res.status).toBe(413);
+    expect((await call("/v1/search", { method: "POST", body: JSON.stringify({ q: "x".repeat(100_000) }) })).status).toBe(413);
+  });
+
   it("keeps every comment when several arrive at once", async () => {
     const run = await architect.start("look");
     await Promise.all(["one", "two", "three", "four"].map((t) => architect.comment(run.id, "score", t)));

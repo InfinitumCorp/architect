@@ -1218,6 +1218,35 @@ const INSTRUMENT_ALIASES: Record<string, string> = {
  * A freshly composed step's instruments: the installed ones it names (aliases mapped), and the
  * project workspace when it names none. Without tools a step can only claim it did the work.
  */
+/**
+ * Run perform/recover in the background and resolve once it is under way. A failure before it
+ * started (already finished, already performing, waiting for review) rejects instead, so an API
+ * can answer it rather than report success for something that never ran.
+ */
+export function whenStarted(start: (onStarted: () => void) => Promise<unknown>, background: (p: Promise<unknown>) => void): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let started = false;
+    const p = start(() => {
+      started = true;
+      resolve();
+    });
+    background(
+      p.then(
+        () => resolve(),
+        (err) => {
+          if (started) throw err;
+          reject(err);
+        },
+      ),
+    );
+  });
+}
+
+/** True for the refusals whenStarted passes on: the run is in the wrong state for the request (HTTP 409). */
+export function isStateConflict(err: unknown): boolean {
+  return err instanceof Error && /already performing|already finished|waiting for plan review/.test(err.message);
+}
+
 export function stepInstruments(names: string[], installed: Set<string>): string[] {
   const out = [...new Set(names.map((n) => (installed.has(n) ? n : INSTRUMENT_ALIASES[n.toLowerCase()] ?? n)))].filter((n) => installed.has(n));
   return out.length || !installed.has("workspace") ? out : ["workspace"];
