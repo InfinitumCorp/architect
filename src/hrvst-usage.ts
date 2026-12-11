@@ -101,7 +101,9 @@ export async function relayUsage(req: Request, env: UsageEnv, fetcher: typeof fe
       redirect: "manual",
     });
     const text = await res.text();
-    return new Response(text || "{}", { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    // 204/205/304 may not carry a body: building one throws, and the page saw a 502 for a success.
+    const empty = [204, 205, 304].includes(res.status);
+    return new Response(empty ? null : text || "{}", { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   } catch {
     return json(502, { error: "HRVST is not reachable" });
   }

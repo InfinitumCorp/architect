@@ -166,8 +166,12 @@ export async function uploadDownload(req: Request, bucket: DownloadBucket | unde
     return json(200, { partNumber: done.partNumber, etag: done.etag });
   }
   if (id && step === "complete" && req.method === "POST") {
-    const { parts } = (await req.json()) as { parts?: Array<{ partNumber: number; etag: string }> };
+    const body = (await req.json().catch(() => null)) as { parts?: unknown } | null;
+    const parts = body && typeof body === "object" ? body.parts : undefined;
     if (!Array.isArray(parts) || !parts.length) return json(400, { error: "parts required" });
+    const valid = (p: unknown): p is { partNumber: number; etag: string } =>
+      !!p && typeof p === "object" && Number.isInteger((p as { partNumber?: unknown }).partNumber) && typeof (p as { etag?: unknown }).etag === "string";
+    if (!parts.every(valid)) return json(400, { error: "each part needs a whole partNumber and an etag" });
     await bucket.resumeMultipartUpload(name, decodePart(id)).complete(parts.sort((a, b) => a.partNumber - b.partNumber));
     return json(200, { ok: true, url: `/download/${encodeURIComponent(name)}` });
   }

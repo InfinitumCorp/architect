@@ -86,6 +86,9 @@ export class RoutineStore {
       owner,
       createdAt: new Date().toISOString(),
     } as Routine;
+    // Editing the task or name keeps the schedule: resetting it on every save would let a routine
+    // edited more often than its interval never run. A new interval or re-enabling starts afresh.
+    const keepSchedule = existing?.enabled && enabled && existing.everyMinutes === every && existing.nextRunAt;
     const routine: Routine = {
       ...base,
       owner,
@@ -94,7 +97,7 @@ export class RoutineStore {
       agent: input.agent || undefined,
       everyMinutes: every,
       enabled,
-      nextRunAt: enabled && every ? new Date(Date.now() + every * 60_000).toISOString() : undefined,
+      nextRunAt: !enabled || !every ? undefined : keepSchedule ? existing.nextRunAt : new Date(Date.now() + every * 60_000).toISOString(),
     };
     if (existing) Object.assign(existing, routine);
     else this.routines.push(routine);

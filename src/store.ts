@@ -5,6 +5,7 @@ import path from "node:path";
 import type { AtRest } from "./crypto/atrest.js";
 import type { Run, RunEvent } from "./types.js";
 import { NotFoundError } from "./policy.js";
+import { withFileLock } from "./fs-safe.js";
 
 /**
  * File-backed run store. Every action is checkpointed here, which is what makes
@@ -127,22 +128,29 @@ export class RunStore implements RunStoreLike {
     return existsSync(path.join(this.runDir(runId), "run.json"));
   }
 
-  async appendEvent(ev: RunEvent) {
+  /**
+   * Appends to one log run in the order they were called: concurrent appendFile calls may land in
+   * either order, and the log is the run's history.
+   */
+  async appendEvent(ev: RunEvent): Promise<void> {
     const dir = this.runDir(ev.runId);
-    await mkdir(dir, { recursive: true });
     const file = path.join(dir, "events.jsonl");
     // inf512-v1: each line is one GCM envelope (base64) so appends stay line-oriented.
     const blob = this.sealBytes("events", ev.runId, new TextEncoder().encode(JSON.stringify(ev)));
     const line = Buffer.from(blob).toString("base64");
-    let ready = this.tails.get(file);
-    if (!ready) this.tails.set(file, (ready = endLastLine(file)));
-    try {
-      await ready;
-      await appendFile(file, `${line}\n`);
-    } catch (err) {
-      this.tails.delete(file); // a failed append may have left a partial line: check again next time
-      throw err;
-    }
+    return withFileLock(`events:${file}`, async () => {
+      await mkdir(dir, { recursive: true });
+      try {
+        if (!this.tails.has(file)) {
+          await endLastLine(file);
+          this.tails.add(file);
+        }
+        await appendFile(file, `${line}\n`);
+      } catch (err) {
+        this.tails.delete(file); // a failed append may have left a partial line: check again next time
+        throw err;
+      }
+    });
   }
 
   async events(runId: string): Promise<RunEvent[]> {
@@ -171,7 +179,8 @@ export class RunStore implements RunStoreLike {
   }
 
   /** Per log file: resolves once it is known to end in a newline. */
-  private tails = new Map<string, Promise<void>>();
+  /** Logs whose last line has been checked for a crash-torn end since this store opened. */
+  private tails = new Set<string>();
 
   async list(limit = 50): Promise<Run[]> {
     const dir = path.join(this.root, "runs");

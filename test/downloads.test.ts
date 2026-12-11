@@ -57,6 +57,11 @@ describe("desktop downloads", () => {
     }
     const done = await uploadDownload(at(`/v1/downloads/App-1.zip/uploads/${uploadId}/complete`, { method: "POST", body: JSON.stringify({ parts }) }), bucket);
     expect(await done!.json()).toEqual({ ok: true, url: "/download/App-1.zip" });
+    // A malformed completion body is a 400, not an exception out of the Worker.
+    for (const body of ["{nope", JSON.stringify({ parts: [null] }), JSON.stringify({ parts: [{ partNumber: "1", etag: "x" }] })]) {
+      const bad = await uploadDownload(at(`/v1/downloads/App-1.zip/uploads/${uploadId}/complete`, { method: "POST", body }), bucket);
+      expect(bad!.status).toBe(400);
+    }
 
     const file = (await publicDownload(at("/download/App-1.zip"), bucket))!;
     expect(file.headers.get("content-disposition")).toContain('filename="App-1.zip"');

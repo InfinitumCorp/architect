@@ -59,6 +59,12 @@ describe("HRVST usage relay", () => {
     expect((seen[0].init.headers as Record<string, string>).authorization).toBe("Bearer cid-token");
   });
 
+  it("passes on a 204 from HRVST instead of failing it as unreachable", async () => {
+    const fetcher = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    const res = await relayUsage(post("/hrvst-usage/consents", "{}"), env, fetcher);
+    expect(res?.status).toBe(204);
+  });
+
   it("refuses unknown actions, GET, missing sign-in, bad JSON and oversize bodies", async () => {
     const never = (async () => { throw new Error("must not be called"); }) as unknown as typeof fetch;
     expect((await relayUsage(post("/hrvst-usage/summary", "{}"), env, never))?.status).toBe(404);

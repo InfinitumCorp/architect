@@ -66,11 +66,14 @@ describe("checkpoints", () => {
 describe("connections", () => {
   it("refuses a target that carries a credential", async () => {
     const store = new ConnectionStore(dir);
-    for (const target of ["https://u:pw@host.example/sse", "https://host.example/sse?api_key=abc", "https://host.example/?access_token=abc"]) {
+    for (const target of ["https://u:pw@host.example/sse", "https://host.example/sse?api_key=abc", "https://host.example/?access_token=abc", "host.example/sse?api_key=abc", "https://host.example/cb#access_token=abc", "u:pw@host.example"]) {
       await expect(store.create({ name: "mcp", target })).rejects.toThrow(/no secrets/);
     }
     await expect(store.create({ name: "mcp", target: "https://host.example/sse?design=1" })).resolves.toBeTruthy();
     await expect(store.create({ name: "app", target: "Linear" })).resolves.toBeTruthy();
+    // Ordinary words that merely contain "key", "pass" or "auth" are not secrets.
+    await expect(store.create({ name: "Keynote", target: "Keynote", note: "bypass the proxy" })).resolves.toBeTruthy();
+    await expect(store.create({ name: "Author portal", target: "https://authors.example/#section-2" })).resolves.toBeTruthy();
   });
 });
 

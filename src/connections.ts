@@ -34,18 +34,22 @@ export interface Connection {
 const MAX_CONNECTIONS = 2_000;
 const KINDS: ConnectionKind[] = ["mcp", "app", "site", "other"];
 /** Keys that must never be stored — this registry holds no secrets. */
-const SECRET_KEYS = /pass|secret|token|key|credential|auth/i;
+// Whole words only: "Keynote", "Author portal" or "bypass the proxy" are not secrets.
+const SECRET_KEYS = /\b(?:pass(?:word|phrase|code)?s?|secrets?|tokens?|(?:api[-_ ]?)?keys?|credentials?|auth)\b|api[-_]?key|access[-_]?token/i;
 
 /** A URL with a login in it, or a key/token query parameter. The target is stored and shown to the model. */
 function carriesCredential(target: string): boolean {
   let url: URL;
   try {
-    url = new URL(target);
+    // "host/sse?api_key=…" has no scheme but is still a URL with a key in it.
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : `https://${target}`);
   } catch {
     return false; // an app or site name
   }
   if (url.username || url.password) return true;
-  return [...url.searchParams.keys()].some((k) => /pass|secret|token|key$|credential|^auth|^sig(nature)?$/i.test(k));
+  // Tokens ride in the fragment too (#access_token=… in OAuth implicit-flow links).
+  const keys = [...url.searchParams.keys(), ...new URLSearchParams(url.hash.slice(1)).keys()];
+  return keys.some((k) => /pass|secret|token|key$|credential|^auth|^sig(nature)?$/i.test(k));
 }
 
 export class ConnectionStore {

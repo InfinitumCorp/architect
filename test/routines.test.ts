@@ -23,6 +23,18 @@ describe("RoutineStore", () => {
     expect(od.nextRunAt).toBeUndefined();
   });
 
+  it("keeps the next run when only the task is edited", async () => {
+    const s = new RoutineStore(dir);
+    const r = await s.save({ owner: "will", name: "Digest", task: "a", everyMinutes: 60 });
+    await s.markRan(r.id, Date.now() - 50 * 60_000); // due in ten minutes
+    const due = (await s.get("will", r.id))!.nextRunAt;
+    const edited = await s.save({ owner: "will", id: r.id, name: "Digest", task: "b", everyMinutes: 60 });
+    expect(edited.task).toBe("b");
+    expect(edited.nextRunAt).toBe(due);
+    // A new interval starts the schedule afresh.
+    expect((await s.save({ owner: "will", id: r.id, name: "Digest", task: "b", everyMinutes: 30 })).nextRunAt).not.toBe(due);
+  });
+
   it("requires a name and a task", async () => {
     const s = new RoutineStore(dir);
     await expect(s.save({ owner: "will", name: "", task: "x" })).rejects.toThrow(/name/);
