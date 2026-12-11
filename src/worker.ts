@@ -109,8 +109,11 @@ async function sameToken(given: string, token: string): Promise<boolean> {
   return (crypto.subtle as unknown as { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean }).timingSafeEqual(a, b);
 }
 
-// One DeepSearch route (and its rate limit) per isolate.
+// One route (and its rate limit) per isolate: building one per request would reset the limit each time.
 let deepRoute: ReturnType<typeof deepSearchRoute> | undefined;
+let searchRoute: ReturnType<typeof searchRoutesFromEnv> | undefined;
+let conjureRoute: ReturnType<typeof conjureRoutesFromEnv> | undefined;
+let clawRoute: ReturnType<typeof openClawRoutesFromEnv> | undefined;
 
 // One verifier per isolate, so its short cache is shared across requests.
 let verifier: { issuer: string; verify: CidVerifier } | undefined;
@@ -169,10 +172,12 @@ export default {
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
-      const forecast = await conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" })(req, { user: "operator" });
+      conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" });
+      const forecast = await conjureRoute(req, { user: "operator" });
       if (forecast) return forecast;
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
-      const claw = await openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" })(req, { user: "operator" });
+      clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" });
+      const claw = await clawRoute(req, { user: "operator" });
       if (claw) return claw;
       // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
       if (url.pathname === "/v1/search/deep") {
@@ -181,7 +186,8 @@ export default {
         if (deep) return deep;
       }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
-      const found = await searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" })(req, { user: "operator" });
+      searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
+      const found = await searchRoute(req, { user: "operator" });
       if (found) return found;
       return env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(req);
     }

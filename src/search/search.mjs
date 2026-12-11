@@ -89,7 +89,8 @@ export function decodeEntities(s) {
   });
 }
 
-const clean = (s) => decodeEntities(String(s ?? "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+// Tag patterns exclude "<" so a page full of unclosed "<" cannot make them quadratic.
+const clean = (s) => decodeEntities(String(s ?? "").replace(/<[^<>]*>/g, " ")).replace(/\s+/g, " ").trim();
 
 /** Normalises a URL for de-duplication: no fragment, no tracking parameters, no trailing slash. */
 function canonical(raw) {
@@ -129,7 +130,8 @@ export function isPublicUrl(raw) {
   if (u.protocol !== "https:" && u.protocol !== "http:") return false;
   if (u.username || u.password) return false;
   if (u.port && u.port !== "80" && u.port !== "443") return false;
-  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  // A trailing dot names the same host ("localhost." is localhost).
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   if (!host || PRIVATE_HOST.test(host) || privateIPv4(host)) return false;
   if (host.includes(":")) {
     // IPv6 literal: only public unicast (2000::/3), and never IPv4-mapped.
@@ -139,21 +141,71 @@ export function isPublicUrl(raw) {
   return true;
 }
 
+/**
+ * Every <name ...>...</name> block of the given elements, as { start, end, inner }. One pass: once an
+ * element has no closing tag left, it is not searched for again (a lazy regex rescans the whole page
+ * from every unclosed tag, which freezes the process on a hostile one).
+ */
+function* blocks(src, names) {
+  const open = new RegExp(`<(${names})\\b`, "gi");
+  const unclosed = new Set();
+  for (let m; (m = open.exec(src)); ) {
+    const name = m[1].toLowerCase();
+    if (unclosed.has(name)) continue;
+    const close = new RegExp(`</${name}\\s*>`, "gi");
+    close.lastIndex = open.lastIndex;
+    const c = close.exec(src);
+    if (!c) { unclosed.add(name); continue; }
+    const gt = src.indexOf(">", open.lastIndex);
+    yield { start: m.index, end: close.lastIndex, inner: gt >= 0 && gt < c.index ? src.slice(gt + 1, c.index) : "" };
+    open.lastIndex = close.lastIndex;
+  }
+}
+
+function removeBlocks(src, names) {
+  let out = "";
+  let at = 0;
+  for (const b of blocks(src, names)) {
+    out += `${src.slice(at, b.start)} `;
+    at = b.end;
+  }
+  return out + src.slice(at);
+}
+
+function removeComments(src) {
+  let out = "";
+  let at = 0;
+  for (let start; (start = src.indexOf("<!--", at)) >= 0; ) {
+    const end = src.indexOf("-->", start + 4);
+    if (end < 0) break;
+    out += `${src.slice(at, start)} `;
+    at = end + 3;
+  }
+  return out + src.slice(at);
+}
+
+function metaDescription(src) {
+  for (const [tag] of src.matchAll(/<meta\b[^<>]{0,4000}>/gi)) {
+    if (!/\sname=["']description["']/i.test(tag)) continue;
+    const content = /\scontent=(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    if (content) return content[1] ?? content[2];
+  }
+  return "";
+}
+
 /** Readable text from an HTML page: title, description and the main text, scripts and chrome removed. */
 export function extractText(html) {
   const src = String(html);
-  const title = clean((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(src) || [])[1] || "");
-  const description = clean((/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i.exec(src) || /<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i.exec(src) || [])[1] || "");
-  let body = src
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|template|iframe|canvas|form|select|button)\b[\s\S]*?<\/\1\s*>/gi, " ");
-  const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/i.exec(body);
-  if (main && clean(main[2]).length > 400) body = main[2];
-  else body = body.replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const title = clean(blocks(src, "title").next().value?.inner ?? "");
+  const description = clean(metaDescription(src));
+  let body = removeBlocks(removeComments(src), "script|style|noscript|svg|template|iframe|canvas|form|select|button");
+  const main = blocks(body, "article|main").next().value;
+  if (main && clean(main.inner).length > 400) body = main.inner;
+  else body = removeBlocks(body, "nav|header|footer|aside");
   const text = decodeEntities(
     body
-      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\b[^>]*>/gi, "\n")
-      .replace(/<[^>]*>/g, " "),
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\b[^<>]*>/gi, "\n")
+      .replace(/<[^<>]*>/g, " "),
   )
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/\n\s*/g, "\n")
@@ -333,25 +385,43 @@ export function createCrawler({ fetch: fetchImpl, timeoutMs = 7_000, robots = tr
     if (robotsCache.has(origin)) return robotsCache.get(origin);
     let rules = { allow: [], disallow: [] };
     try {
-      const r = await timed(doFetch, `${origin}/robots.txt`, { headers: { "user-agent": userAgent }, redirect: "follow" }, 2_500, signal);
-      if (r.ok && /text\/plain/i.test(r.headers.get("content-type") || "text/plain")) rules = parseRobots((await r.text()).slice(0, 200_000));
+      // Redirects are followed by hand, so each target gets the same public-address check as a page.
+      let target = `${origin}/robots.txt`;
+      for (let hop = 0; hop < 4 && isPublicUrl(target); hop++) {
+        const r = await timed(doFetch, target, { headers: { "user-agent": userAgent }, redirect: "manual" }, 2_500, signal);
+        const next = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+        if (next) {
+          await r.body?.cancel?.().catch(() => {});
+          target = new URL(next, target).toString();
+          continue;
+        }
+        if (r.ok && /text\/plain/i.test(r.headers.get("content-type") || "text/plain")) rules = parseRobots((await readCapped(r, 2_500)).slice(0, 200_000));
+        else await r.body?.cancel?.().catch(() => {});
+        break;
+      }
     } catch {}
     if (robotsCache.size > 500) robotsCache.clear();
     robotsCache.set(origin, rules);
     return rules;
   }
 
-  async function readCapped(res) {
+  async function readCapped(res, ms = timeoutMs) {
     if (!res.body?.getReader) return (await res.text()).slice(0, MAX_PAGE_BYTES);
     const reader = res.body.getReader();
     const chunks = [];
     let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      chunks.push(value);
-      if (size >= MAX_PAGE_BYTES) { await reader.cancel().catch(() => {}); break; }
+    // The fetch timer stops at the headers; a server that then stalls would hold the search open.
+    const clock = setTimeout(() => reader.cancel().catch(() => {}), ms);
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        chunks.push(value);
+        if (size >= MAX_PAGE_BYTES) { await reader.cancel().catch(() => {}); break; }
+      }
+    } finally {
+      clearTimeout(clock);
     }
     const all = new Uint8Array(Math.min(size, MAX_PAGE_BYTES));
     let at = 0;
@@ -383,7 +453,7 @@ export function createCrawler({ fetch: fetchImpl, timeoutMs = 7_000, robots = tr
       const type = res.headers.get("content-type") || "";
       if (!/text\/html|application\/xhtml|text\/plain/i.test(type)) { await res.body?.cancel?.().catch(() => {}); return null; }
       const raw = await readCapped(res);
-      const page = /text\/plain/i.test(type) ? { title: "", description: "", text: raw.replace(/\s+\n/g, "\n").trim() } : extractText(raw);
+      const page = /text\/plain/i.test(type) ? { title: "", description: "", text: raw.split("\n").map((line) => line.trimEnd()).filter(Boolean).join("\n").trim() } : extractText(raw);
       return { url: current, title: page.title, description: page.description, text: page.text.slice(0, MAX_PAGE_TEXT) };
     }
     return null;
