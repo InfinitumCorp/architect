@@ -126,14 +126,40 @@ export function createCidVerifier(
   const ttl = opts.ttlMs ?? 60_000;
   const max = opts.max ?? 500;
   const cache = new Map<string, { profile: CidProfile | null; until: number }>();
-  let jwks: { keys: Jwk[]; until: number } | null = null;
-  const keys = async (): Promise<Jwk[]> => {
-    if (jwks && jwks.until > now()) return jwks.keys;
-    const r = await doFetch(`${oidc}/certs`, { headers: { accept: "application/json" } });
-    if (!r.ok) throw new Error(`Cumulus ID JWKS answered ${r.status}`);
-    const body = (await r.json()) as { keys?: unknown };
-    jwks = { keys: Array.isArray(body.keys) ? (body.keys as Jwk[]) : [], until: now() + 10 * 60_000 };
-    return jwks.keys;
+  let jwks: { keys: Jwk[]; until: number; at: number } | null = null;
+  // A failed fetch is remembered briefly: while the issuer is down, every JWT-shaped bearer
+  // (even garbage) would otherwise cost one more request to it.
+  let failedAt = -Infinity;
+  const FAIL_MS = 10_000;
+  /** An unknown kid (the issuer rotated its key) refetches, at most this often. */
+  const REFRESH_MS = 30_000;
+  const keys = async (refresh = false): Promise<Jwk[]> => {
+    const t = now();
+    if (jwks && jwks.until > t && !(refresh && t - jwks.at >= REFRESH_MS)) return jwks.keys;
+    if (t - failedAt < FAIL_MS) {
+      if (jwks) return jwks.keys; // keep using what we had
+      throw new Error("Cumulus ID JWKS is unavailable (retrying shortly)");
+    }
+    try {
+      const r = await doFetch(`${oidc}/certs`, { headers: { accept: "application/json" } });
+      if (!r.ok) throw new Error(`Cumulus ID JWKS answered ${r.status}`);
+      const body = (await r.json()) as { keys?: unknown };
+      jwks = { keys: Array.isArray(body.keys) ? (body.keys as Jwk[]) : [], until: t + 10 * 60_000, at: t };
+      return jwks.keys;
+    } catch (err) {
+      failedAt = t;
+      if (jwks) return jwks.keys; // signatures still check offline against the keys we last saw
+      throw err;
+    }
+  };
+  /** The kid a token names, when its key is not among those we hold. */
+  const unknownKid = (token: string, held: Jwk[]): boolean => {
+    try {
+      const kid = b64urlJson(token.split(".")[0]!).kid;
+      return typeof kid === "string" && !held.some((k) => k.kid === kid);
+    } catch {
+      return false;
+    }
   };
   return async (token) => {
     if (!JWT.test(token)) return null;
@@ -142,7 +168,9 @@ export function createCidVerifier(
     if (hit && hit.until > now()) return hit.profile;
     let profile: CidProfile | null = null;
     try {
-      const claims = await verifyCidJwt(token, { issuer, audience, typ: "at+jwt", keys: await keys(), now: now() });
+      let held = await keys();
+      if (unknownKid(token, held)) held = await keys(true);
+      const claims = await verifyCidJwt(token, { issuer, audience, typ: "at+jwt", keys: held, now: now() });
       if (claims) {
         const r = await doFetch(`${oidc}/userinfo`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
         if (r.ok) {

@@ -125,6 +125,54 @@ describe("Cumulus ID access", () => {
     expect(await mismatch(await sign())).toBeNull();
   });
 
+  it("picks up a rotated signing key at once, and does not hammer an issuer that is down", async () => {
+    const old = await keys();
+    let published = [old.jwk];
+    let certs = 0;
+    let down = false;
+    let t = 1_000_000;
+    const fake = (async (url: string) => {
+      if (url.endsWith("/certs")) {
+        certs++;
+        if (down) return new Response("", { status: 503 });
+        return new Response(JSON.stringify({ keys: published }));
+      }
+      return new Response(JSON.stringify({ sub: "cid_7c1e" }));
+    }) as unknown as typeof fetch;
+    const v = createCidVerifier({ fetch: fake, now: () => t });
+    expect(await v(await old.sign())).toMatchObject({ cid: "cid_7c1e" });
+    // The issuer rotates to a new key, k2: a token signed with it works without waiting out the cache.
+    t += 31_000;
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const jwk2 = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k2", use: "sig", alg: "ES256" };
+    published = [old.jwk, jwk2];
+    const now = Math.floor(Date.now() / 1000);
+    const h = Buffer.from(JSON.stringify({ alg: "ES256", typ: "at+jwt", kid: "k2" })).toString("base64url");
+    const p = Buffer.from(JSON.stringify({ iss: ISSUER, aud: "architect", sub: "cid_7c1e", iat: now, exp: now + 600 })).toString("base64url");
+    const sig = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(`${h}.${p}`))).toString("base64url");
+    const before = certs;
+    expect(await v(`${h}.${p}.${sig}`)).toMatchObject({ cid: "cid_7c1e" });
+    expect(certs).toBe(before + 1);
+    // Garbage kids do not refetch more than once per 30 s.
+    const junk = `${Buffer.from(JSON.stringify({ alg: "ES256", typ: "at+jwt", kid: "nope" })).toString("base64url")}.${p}.${sig}`;
+    expect(await v(junk)).toBeNull();
+    expect(await v(junk + "x")).toBeNull();
+    expect(certs).toBe(before + 1);
+    // The issuer is down: stale keys keep verifying, and certs is asked at most once per 10 s.
+    t += 11 * 60_000;
+    down = true;
+    const n = certs;
+    expect(await v(await old.sign({ jti: "a" }))).toMatchObject({ cid: "cid_7c1e" });
+    expect(await v(await old.sign({ jti: "b" }))).toMatchObject({ cid: "cid_7c1e" });
+    expect(certs).toBe(n + 1);
+    // Never reached at all: fail fast instead of one more request per bearer.
+    let tries = 0;
+    const cold = createCidVerifier({ fetch: (async () => (tries++, new Response("", { status: 503 }))) as unknown as typeof fetch, now: () => t });
+    await expect(cold(await old.sign({ jti: "c" }))).rejects.toThrow();
+    await expect(cold(await old.sign({ jti: "d" }))).rejects.toThrow();
+    expect(tries).toBe(1);
+  });
+
   it("treats a 401 from the issuer as signed out and a 5xx as unavailable", async () => {
     const { jwk, sign } = await keys();
     const status = (s: number) =>
