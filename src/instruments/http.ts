@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
 import { isIP } from "node:net";
 import { hostRefusal } from "../agentic.js";
 import { truncate } from "../policy.js";
@@ -113,6 +114,104 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
+/** Every address a name resolves to, as `lookup` would hand them to a socket. */
+export type Resolve = (host: string) => Promise<LookupAddress[]>;
+const resolveAll: Resolve = (host) => lookup(host, { all: true, verbatim: true });
+
+/**
+ * A socket `lookup` that resolves the name itself and refuses it when any address is private.
+ * The connection then uses exactly the addresses that were checked: a name that resolves to a
+ * public address for the check and to 127.0.0.1 a moment later (DNS rebinding) never connects.
+ */
+export function vettedLookup(resolve: Resolve = resolveAll, blocked: (address: string) => boolean = isBlockedAddress) {
+  return (
+    host: string,
+    opts: { all?: boolean } | number | undefined,
+    cb: (err: Error | null, address?: string | LookupAddress[], family?: number) => void,
+  ): void => {
+    resolve(host).then(
+      (all) => {
+        if (all.length === 0 || all.some((a) => blocked(a.address))) {
+          cb(Object.assign(new Error(`host ${host} is not allowed`), { code: "EHOSTBLOCKED" }));
+        } else if (typeof opts === "object" && opts?.all) cb(null, all);
+        else cb(null, all[0]!.address, all[0]!.family);
+      },
+      (err: Error) => cb(err),
+    );
+  };
+}
+
+/** True inside Cloudflare Workers, whose fetch never reaches private networks and has no node:http. */
+const onWorkers = () => typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+
+/**
+ * One HTTP request (no redirects followed) over node:http(s), connecting only to vetted addresses.
+ * Answers with a fetch Response, the body decoded as fetch would (gzip, deflate, br).
+ */
+export async function pinnedRequest(
+  url: URL,
+  init: RequestInit,
+  opts: { resolve?: Resolve; blocked?: (address: string) => boolean } = {},
+): Promise<Response> {
+  const [{ request: httpRequest }, { request: httpsRequest }, zlib, { Readable }] = await Promise.all([
+    import("node:http"),
+    import("node:https"),
+    import("node:zlib"),
+    import("node:stream"),
+  ]);
+  const body = init.body == null ? undefined : typeof init.body === "string" ? init.body : Buffer.from(await new Response(init.body).arrayBuffer());
+  const headers: Record<string, string> = { "accept-encoding": "gzip, deflate, br", ...((init.headers ?? {}) as Record<string, string>) };
+  if (body !== undefined && !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")) {
+    headers["content-length"] = String(Buffer.byteLength(body));
+  }
+  const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise<Response>((resolve, reject) => {
+    const req = send(
+      url,
+      { method: init.method ?? "GET", headers, lookup: vettedLookup(opts.resolve, opts.blocked) as never, signal: init.signal ?? undefined },
+      (res) => {
+        const status = res.statusCode ?? 502;
+        const out = new Headers();
+        for (const [name, value] of Object.entries(res.headers)) {
+          if (value === undefined) continue;
+          for (const v of Array.isArray(value) ? value : [value]) out.append(name, v);
+        }
+        const encoding = (res.headers["content-encoding"] ?? "").toLowerCase().trim();
+        const decoder =
+          encoding === "gzip" || encoding === "x-gzip"
+            ? zlib.createGunzip()
+            : encoding === "deflate"
+              ? zlib.createInflate()
+              : encoding === "br"
+                ? zlib.createBrotliDecompress()
+                : undefined;
+        if (decoder) {
+          out.delete("content-encoding");
+          out.delete("content-length");
+        }
+        const stream = decoder ? res.pipe(decoder) : res;
+        if (decoder) res.on("error", (err) => decoder.destroy(err));
+        const empty = init.method === "HEAD" || status === 204 || status === 205 || status === 304;
+        if (empty) res.resume();
+        try {
+          resolve(
+            new Response(empty ? null : (Readable.toWeb(stream) as ReadableStream), {
+              status: status < 200 || status > 599 ? 502 : status,
+              statusText: res.statusMessage ?? "",
+              headers: out,
+            }),
+          );
+        } catch (err) {
+          res.destroy();
+          reject(err);
+        }
+      },
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
 /** Headers that identify the caller; they belong to the host they were written for. */
 const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session/i;
 
@@ -123,7 +222,11 @@ export async function fetchPublic(start: URL, init: RequestInit, hosts?: Score["
   let body = init.body;
   let headers = Object.entries((init.headers ?? {}) as Record<string, string>);
   for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(url, { ...init, method, body, headers: Object.fromEntries(headers), redirect: "manual" });
+    const hopInit: RequestInit = { ...init, method, body, headers: Object.fromEntries(headers), redirect: "manual" };
+    // A name is resolved again when fetch connects, and may then point somewhere private: on Node
+    // a named host is connected to only through addresses checked at connect time.
+    const named = !isIP(url.hostname.replace(/^\[|\]$/g, ""));
+    const res = named && !onWorkers() ? await pinnedRequest(url, hopInit) : await fetch(url, hopInit);
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     if (!location) throw new Error("redirect without a location");
