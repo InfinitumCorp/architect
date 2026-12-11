@@ -11,6 +11,7 @@
  * pinned and hidden. Storage is a per-data-directory JSON silo (mirroring src/memory.ts and the HRVST
  * collector); no production host or secret is invented. Bots are keyed to the Cumulus://ID owner.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -65,7 +66,7 @@ export class BotStore {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.bots = this.bots.slice(-MAX_BOTS);
+    this.bots = capPerOwner(this.bots, MAX_BOTS);
     await writeSealedText(this.rest, this.file, "bots", "bots", JSON.stringify({ version: 1, bots: this.bots }, null, 2));
   }
 

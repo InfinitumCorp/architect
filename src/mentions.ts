@@ -5,7 +5,7 @@
  * Node only: the cloud Worker has no project folder (it works on GitHub repositories).
  */
 import { execFile } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
@@ -74,6 +74,17 @@ function inside(root: string, rel: string): string | undefined {
   return r && !r.startsWith("..") && !path.isAbsolute(r) ? abs : undefined;
 }
 
+/**
+ * True when what a path really points at is inside the project and not excluded from AI: a symlink
+ * in a cloned repository must not attach ~/.ssh or an ignored .env under another name.
+ */
+async function realTargetAllowed(root: string, abs: string, ignored: (rel: string) => boolean): Promise<boolean> {
+  const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]).catch(() => [undefined, undefined]);
+  if (!realRoot || !real) return false;
+  const rel = path.relative(realRoot, real).split(path.sep).join("/");
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel) && !ignored(rel));
+}
+
 /** `@symbol:Name` mentions in a goal (Cursor's @Code): names of functions, classes or types. */
 export function mentionedSymbols(goal: string): string[] {
   const out = new Set<string>();
@@ -140,12 +151,13 @@ async function webContext(goal: string, web: WebLookup): Promise<string> {
 }
 
 /** Append the contents of the files the goal @-mentions (text files, size-capped). Unknown paths are left as written. */
-export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup } = {}): Promise<string> {
+export async function expandMentions(goal: string, root: string, opts: { web?: WebLookup; webText?: string } = {}): Promise<string> {
   const parts: string[] = [];
   let total = 0;
   const wantsWeb = /(?:^|\s)@web(?=$|[\s,.;:!?)])/.test(goal);
   if (wantsWeb && opts.web) {
-    const ctx = await webContext(goal, opts.web);
+    // The person's own words: an agent's persona text in front of them would crowd out the query.
+    const ctx = await webContext(opts.webText ?? goal, opts.web);
     parts.push(ctx);
     total += ctx.length;
   }
@@ -166,7 +178,7 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
     const abs = inside(root, rel);
     if (!abs || ignored(rel)) continue;
     const info = await stat(abs).catch(() => undefined);
-    if (!info) continue;
+    if (!info || !(await realTargetAllowed(root, abs, ignored))) continue;
     if (info.isDirectory()) {
       const files = (await projectFiles(root)).filter((f) => f.startsWith(`${rel.replace(/\/$/, "")}/`) && !ignored(f));
       parts.push(`@${rel} (folder):\n${files.slice(0, 200).join("\n")}${files.length > 200 ? `\n… ${files.length - 200} more` : ""}`);

@@ -8,6 +8,7 @@
  * production host or secret is invented. Automatic ticking is OFF unless the server is explicitly told
  * to tick (ARCHITECT_ROUTINES_TICK), so nothing runs on its own unasked; "run now" always works.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -57,7 +58,7 @@ export class RoutineStore {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.routines = this.routines.slice(-MAX_ROUTINES);
+    this.routines = capPerOwner(this.routines, MAX_ROUTINES);
     await writeSealedText(this.rest, this.file, "routines", "routines", JSON.stringify({ version: 1, routines: this.routines }, null, 2));
   }
 

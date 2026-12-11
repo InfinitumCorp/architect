@@ -8,6 +8,7 @@
  * production host or secret is invented. The trail is append-only from the caller's point of view; the
  * owner may clear their own.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -61,7 +62,7 @@ export class ActivityLog {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.entries = this.entries.slice(-MAX_ENTRIES);
+    this.entries = capPerOwner(this.entries, MAX_ENTRIES);
     await writeSealedText(this.rest, this.file, "activity", "activity", JSON.stringify({ version: 1, entries: this.entries }, null, 2));
   }
 

@@ -94,12 +94,12 @@ export class AtRest {
     return !!this.opts.masterKey || !!(this.opts.env ?? process.env)[MASTER_ENV]?.trim();
   }
 
-  /** Seal bytes: XTS+HMAC for data >= 16 bytes (files), GCM for anything smaller. */
+  /** Seal bytes: XTS+HMAC for files; GCM below 16 bytes and above XTS's 16 MiB per-unit limit. */
   seal(purpose: string, id: string, pt: Uint8Array): Uint8Array {
     const master = this.master();
     if (!master) return pt;
     const info = atRestInfo(purpose, id);
-    return pt.length >= 16 ? sealXts(master, info, pt, sectorTweak(id)) : sealGcm(master, info, pt);
+    return pt.length >= 16 && pt.length <= XTS_MAX_BYTES ? sealXts(master, info, pt, sectorTweak(id)) : sealGcm(master, info, pt);
   }
 
   /**
@@ -126,6 +126,9 @@ export class AtRest {
     return isInf5(blob);
   }
 }
+
+/** AES-XTS refuses a data unit over 2^20 blocks. */
+const XTS_MAX_BYTES = 16 * 1024 * 1024;
 
 function isInf5(b: Uint8Array): boolean {
   return b.length >= 8 && b[0] === 0x49 && b[1] === 0x4e && b[2] === 0x46 && b[3] === 0x35 &&
