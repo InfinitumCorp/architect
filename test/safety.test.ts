@@ -51,4 +51,16 @@ describe("workspace confinement", () => {
     await expect(ws.execute("workspace_read", { path: "../outside" }, ctx)).rejects.toThrow(/outside the workspace/);
     await expect(readFile(path.join(outside, "pwned.txt"), "utf8")).rejects.toThrow();
   });
+
+  it("refuses a path through a link whose target does not exist yet", async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "architect-safe-"));
+    const root = path.join(dir, "ws");
+    await mkdir(root);
+    const target = path.join(dir, "not-yet");
+    await symlink(target, path.join(root, "gone"), "junction");
+    const ws = new WorkspaceInstrument(root);
+    await expect(ws.execute("workspace_write", { path: "gone/pwned.txt", content: "no" }, ctx)).rejects.toThrow(/broken link/);
+    await expect(ws.execute("workspace_write", { path: "gone", content: "no" }, ctx)).rejects.toThrow(/broken link/);
+    await expect(readFile(path.join(target, "pwned.txt"), "utf8")).rejects.toThrow();
+  });
 });

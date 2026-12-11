@@ -9,7 +9,7 @@ import { CodebaseService, parseFileBlocks } from "../src/code.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { parseRule, ruleMatches } from "../src/project-rules.js";
 import { RunSupervisor } from "../src/supervisor.js";
-import { ScriptedBrain, toolUse } from "./helpers.js";
+import { ScriptedBrain, text, toolUse } from "./helpers.js";
 
 let dir: string;
 beforeAll(async () => {
@@ -53,6 +53,24 @@ describe("verdicts", () => {
 
   it('accepts the string "true"', async () => {
     const run = await runWithVerdict("yes", { passed: "true", summary: "ok", criteria: [{ criterion: "tests pass", met: "true", evidence: "x" }] });
+    expect(run.status).toBe("succeeded");
+  });
+});
+
+describe("text-only replies", () => {
+  it("limits them in a row, not across a long step", async () => {
+    const ws = new WorkspaceInstrument(path.join(dir, "nudge", "ws"));
+    await mkdir(ws.root, { recursive: true });
+    const chatty = () => [text("thinking out loud")];
+    const act = () => [toolUse("workspace_write", { path: "a.txt", content: "a" })];
+    // Three text-only replies, a tool, three more, a tool: six in all, never four in a row.
+    const brain = new ScriptedBrain(draft, [
+      chatty, chatty, chatty, act, chatty, chatty, chatty, act,
+      () => [toolUse("step_complete", { summary: "done" })],
+      () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "tests pass", met: true, evidence: "x" }] })],
+    ]);
+    const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "nudge", "data") });
+    const run = await architect.perform(await architect.start("check", { autonomy: "autopilot" }));
     expect(run.status).toBe("succeeded");
   });
 });

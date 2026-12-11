@@ -1,6 +1,35 @@
-import { rename, rm, writeFile } from "node:fs/promises";
+import { lstat, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+
+/**
+ * Resolve a caller-supplied path under `root`, refusing anything outside it, also through a symlink.
+ * The nearest existing ancestor is checked with realpath. A link that points nowhere is refused too:
+ * realpath cannot see where it leads, and writing through it would create its (possibly outside) target.
+ */
+export async function confinedPath(root: string, p: string, what: string, rootReal?: string): Promise<string> {
+  const outside = () => new Error(`path "${p}" is outside the ${what}`);
+  const full = path.resolve(root, p || ".");
+  const rel = path.relative(root, full);
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw outside();
+  const base = rootReal ?? (await realpath(root));
+  let cursor = full;
+  for (;;) {
+    try {
+      const real = await realpath(cursor);
+      const relReal = path.relative(base, real);
+      if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) throw outside();
+      return full;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      const link = await lstat(cursor).then((s) => s.isSymbolicLink(), () => false);
+      if (link) throw new Error(`path "${p}" goes through a broken link`);
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return full;
+      cursor = parent;
+    }
+  }
+}
 
 const queues = new Map<string, Promise<unknown>>();
 

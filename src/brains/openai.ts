@@ -340,7 +340,8 @@ export class OpenAICompatBrain implements Brain {
     const native = toOpenAIMessages(req.system, req.messages, this.opts.vision ?? false);
     const tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
     const hasToolHistory = native.some((m) => m.role === "tool");
-    const send = (messages: OAMessage[]) => this.chat({ messages, tools, tool_choice: "auto" });
+    // OpenAI refuses an empty tools list (and tool_choice without tools): send neither for a plain completion.
+    const send = (messages: OAMessage[]) => this.chat({ messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}) });
     let reply: Awaited<ReturnType<OpenAICompatBrain["chat"]>>;
     if (this.textToolHistory && hasToolHistory) reply = await send(toTextToolHistory(native));
     else {

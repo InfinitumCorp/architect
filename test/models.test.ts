@@ -117,6 +117,13 @@ describe("OpenAI-compatible brain", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("sends no tools field for a turn without tools", async () => {
+    replies["qwen3:8b"] = [chat({ content: "done" })];
+    await brain("qwen3:8b").turn({ system: "s", messages: [{ role: "user", content: "go" }], tools: [] });
+    expect(seen[0]!.body).not.toHaveProperty("tools");
+    expect(seen[0]!.body).not.toHaveProperty("tool_choice");
+  });
+
   it("probes the endpoint for the model", async () => {
     expect(await brain("qwen3:8b").probe()).toMatchObject({ ok: true, listed: true });
     expect(await brain("missing-model").probe()).toMatchObject({ ok: true, listed: false });

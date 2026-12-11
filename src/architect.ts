@@ -758,6 +758,7 @@ ${knowledgePrompt(known)}`;
         });
         continue;
       }
+      nudges = 0; // the limit is on text-only replies in a row, not over a whole long step
 
       let terminal: { name: string; input: Record<string, unknown> } | undefined;
       const results: ToolResultBlockParam[] = [];

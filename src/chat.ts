@@ -112,7 +112,6 @@ export async function chat(opts: ChatOptions): Promise<void> {
       ...(model !== "auto" ? { model } : {}),
     };
     let run = await (last ? architect.followUp(last.id, goal, startOpts) : architect.start(goal, startOpts));
-    active = run.id;
     try {
       if (architect.awaitingPlanReview(run)) {
         const yes = await ask(`${C.yellow}${C.bold}Go ahead with this plan?${C.off} [Y/n/what to change] `);
@@ -126,6 +125,9 @@ export async function chat(opts: ChatOptions): Promise<void> {
         }
         run = await architect.approvePlan(run.id, "terminal");
       }
+      // Only now is there a task for Ctrl+C to stop; at the plan prompt it is a prompt interrupt
+      // (a cancel recorded there would be cleared by perform and the plan run anyway).
+      active = run.id;
       run = await architect.perform(run);
     } finally {
       active = undefined;
@@ -191,7 +193,7 @@ export async function chat(opts: ChatOptions): Promise<void> {
       }
     }
     const key = cmd!.slice(1).toLowerCase();
-    if (cmd!.startsWith("/") && key in MODES) {
+    if (cmd!.startsWith("/") && Object.hasOwn(MODES, key)) {
       mode = key as ModeKey;
       const rest = args.join(" ");
       console.log(`${C.dim}Mode: ${MODES[mode].name} (${MODES[mode].hint})${C.off}\n`);

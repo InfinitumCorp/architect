@@ -18,6 +18,7 @@ import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
 import { diffArgs } from "./git-diff.js";
+import { confinedPath } from "./fs-safe.js";
 
 const SKIP = new Set([
   ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
@@ -96,28 +97,8 @@ export class CodebaseService {
 
   /** Resolve a model/person-supplied path and refuse anything outside the project, incl. via symlink. */
   async resolve(p: string): Promise<string> {
-    const full = path.resolve(this.root, p || ".");
-    const rel = path.relative(this.root, full);
-    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw new Error(`path "${p}" is outside the project`);
-    }
     const rootReal = await realpath(this.root).catch(() => this.root);
-    let cursor = full;
-    for (;;) {
-      try {
-        const real = await realpath(cursor);
-        const relReal = path.relative(rootReal, real);
-        if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) {
-          throw new Error(`path "${p}" is outside the project`);
-        }
-        return full;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        const parent = path.dirname(cursor);
-        if (parent === cursor) return full;
-        cursor = parent;
-      }
-    }
+    return confinedPath(this.root, p, "project", rootReal);
   }
 
   rel(full: string): string {

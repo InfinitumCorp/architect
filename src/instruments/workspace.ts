@@ -1,5 +1,5 @@
 import { isUtf8 } from "node:buffer";
-import { glob, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { glob, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { truncate } from "../policy.js";
 import { runCommandLine } from "../proc.js";
@@ -17,6 +17,7 @@ import { aiIgnored } from "../ignore.js";
 import { DIFF_CONFIG, DIFF_FLAGS, dropIgnored } from "../git-diff.js";
 import { loadRules, rulesPrompt } from "../project-rules.js";
 import { lineDiff } from "./diff.js";
+import { confinedPath } from "../fs-safe.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 export { lineDiff };
@@ -205,28 +206,7 @@ export class WorkspaceInstrument implements Instrument {
 
   /** Resolve a model-supplied path and refuse anything outside the workspace, including through a symlink. */
   async resolve(p: string, root: string = this.root): Promise<string> {
-    const full = path.resolve(root, p || ".");
-    const rel = path.relative(root, full);
-    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw new Error(`path "${p}" is outside the workspace`);
-    }
-    const rootReal = await realpath(root);
-    let cursor = full;
-    for (;;) {
-      try {
-        const real = await realpath(cursor);
-        const relReal = path.relative(rootReal, real);
-        if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) {
-          throw new Error(`path "${p}" is outside the workspace`);
-        }
-        return full;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        const parent = path.dirname(cursor);
-        if (parent === cursor) return full;
-        cursor = parent;
-      }
-    }
+    return confinedPath(root, p, "workspace");
   }
 
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
