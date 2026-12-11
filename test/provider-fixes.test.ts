@@ -43,6 +43,19 @@ describe("a product's own risk declaration", () => {
     expect(await riskOf(eco.tools, "ecosystem_call", { product: "spectre", action: "draft_invoice" })).toBe("write");
     expect(await riskOf(eco.tools, "ecosystem_call", { product: "spectre", action: "draft_invoice", irreversible: true })).toBe("irreversible");
   });
+
+  it("treats a call as irreversible when the product's list cannot be read", async () => {
+    const down = new EcosystemInstrument([{ key: "spectre", baseUrl: "http://127.0.0.1:1" }]);
+    expect(await riskOf(down.tools, "ecosystem_call", { product: "spectre", action: "draft_invoice" })).toBe("irreversible");
+    const odd = createServer((_req, res) => res.writeHead(200, { "content-type": "application/json" }).end('{"actions":[]}'));
+    await new Promise<void>((r) => odd.listen(0, "127.0.0.1", r));
+    try {
+      const eco2 = new EcosystemInstrument([{ key: "spectre", baseUrl: `http://127.0.0.1:${(odd.address() as { port: number }).port}` }]);
+      expect(await riskOf(eco2.tools, "ecosystem_call", { product: "spectre", action: "draft_invoice" })).toBe("irreversible");
+    } finally {
+      odd.close();
+    }
+  });
 });
 
 describe("action adapter", () => {

@@ -77,11 +77,14 @@ export class EcosystemInstrument implements Instrument {
         required: ["product", "action"],
       },
       permission: "ecosystem",
-      // The product's own declaration counts, whatever the model says about the call.
+      // The product's own declaration counts, whatever the model says about the call. When the
+      // declaration cannot be read (product down, a non-standard list), the call is treated as
+      // irreversible: an unknown action must not run unattended.
       risk: async (input) => {
         if (input.irreversible) return "irreversible";
         const product = String(input.product);
-        if (!this.listed.has(product)) await this.listActions(product).catch(() => {});
+        if (!this.fresh(product)) await this.listActions(product).catch(() => {});
+        if (!this.listed.has(product)) return "irreversible";
         return this.irreversible.has(`${product}/${String(input.action)}`) ? "irreversible" : "write";
       },
     },
@@ -104,8 +107,15 @@ export class EcosystemInstrument implements Instrument {
     return { status: res.status, body: await res.text() };
   }
 
-  /** Products whose action list has been read. */
-  private listed = new Set<string>();
+  /** Products whose action list has been read, and when. */
+  private listed = new Map<string, number>();
+  /** A product may change what it declares; its list is read again after this long. */
+  static LIST_TTL_MS = 10 * 60_000;
+
+  private fresh(product: string) {
+    const at = this.listed.get(product);
+    return at !== undefined && Date.now() - at < EcosystemInstrument.LIST_TTL_MS;
+  }
 
   private async listActions(product: string): Promise<{ ok: boolean; body: string }> {
     const ep = this.endpoint(product);
@@ -116,9 +126,15 @@ export class EcosystemInstrument implements Instrument {
     const body = await res.text();
     if (res.ok) {
       try {
-        const list = JSON.parse(body) as Array<{ name?: unknown; risk?: unknown }>;
-        for (const a of list) if (a.risk === "irreversible") this.irreversible.add(`${product}/${String(a.name)}`);
-        this.listed.add(product);
+        const list = JSON.parse(body) as unknown;
+        if (Array.isArray(list)) {
+          // The new list replaces the old one for this product.
+          for (const key of [...this.irreversible]) if (key.startsWith(`${product}/`)) this.irreversible.delete(key);
+          for (const a of list as Array<{ name?: unknown; risk?: unknown } | null>) {
+            if (a?.risk === "irreversible") this.irreversible.add(`${product}/${String(a.name)}`);
+          }
+          this.listed.set(product, Date.now());
+        }
       } catch {
         /* not the standard list: the model's own flag is all there is */
       }
