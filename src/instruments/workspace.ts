@@ -236,12 +236,16 @@ export class WorkspaceInstrument implements Instrument {
         const content = usesCrlf(previous) ? toCrlf(String(input.content)) : String(input.content);
         await writeFile(file, content, "utf8");
         const relw = path.relative(root, file).replace(/\\/g, "/");
-        ctx.addEvidence({ kind: "file", label: `${previous ? "rewrote" : "created"} ${relw}`, content: truncate(lineDiff(previous, content, relw), 6_000) });
+        // Evidence is read back by the verifier: an excluded file's old lines must not appear in it.
+        const hidden = (await aiIgnored(root))(relw);
+        ctx.addEvidence({ kind: "file", label: `${previous ? "rewrote" : "created"} ${relw}`, content: hidden ? "(excluded from AI: changes not shown)" : truncate(lineDiff(previous, content, relw), 6_000) });
         return { text: `Wrote ${path.relative(root, file)} (${content.length} chars).` };
       }
       case "workspace_edit": {
         const file = await this.resolve(String(input.path), root);
         const rel = path.relative(root, file).replace(/\\/g, "/");
+        // The diff returned below, and whether old_string matched, would reveal an excluded file's content.
+        if ((await aiIgnored(root))(rel)) return { text: `${rel} is excluded from AI by the project's .architectignore / .cursorignore.`, isError: true };
         const bytes = await readFile(file).catch(() => undefined);
         if (bytes === undefined) return { text: `${rel} does not exist; create it with workspace_write.`, isError: true };
         // Rewriting it as UTF-8 would replace every other byte, far from the line being edited.

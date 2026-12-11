@@ -52,6 +52,19 @@ describe("workspace confinement", () => {
     await expect(readFile(path.join(outside, "pwned.txt"), "utf8")).rejects.toThrow();
   });
 
+  it("will not edit an AI-excluded file, which would show its lines", async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "architect-safe-"));
+    const root = path.join(dir, "ws");
+    await mkdir(root);
+    await writeFile(path.join(root, ".architectignore"), ".env\n");
+    await writeFile(path.join(root, ".env"), "KEY=secret\n");
+    const ws = new WorkspaceInstrument(root);
+    const r = await ws.execute("workspace_edit", { path: ".env", old_string: "KEY=", new_string: "KEY=" + "x" }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toContain("secret");
+    expect(await readFile(path.join(root, ".env"), "utf8")).toBe("KEY=secret\n");
+  });
+
   it("refuses a path through a link whose target does not exist yet", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "architect-safe-"));
     const root = path.join(dir, "ws");
