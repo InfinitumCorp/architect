@@ -21,7 +21,12 @@ export function dropIgnored(diff: string, ignored: (rel: string) => boolean): st
     const header = p.split("\n", 1)[0]!.replace(/\r$/, "");
     const combined = /^diff --(?:cc|combined) ([^"].*)$/.exec(header);
     if (combined) return !ignored(combined[1]!);
-    const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(header);
-    return !!m && !(ignored(m[1]!) || ignored(m[2]!));
+    if (!header.startsWith("diff --git a/")) return false;
+    // "a/x b/y b/z" could be a="x", b="y b/z" or a="x b/y", b="z": a name may contain " b/".
+    // Every reading is checked, so an ignored file cannot hide behind an ambiguous header.
+    const rest = header.slice("diff --git a/".length);
+    const names: string[] = [];
+    for (let i = rest.indexOf(" b/"); i >= 0; i = rest.indexOf(" b/", i + 1)) names.push(rest.slice(0, i), rest.slice(i + 3));
+    return names.length > 0 && !names.some((n) => !n || ignored(n));
   }).join("");
 }

@@ -24,6 +24,11 @@ describe("diff sections that cannot be attributed to a file are removed", () => 
   it("drops quoted headers", () => {
     expect(dropIgnored(`diff --git "a/x\\ty" "b/x\\ty"\n+hidden\n${keep}`, never)).toBe(keep);
   });
+  it("checks every reading of a header whose name contains ' b/'", () => {
+    const tricky = "diff --git a/secret b/x b/secret b/x\n+hidden\n";
+    expect(dropIgnored(`${tricky}${keep}`, (p) => p === "secret b/x")).toBe(keep);
+    expect(dropIgnored(`${tricky}${keep}`, never)).toBe(`${tricky}${keep}`);
+  });
   it("checks combined (merge conflict) diffs by path", () => {
     expect(dropIgnored(`${keep}diff --cc .env\n+hidden\n`, (p) => p === ".env")).toBe(keep);
   });

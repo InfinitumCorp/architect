@@ -89,6 +89,10 @@ export interface CodebaseOptions {
   brainFor?: (choice?: string) => Brain;
 }
 
+/** New (untracked) files shown in a diff, and the largest shown as text. */
+const MAX_NEW_FILES = 200;
+const MAX_NEW_FILE_BYTES = 512 * 1024;
+
 export class CodebaseService {
   readonly root: string;
   constructor(root: string, private opts: CodebaseOptions = {}) {
@@ -107,20 +111,51 @@ export class CodebaseService {
 
   /**
    * The working-tree changes versus the last commit (HEAD), as a unified diff — for a single
-   * path, or the whole project when no path is given. Read-only (it calls `git diff HEAD` via
-   * execFile, never a shell). Returns `git: false` with an empty diff when the folder is not a
-   * git repository or has no commits yet, so the UI can say "no git history" instead of erroring.
+   * path, or the whole project when no path is given. New files git does not track yet are
+   * included as additions (untracked files are changes too). Read-only: git runs via execFile,
+   * never a shell. Returns `git: false` with an empty diff when the folder is not a git
+   * repository or has no commits yet, so the UI can say "no git history" instead of erroring.
+   * `truncated` is set when git's output was cut off (too large or too slow).
    */
-  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean }> {
+  async diff(relPath?: string): Promise<{ diff: string; path: string | null; git: boolean; truncated?: boolean }> {
     const target = relPath ? this.rel(await this.resolve(relPath)) : null;
     const args = diffArgs("HEAD");
     if (target) args.push("--", target);
-    return await new Promise((resolve) => {
-      execFile("git", args, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) => {
-        if (err && !stdout) { resolve({ diff: "", path: target, git: false }); return; }
-        resolve({ diff: String(stdout || ""), path: target, git: true });
+    const git = (argv: string[]) =>
+      new Promise<{ out: string; err: Error | null }>((resolve) => {
+        execFile("git", argv, { cwd: this.root, maxBuffer: 16_000_000, timeout: 30_000, windowsHide: true }, (err, stdout) =>
+          resolve({ out: String(stdout || ""), err }),
+        );
       });
-    });
+    const tracked = await git(args);
+    if (tracked.err && !tracked.out) return { diff: "", path: target, git: false };
+    let diff = tracked.out;
+    let truncated = !!tracked.err;
+    const untracked = await git(["ls-files", "--others", "--exclude-standard", "-z", ...(target ? ["--", target] : [])]);
+    if (!untracked.err) {
+      const names = untracked.out.split("\0").filter(Boolean);
+      if (names.length > MAX_NEW_FILES) truncated = true;
+      for (const name of names.slice(0, MAX_NEW_FILES)) diff += await this.newFileDiff(name);
+    }
+    return { diff, path: target, git: true, ...(truncated ? { truncated } : {}) };
+  }
+
+  /** A git-style diff adding one untracked file (relative to the project, as git ls-files gives it). */
+  private async newFileDiff(rel: string): Promise<string> {
+    const name = rel.replace(/\\/g, "/");
+    const head = `diff --git a/${name} b/${name}\nnew file mode 100644\n`;
+    let data: Buffer;
+    try {
+      data = await readFile(await this.resolve(name));
+    } catch {
+      return ""; // gone since git listed it, or not readable
+    }
+    if (data.length > MAX_NEW_FILE_BYTES || !isUtf8(data) || data.includes(0)) return `${head}Binary files /dev/null and b/${name} differ\n`;
+    const text = data.toString("utf8");
+    if (!text) return head;
+    const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+    const noEol = /\n$/.test(text) ? "" : "\\ No newline at end of file\n";
+    return `${head}--- /dev/null\n+++ b/${name}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join("\n")}\n${noEol}`;
   }
 
   /** The file/folder tree under a path, folders first, dependency and build dirs skipped. */

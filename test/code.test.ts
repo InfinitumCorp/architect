@@ -82,6 +82,12 @@ describe("CodebaseService", () => {
       expect(d.git).toBe(true);
       expect(d.diff).toContain("-export const a = 1;");
       expect(d.diff).toContain("+export const a = 2;");
+      // A file git does not track yet is a change too.
+      await writeFile(path.join(repo, "new.ts"), "export const b = 1;\nexport const c = 2;");
+      const all = await svc.diff();
+      expect(all.diff).toContain("diff --git a/new.ts b/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1,2 @@\n+export const b = 1;\n+export const c = 2;\n\\ No newline at end of file\n");
+      expect(all.truncated).toBeUndefined();
+      expect((await svc.diff("f.ts")).diff).not.toContain("new.ts");
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
