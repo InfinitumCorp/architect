@@ -1,5 +1,7 @@
 {
   "models": [
+    { "provider": "google", "id": "google/best", "tier": "strong", "pick": "best" },
+    { "provider": "google", "id": "google/auto", "tier": "fast", "pick": "auto" },
     { "provider": "openai", "id": "ollama/qwen3", "baseUrl": "http://localhost:11434/v1", "model": "qwen3:8b", "tier": "fast" },
     { "provider": "openai", "id": "ollama/qwen3-32b", "baseUrl": "http://localhost:11434/v1", "model": "qwen3:32b", "tier": "balanced" },
     { "provider": "openai", "id": "ollama/deepseek-v3.2", "baseUrl": "http://localhost:11434/v1", "model": "deepseek-v3.2", "tier": "strong", "vision": false },

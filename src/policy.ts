@@ -77,3 +77,13 @@ export function classifyCommand(command: string): Risk {
 export class InputError extends Error {}
 /** A named thing that does not exist. Maps to HTTP 404. */
 export class NotFoundError extends Error {}
+
+/**
+ * The page size for GET /runs. "abc" parses to NaN which JSON-encodes as null, and the SQL
+ * store's `least(greatest(null,1),500)` is NULL -> no limit at all, so a typosquatted ?limit=
+ * would return every run. Clamp to a sane integer instead.
+ */
+export function listLimit(v: string | null | undefined): number {
+  const n = Number.parseInt(v ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 500) : 50;
+}

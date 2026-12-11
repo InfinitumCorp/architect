@@ -74,4 +74,14 @@ describe("coding tools", () => {
   it("makes a compact diff", () => {
     expect(lineDiff("a\nb\nc\n", "a\nB\nc\n", "f.txt")).toBe("--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n a\n-b\n+B\n c\n ");
   });
+
+  it("workspace_diff does not let a path inject a shell command", async () => {
+    // `$(...)` and backticks inside the shell's double quotes would execute even though this tool
+    // never runs the command through the command policy, so the path must be rejected outright.
+    const pwn = path.join(dir, "PWNED");
+    const out = await ws.execute("workspace_diff", { path: `$(touch ${pwn})` }, ctx);
+    expect(out.isError).toBe(true);
+    expect(out.text).toMatch(/does not accept/);
+    expect(await readFile(pwn, "utf8").catch(() => null)).toBeNull(); // the payload never ran
+  });
 });

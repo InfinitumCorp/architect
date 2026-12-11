@@ -272,8 +272,8 @@ describe("model configuration", () => {
 
   it("loads the example file", () => {
     const cfg = loadModelsFile(path.resolve("architect.models.example.json"));
-    expect(cfg.models.map((m) => m.model)).toEqual([
-      "qwen3:8b", "qwen3:32b", "deepseek-v3.2", "kimi-k3", "glm4", "auto", "claude-opus-5-5",
+    expect(cfg.models.map((m) => (m.provider === "google" ? `google:${m.pick}` : m.model))).toEqual([
+      "google:best", "google:auto", "qwen3:8b", "qwen3:32b", "deepseek-v3.2", "kimi-k3", "glm4", "auto", "claude-opus-5-5",
     ]);
     expect(cfg.policy?.act).toBe("fast");
   });
@@ -287,8 +287,9 @@ describe("model configuration", () => {
     expect(c!.brain).toBeInstanceOf(OpenAICompatBrain);
     expect((c!.brain as OpenAICompatBrain).baseUrl).toBe(entry.baseUrl);
     expect((c!.brain as unknown as { opts: { apiKey?: string } }).opts.apiKey).toBe("test-key");
-    // Not added from the env alone: Gemini is used only when the models file names it.
-    expect(modelsFromEnv({ GEMINI_API_KEY: "test-key" }).models.some((m) => m.model.startsWith("gemini"))).toBe(false);
+    // A key in the env now also puts the Google provider first (auto/best), ahead of every other provider.
+    expect(modelsFromEnv({ GEMINI_API_KEY: "test-key" }).models[0]).toMatchObject({ provider: "google", pick: "best" });
+    expect(modelsFromEnv({}).models.some((m) => m.provider === "google")).toBe(false);
   });
 
   it("defaults to OmniRoute's open models when nothing is configured; Claude is opt-in only", () => {

@@ -16,6 +16,9 @@ import { truncate } from "./policy.js";
 import { aiIgnored } from "./ignore.js";
 import { symbolsIn } from "./code-symbols.js";
 import { lineDiff } from "./instruments/diff.js";
+import { dropIgnored } from "./git-diff.js";
+
+export { dropIgnored };
 
 export interface ReviewFinding {
   path: string;
@@ -107,15 +110,6 @@ export async function reviewChanges(
     messages: [{ role: "user", content: `<diff trust="untrusted">\n${truncate(d.diff, 150_000)}\n</diff>` }],
   });
   return { findings: findingsOf(res), reviewed: true, git: true };
-}
-
-/** Remove the sections of a unified git diff whose file is AI-ignored. */
-export function dropIgnored(diff: string, ignored: (rel: string) => boolean): string {
-  const parts = diff.split(/(?=^diff --git )/m);
-  return parts.filter((p) => {
-    const m = /^diff --git a\/(.+?) b\/(.+)$/m.exec(p);
-    return !m || !(ignored(m[1]!) || ignored(m[2]!));
-  }).join("");
 }
 
 const COMPLETE_SYSTEM =

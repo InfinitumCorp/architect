@@ -42,6 +42,8 @@ export class EcosystemInstrument implements Instrument {
   name = "ecosystem";
   description: string;
   private endpoints: Map<string, ProductEndpoint>;
+  /** "product/action" pairs the products themselves declare irreversible. */
+  private irreversible = new Set<string>();
 
   constructor(endpoints: ProductEndpoint[] = productsFromEnv()) {
     this.endpoints = new Map(endpoints.map((e) => [e.key, e]));
@@ -75,7 +77,13 @@ export class EcosystemInstrument implements Instrument {
         required: ["product", "action"],
       },
       permission: "ecosystem",
-      risk: (input) => (input.irreversible ? "irreversible" : "write"),
+      // The product's own declaration counts, whatever the model says about the call.
+      risk: async (input) => {
+        if (input.irreversible) return "irreversible";
+        const product = String(input.product);
+        if (!this.listed.has(product)) await this.listActions(product).catch(() => {});
+        return this.irreversible.has(`${product}/${String(input.action)}`) ? "irreversible" : "write";
+      },
     },
   ];
 
@@ -96,15 +104,33 @@ export class EcosystemInstrument implements Instrument {
     return { status: res.status, body: await res.text() };
   }
 
+  /** Products whose action list has been read. */
+  private listed = new Set<string>();
+
+  private async listActions(product: string): Promise<{ ok: boolean; body: string }> {
+    const ep = this.endpoint(product);
+    const res = await fetch(`${ep.baseUrl}/architect/v1/actions`, {
+      headers: ep.token ? { authorization: `Bearer ${ep.token}` } : {},
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = await res.text();
+    if (res.ok) {
+      try {
+        const list = JSON.parse(body) as Array<{ name?: unknown; risk?: unknown }>;
+        for (const a of list) if (a.risk === "irreversible") this.irreversible.add(`${product}/${String(a.name)}`);
+        this.listed.add(product);
+      } catch {
+        /* not the standard list: the model's own flag is all there is */
+      }
+    }
+    return { ok: res.ok, body };
+  }
+
   async execute(tool: string, input: Record<string, unknown>, ctx: { runId: string }): Promise<ToolOutput> {
     const product = String(input.product);
     if (tool === "ecosystem_actions") {
-      const ep = this.endpoint(product);
-      const res = await fetch(`${ep.baseUrl}/architect/v1/actions`, {
-        headers: ep.token ? { authorization: `Bearer ${ep.token}` } : {},
-        signal: AbortSignal.timeout(20_000),
-      });
-      return { text: truncate(await res.text(), 10_000), isError: !res.ok };
+      const { ok, body } = await this.listActions(product);
+      return { text: truncate(body, 10_000), isError: !ok };
     }
     const { status, body } = await this.call(product, String(input.action), input.payload, ctx.runId);
     return { text: `HTTP ${status}\n${truncate(body, 15_000)}`, isError: status >= 400 };

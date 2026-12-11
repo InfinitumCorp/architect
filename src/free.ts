@@ -76,7 +76,10 @@ export async function freeModel(
   if (!Array.isArray(body.messages) || !body.messages.length) return error(400, "messages is required.");
   // Only the free models, and never more than FREE_MAX_TOKENS per reply.
   const model = typeof body.model === "string" && models.includes(body.model) ? body.model : models[0]!;
-  const maxTokens = Math.min(Number(body.max_tokens ?? body.max_completion_tokens) || FREE_MAX_TOKENS, FREE_MAX_TOKENS);
+  // A negative or non-finite requested limit would be passed through to Workers AI; only a
+  // sensible positive number is honoured, anything else falls back to the free cap.
+  const requested = Number(body.max_tokens ?? body.max_completion_tokens);
+  const maxTokens = Number.isFinite(requested) && requested > 0 ? Math.min(requested, FREE_MAX_TOKENS) : FREE_MAX_TOKENS;
   const { stream: _stream, max_completion_tokens: _mct, ...rest } = body;
   const tracer = langfuseFromEnv(env as unknown as Record<string, string | undefined>, { product: "architect-free" });
   const ai = tracedAI(budgetedAI(env.AI, env.AI_BUDGET), tracer, { waitUntil: ctx ? (p) => ctx.waitUntil(p) : undefined, name: "free.chat" });

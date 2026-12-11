@@ -1,0 +1,83 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtemp } from "node:fs/promises";
+import { request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { Architect } from "../src/architect.js";
+import { openRequestProblem } from "../src/open-guard.js";
+import { createArchitectServer } from "../src/server.js";
+import { ScriptedBrain } from "./helpers.js";
+
+const req = (headers: Record<string, string>, remoteAddress = "127.0.0.1") => ({ headers, socket: { remoteAddress } });
+const check = (headers: Record<string, string>, remote?: string, env: NodeJS.ProcessEnv = {}) =>
+  openRequestProblem(req(headers, remote), env);
+
+describe("a server with no token only trusts this computer", () => {
+  it.each(["localhost:7337", "127.0.0.1:7337", "[::1]:7337", "app.localhost:7337"])("accepts %s", (host) => {
+    expect(check({ host })).toBeUndefined();
+    expect(check({ host, origin: `http://${host}` })).toBeUndefined();
+  });
+
+  it("accepts the browser extension and non-browser clients", () => {
+    expect(check({ host: "localhost:7337", origin: "chrome-extension://abcdef", "sec-fetch-site": "cross-site" })).toBeUndefined();
+    expect(check({})).toBeUndefined();
+  });
+
+  it.each(["https://evil.example", "http://localhost:3000", "null"])("refuses a page from %s", (origin) => {
+    expect(check({ host: "localhost:7337", origin })).toMatch(/cross-origin/);
+  });
+
+  it("refuses cross-site browser requests that carry no Origin", () => {
+    expect(check({ host: "localhost:7337", "sec-fetch-site": "cross-site" })).toMatch(/cross-origin/);
+  });
+
+  it("refuses a DNS name pointed at this machine", () => {
+    expect(check({ host: "evil.example:7337", origin: "http://evil.example:7337" })).toMatch(/localhost/);
+  });
+
+  it("refuses other machines unless the network is explicitly opened", () => {
+    expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9")).toMatch(/this computer/);
+    expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toBeUndefined();
+    expect(check({ host: "box:7337", origin: "https://evil.example" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toMatch(/cross-origin/);
+  });
+});
+
+describe("open server over HTTP", () => {
+  let server: Server;
+  let tokenServer: Server;
+
+  beforeAll(async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), "arch-guard-"));
+    const architect = new Architect({ dataDir, brain: new ScriptedBrain([]), instruments: [] });
+    server = createArchitectServer({ architect });
+    tokenServer = createArchitectServer({ architect, token: "secret" });
+    await Promise.all([server, tokenServer].map((s) => new Promise<void>((r) => s.listen(0, "127.0.0.1", r))));
+  });
+  afterAll(() => {
+    server.close();
+    tokenServer.close();
+  });
+
+  const status = (s: Server, headers: Record<string, string>) =>
+    new Promise<number>((resolve, reject) => {
+      const port = (s.address() as AddressInfo).port;
+      request({ host: "127.0.0.1", port, path: "/v1/approvals", headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode!);
+      })
+        .on("error", reject)
+        .end();
+    });
+
+  it("serves its own page and refuses someone else's", async () => {
+    expect(await status(server, {})).toBe(200);
+    expect(await status(server, { origin: "https://evil.example" })).toBe(403);
+    expect(await status(server, { host: "evil.example" })).toBe(403);
+  });
+
+  it("leaves a token-protected server to the token", async () => {
+    expect(await status(tokenServer, { authorization: "Bearer secret", origin: "https://elsewhere.example", host: "arch.example" })).toBe(200);
+    expect(await status(tokenServer, {})).toBe(401);
+  });
+});

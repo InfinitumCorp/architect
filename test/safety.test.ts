@@ -10,11 +10,14 @@ const ctx = { runId: "r", stepId: "s", runDir: ".", putFile: async () => {}, add
 
 describe("public HTTP", () => {
   it("treats loopback, private, and link-local addresses as blocked", () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.5.5", "192.168.1.1", "169.254.169.254", "::1", "::ffff:127.0.0.1"]) {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.5.5", "192.168.1.1", "169.254.169.254", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255", "::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "::ffff:e000:1", "64:ff9b::a00:1", "64:ff9b::7f00:1", "2002:a00:1::", "fe80::1", "ff02::1"]) {
       expect(isBlockedAddress(ip), ip).toBe(true);
     }
     expect(isBlockedAddress("1.1.1.1")).toBe(false);
     expect(isBlockedAddress("8.8.8.8")).toBe(false);
+    expect(isBlockedAddress("2606:4700::1111")).toBe(false);
+    expect(isBlockedAddress("::ffff:8.8.8.8")).toBe(false);
+    expect(isBlockedAddress("64:ff9b::808:808")).toBe(false);
   });
 
   it("refuses private, local, and credentialed URLs before connecting", async () => {

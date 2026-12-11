@@ -8,9 +8,11 @@
  * production host or secret is invented. Automatic ticking is OFF unless the server is explicitly told
  * to tick (ARCHITECT_ROUTINES_TICK), so nothing runs on its own unasked; "run now" always works.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export interface Routine {
   id: string;
@@ -34,26 +36,30 @@ const MIN_INTERVAL = 5; // minutes — a floor so a routine can't hammer the eng
 
 export class RoutineStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private routines: Routine[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "routines", "routines.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
-      if (Array.isArray(parsed?.routines)) this.routines = parsed.routines;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Routine>(this.rest, this.file, "routines", "routines", "routines").then(
+      (list) => {
+        this.routines = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.routines = this.routines.slice(-MAX_ROUTINES);
-    await writeFile(this.file, JSON.stringify({ version: 1, routines: this.routines }, null, 2), "utf8");
+    this.routines = capPerOwner(this.routines, MAX_ROUTINES);
+    await writeSealedText(this.rest, this.file, "routines", "routines", JSON.stringify({ version: 1, routines: this.routines }, null, 2));
   }
 
   private static clampInterval(m: unknown): number | undefined {

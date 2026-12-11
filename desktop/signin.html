@@ -8,12 +8,14 @@
 <style>
   body { margin:0; min-height:100vh; display:grid; place-items:center; background:#fff; color:#111820; font:400 16px/1.5 Arial, Helvetica, sans-serif; letter-spacing:-.01em; padding:16px; box-sizing:border-box; }
   main { width:min(440px, 100%); display:grid; gap:14px; }
-  h1 { font-weight:400; letter-spacing:-.03em; margin:0; font-size:28px; }
+  h1 { font-weight:400; letter-spacing:-.06em; margin:0; font-size:28px; }
+  sup { font-size:.38em; vertical-align:super; line-height:0; margin-left:.08em; letter-spacing:0; font-weight:400; opacity:.55; }
   p { margin:0; color:#52606b; }
   .row { display:flex; gap:10px; flex-wrap:wrap; }
-  a.btn { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:0 16px; border:1px solid #111820; color:#111820; text-decoration:none; }
+  a.btn { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:0 16px; border:1px solid #111820; border-radius:12px; color:#111820; text-decoration:none; }
   a.btn.primary { background:#111820; color:#fff; }
-  a.btn:focus-visible { outline:2px solid #2454dd; outline-offset:2px; }
+  a.btn:hover { background:#2c343c; border-color:#2c343c; color:#fff; }
+  a.btn:focus-visible { outline:2px solid #111820; outline-offset:3px; }
   #note { color:#111820; min-height:1.5em; }
 </style>
 </head>

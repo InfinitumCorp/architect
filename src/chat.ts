@@ -84,14 +84,18 @@ export async function chat(opts: ChatOptions): Promise<void> {
   process.on("SIGINT", onSigint);
 
   const ask = async (q: string): Promise<string | null> => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    rl.on("SIGINT", () => { rl.close(); onSigint(); });
-    try {
-      return await rl.question(q);
-    } catch {
-      return null; // Ctrl+D or closed
-    } finally {
-      rl.close();
+    for (;;) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+      // Closing the interface alone leaves question() pending forever: abort it, then ask again.
+      const interrupted = new AbortController();
+      rl.on("SIGINT", () => { onSigint(); interrupted.abort(); });
+      try {
+        return await rl.question(q, { signal: interrupted.signal });
+      } catch {
+        if (!interrupted.signal.aborted) return null; // Ctrl+D or closed
+      } finally {
+        rl.close();
+      }
     }
   };
 
@@ -99,7 +103,7 @@ export async function chat(opts: ChatOptions): Promise<void> {
     const m = MODES[mode];
     // A SCALVS agent shapes the task with its persona before @mentions expand.
     const shaped = agent ? scalvsGoal(agent, text) : text;
-    const goal = await expandMentions(shaped, folder, { web: webLookup });
+    const goal = await expandMentions(shaped, folder, { web: webLookup, webText: text });
     const startOpts: PerformOptions = {
       autonomy: m.autonomy,
       review: m.review,

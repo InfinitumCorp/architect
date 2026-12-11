@@ -90,3 +90,10 @@ describe("ecosystem: adapter + instrument + attestation", () => {
     expect(events).toContain("run.attested");
   });
 });
+
+describe("adapter input handling", () => {
+  it("answers a malformed action name instead of throwing into the host server", async () => {
+    const res = await fetch(`${base}/architect/v1/actions/%E0%A4%A`, { method: "POST", headers: { authorization: "Bearer spectre-token" } });
+    expect(res.status).toBe(400);
+  });
+});

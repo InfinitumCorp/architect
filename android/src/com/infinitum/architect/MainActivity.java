@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -198,9 +200,14 @@ public class MainActivity extends Activity {
         b.setContentDescription(text);
         b.setTextColor(primary ? Color.WHITE : TEXT);
         GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
         bg.setColor(primary ? ACCENT : BG);
         bg.setStroke(dp(1), ACCENT);
-        b.setBackground(bg);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(18));
+        mask.setColor(Color.BLACK);
+        int ripple = primary ? Color.parseColor("#33FFFFFF") : Color.parseColor("#1F111820");
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), bg, mask));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         lp.topMargin = dp(12);
         b.setLayoutParams(lp);
@@ -221,7 +228,10 @@ public class MainActivity extends Activity {
         box.setGravity(Gravity.TOP);
         scroll.addView(box);
 
-        box.addView(label(":\\ARCHITECT\\™", ACCENT, 26, true));
+        TextView mark = label(":\\ARCHITECT\\™", TEXT, 30, false);
+        mark.setTypeface(Typeface.SANS_SERIF, Typeface.NORMAL);
+        mark.setLetterSpacing(-0.06f);
+        box.addView(mark);
         TextView tag = label("Describe an outcome. Architect plans it, does it, and proves it is done.", DIM, 14, false);
         tag.setPadding(0, dp(6), 0, dp(24));
         box.addView(tag);
@@ -257,6 +267,12 @@ public class MainActivity extends Activity {
         server.setHintTextColor(DIM);
         server.setTextSize(15);
         server.setContentDescription("Architect server address");
+        GradientDrawable field = new GradientDrawable();
+        field.setColor(BG);
+        field.setCornerRadius(dp(14));
+        field.setStroke(dp(1), LINE);
+        server.setBackground(field);
+        server.setPadding(dp(12), dp(10), dp(12), dp(10));
         server.setOnFocusChangeListener((v, has) -> {
             if (!has) saveServer(server.getText().toString());
         });

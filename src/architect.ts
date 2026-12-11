@@ -17,8 +17,11 @@ import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
 import { RouterBrain } from "./brains/router.js";
 import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
+import { AtRest } from "./crypto/atrest.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
 import { RunStore, type RunStoreLike } from "./store.js";
+import { withFileLock } from "./fs-safe.js";
+import { ReceiptLedger } from "./receipts.js";
 import { addUsage, emptyUsage, estimateCost, type TurnUsage } from "./usage.js";
 import {
   PERMISSIONS,
@@ -136,11 +139,14 @@ export function coverable(run: Run, stepId: string, covers: string[] | undefined
 
 const RUN_TOOL = "workspace_run";
 
-/** Commands the performer ran successfully in this run (latest 20), which the verifier may repeat. */
+/**
+ * Commands the performer ran successfully in this run (latest 20), which the verifier may repeat.
+ * Never an irreversible one: approving `npm publish` once is not approval to publish again.
+ */
 export function repeatableCommands(run: Run): Set<string> {
   const out = new Set<string>();
   for (const a of run.actions) {
-    if (a.tool !== RUN_TOOL || a.stepId === "verify" || a.outcome !== "executed") continue;
+    if (a.tool !== RUN_TOOL || a.stepId === "verify" || a.outcome !== "executed" || a.risk === "irreversible") continue;
     const c = String((a.input as { command?: unknown }).command ?? "").trim();
     if (c) out.add(c);
   }
@@ -266,6 +272,8 @@ export class Architect extends EventEmitter {
   private active = new Set<string>();
   /** The in-memory run of each performing run, so comments reach the performer straight away. */
   private live = new Map<string, Run>();
+  /** Proof Receipts™: the local tamper-evident chain of verified outcomes (lazily opened). */
+  receipts?: ReceiptLedger;
   private geo: GeoHook;
 
   constructor(private opts: ArchitectOptions) {
@@ -280,7 +288,7 @@ export class Architect extends EventEmitter {
     this.connections = opts.connections;
     this.userRules = opts.userRules;
     this.instruments = opts.instruments;
-    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"));
+    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"), new AtRest());
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
     const settingsFile = path.isAbsolute(this.store.root) ? path.join(this.store.root, "settings.json") : undefined;
     this.geo = new GeoHook({ settingsFile });
@@ -468,7 +476,16 @@ ${knowledgePrompt(known)}`;
   /** A follow-up in the same session: a new run that carries the earlier run's outcome as context. */
   async followUp(parentRunId: string, text: string, opts: PerformOptions = {}): Promise<Run> {
     const parent = await this.store.load(parentRunId);
-    return this.start(followUpGoal(text, parent), { ...opts, parentRunId: parent.id });
+    // The session's limits carry over unless the caller sets new ones.
+    const given = Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) as PerformOptions;
+    return this.start(followUpGoal(text, parent), {
+      budgetUsd: parent.budgetUsd,
+      hosts: parent.score.hosts,
+      owner: parent.owner,
+      model: parent.model,
+      ...given,
+      parentRunId: parent.id,
+    });
   }
 
   /** True when the plan is waiting for a person's review (perform it with approvePlan). */
@@ -478,12 +495,14 @@ ${knowledgePrompt(known)}`;
 
   /** A person approved the plan: record it and perform the run. */
   async approvePlan(runId: string, by?: string): Promise<Run> {
-    const run = await this.store.load(runId);
-    if (run.status !== "composed") throw new Error(`run is ${run.status}`);
-    run.planReview = { ...(run.planReview ?? { required: true, reason: "reviewed" }), approvedAt: now(), by };
-    await this.persist(run);
-    await this.emitEvent(run.id, "plan.approved", { by });
-    return run;
+    return withFileLock(`run:${runId}`, async () => {
+      const run = await this.store.load(runId);
+      if (run.status !== "composed") throw new Error(`run is ${run.status}`);
+      run.planReview = { ...(run.planReview ?? { required: true, reason: "reviewed" }), approvedAt: now(), by };
+      await this.persist(run);
+      await this.emitEvent(run.id, "plan.approved", { by });
+      return run;
+    });
   }
 
   // ───────────────────────────── Comments & knowledge ─────────────────────────────
@@ -493,15 +512,18 @@ ${knowledgePrompt(known)}`;
    * performs, the comment reaches the performer on its next turn without stopping the run.
    */
   async comment(runId: string, target: string, text: string, by?: string): Promise<RunComment> {
-    const run = this.live.get(runId) ?? (await this.store.load(runId));
-    const clean = text.trim().slice(0, 4_000);
-    if (!clean) throw new Error("comment text is required");
-    if (!validTarget(run, target)) throw new Error(`unknown comment target ${target}`);
-    const c: RunComment = { id: newId("cmt"), target, text: clean, by, at: now() };
-    (run.comments ??= []).push(c);
-    await this.persist(run);
-    await this.emitEvent(run.id, "comment", { ...c });
-    return c;
+    // One at a time per run: two comments loading their own copies would each save over the other.
+    return withFileLock(`run:${runId}`, async () => {
+      const run = this.live.get(runId) ?? (await this.store.load(runId));
+      const clean = text.trim().slice(0, 4_000);
+      if (!clean) throw new Error("comment text is required");
+      if (!validTarget(run, target)) throw new Error(`unknown comment target ${target}`);
+      const c: RunComment = { id: newId("cmt"), target, text: clean, by, at: now() };
+      (run.comments ??= []).push(c);
+      await this.persist(run);
+      await this.emitEvent(run.id, "comment", { ...c });
+      return c;
+    });
   }
 
   /** Rule files (AGENTS.md, CLAUDE.md, .cursorrules…) from the instruments that have them. */
@@ -517,13 +539,15 @@ ${knowledgePrompt(known)}`;
 
   // ───────────────────────────── Perform ─────────────────────────────
 
-  async perform(run: Run): Promise<Run> {
+  /** `onStarted` fires once the run is recorded as performing. */
+  async perform(run: Run, onStarted?: () => void): Promise<Run> {
     if (this.active.has(run.id)) throw new Error(`run ${run.id} is already performing`);
     this.active.add(run.id);
     this.live.set(run.id, run);
     this.cancelled.delete(run.id);
     try {
       await this.setStatus(run, "performing");
+      onStarted?.();
       for (const step of run.score.steps) {
         const state = run.steps.find((s) => s.id === step.id)!;
         if (state.status === "done" || state.status === "skipped") continue;
@@ -725,8 +749,15 @@ ${knowledgePrompt(known)}`;
         addUsage(run.usage, res.usage, res.model ?? this.brain.model);
         void this.emitEvent(run.id, "usage", { ...run.usage, model: res.model ?? this.brain.model });
       }
+      // Cancelled while the model was thinking: none of what it asked for runs.
+      if (this.cancelled.has(run.id)) throw new RunCancelled();
       if (res.stop_reason === "refusal") throw new Error("the model declined to continue this step");
-      messages.push({ role: "assistant", content: res.content as ContentBlockParam[] });
+      // An empty reply (all tokens spent thinking) must not enter history: most APIs reject an empty
+      // assistant message, which would fail every later call in this step.
+      messages.push({
+        role: "assistant",
+        content: res.content.length ? (res.content as ContentBlockParam[]) : [{ type: "text", text: "(no output)" }],
+      });
 
       for (const block of res.content) {
         if (block.type === "text" && block.text.trim()) {
@@ -773,6 +804,7 @@ ${knowledgePrompt(known)}`;
           }
           continue;
         }
+        if (this.cancelled.has(run.id)) throw new RunCancelled();
         actions++;
         results.push(await this.act(run, stepId, use.id, use.name, input, allowed, repeatable));
       }
@@ -950,15 +982,30 @@ ${knowledgePrompt(known)}`;
     }
     const result = await this.loop(run, "verify", verifySystem(run), content, instruments, ["submit_verdict"], true);
     const input = result.input as { passed?: boolean; summary?: string; reason?: string; criteria?: Verdict["criteria"] };
+    // The model's input is not schema-checked, and weak models send "false" as a string: only a real
+    // yes counts, for the verdict and for every criterion.
+    const yes = (v: unknown) => v === true || (typeof v === "string" && v.trim().toLowerCase() === "true");
+    const criteria = (Array.isArray(input.criteria) ? input.criteria : []).map((c) => ({ ...c, met: yes(c?.met) }));
     const verdict: Verdict = {
-      passed: result.name === "submit_verdict" && !!input.passed && (input.criteria ?? []).every((c) => c.met),
+      passed: result.name === "submit_verdict" && yes(input.passed) && criteria.every((c) => c.met),
       summary: String(input.summary ?? input.reason ?? "verification did not complete"),
-      criteria: input.criteria ?? [],
+      criteria,
       at: now(),
     };
     run.verdict = verdict;
     await this.emitEvent(run.id, "run.verified", { ...verdict });
-    if (verdict.passed) await this.attest(run);
+    if (verdict.passed) {
+      await this.attest(run);
+      // Proof Receipts™: seal the verified outcome into the local hash chain, always,
+      // chain or no chain. A receipt that fails to write never fails the run itself.
+      try {
+        this.receipts ??= new ReceiptLedger(this.store.root, new AtRest());
+        const link = await this.receipts.append(run);
+        await this.emitEvent(run.id, "run.receipted", { n: link.n, hash: link.hash, digest: link.digest });
+      } catch (err) {
+        await this.emitEvent(run.id, "run.receipt_failed", { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
     await this.setStatus(run, verdict.passed ? "succeeded" : "failed");
     if (!verdict.passed) run.error = `verification failed: ${verdict.summary}`;
     await this.persist(run);
@@ -984,15 +1031,23 @@ ${knowledgePrompt(known)}`;
 
   /** Rerun a Score with new inputs. */
   async encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
+    return this.perform(await this.prepareEncore(runId, inputs, autonomy, budgetUsd));
+  }
+
+  /** Prepare an Encore so HTTP clients receive its ID before performance begins. */
+  async prepareEncore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
     const prev = await this.store.load(runId);
+    // Like recover, a rerun must not be a way around reviewing the plan first.
+    if (this.awaitingPlanReview(prev)) throw new Error(`run ${runId} is waiting for plan review`);
     const run = await this.prepare(prev.score, {
+      owner: prev.owner,
       inputs,
       autonomy: autonomy ?? prev.autonomy,
       budgetUsd: budgetUsd ?? prev.budgetUsd,
       parentRunId: prev.id,
     });
     await this.emitEvent(run.id, "run.encore", { from: prev.id, inputs });
-    return this.perform(run);
+    return run;
   }
 
   /**
@@ -1002,7 +1057,7 @@ ${knowledgePrompt(known)}`;
    */
   async prepare(
     base: Score,
-    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string } = {},
+    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string; owner?: string } = {},
   ): Promise<Run> {
     const known = new Set(this.instruments.map((i) => i.name));
     const score: Score = {
@@ -1017,6 +1072,7 @@ ${knowledgePrompt(known)}`;
       parentRunId: opts.parentRunId,
       budgetUsd: opts.budgetUsd,
       source: opts.source,
+      owner: opts.owner,
     });
     await this.store.save(run);
     await this.emitEvent(run.id, "run.composed", { score, estimate: this.estimate(score), budgetUsd: run.budgetUsd });
@@ -1024,16 +1080,18 @@ ${knowledgePrompt(known)}`;
   }
 
   /** Resume after a failed step without repeating completed work. */
-  async recover(runId: string, opts: { budgetUsd?: number } = {}): Promise<Run> {
+  async recover(runId: string, opts: { budgetUsd?: number; onStarted?: () => void } = {}): Promise<Run> {
     const run = await this.store.load(runId);
     if (["succeeded", "rehearsed"].includes(run.status)) throw new Error(`run ${runId} already finished (${run.status})`);
+    // Recover resumes work; it must not be a way around reviewing the plan first.
+    if (this.awaitingPlanReview(run)) throw new Error(`run ${runId} is waiting for plan review`);
     run.usage ??= emptyUsage();
     if (opts.budgetUsd !== undefined) run.budgetUsd = opts.budgetUsd;
     for (const s of run.steps) if (s.status !== "done") s.status = "pending";
     run.error = undefined;
     run.verdict = undefined;
     await this.emitEvent(run.id, "run.recovering", {});
-    return this.perform(run);
+    return this.perform(run, opts.onStarted);
   }
 
   /** Package the run's state so a person can take over. */
@@ -1085,33 +1143,40 @@ ${knowledgePrompt(known)}`;
     run: Run,
     partial: Omit<ApprovalRequest, "id" | "runId" | "createdAt">,
   ): Promise<ApprovalDecision> {
+    if (this.cancelled.has(run.id)) throw new RunCancelled();
     const req: ApprovalRequest = { id: newId("apr"), runId: run.id, createdAt: now(), ...partial };
     const previous = run.status;
-    await this.setStatus(run, "awaiting_approval");
-    await this.emitEvent(run.id, "approval.requested", { ...req });
-
-    let decision: ApprovalDecision;
-    if (this.opts.approvalHandler) {
-      decision = await this.opts.approvalHandler(req);
-    } else {
-      decision = await new Promise<ApprovalDecision>((resolve) => {
-        const timeout = setTimeout(() => {
-          this.pending.delete(req.id);
-          resolve({ approved: false, note: "approval timed out" });
-        }, this.opts.approvalTimeoutMs ?? 24 * 60 * 60 * 1000);
-        this.pending.set(req.id, {
-          req,
-          resolve: (d) => {
-            clearTimeout(timeout);
-            resolve(d);
-          },
-        });
-      });
+    // Open for a decision before anything is announced: a cancel, or an answer sent as soon as the
+    // event arrives, must find it while the status and event are still being stored.
+    const waiting = this.opts.approvalHandler ? undefined : this.openApproval(req);
+    try {
+      await this.setStatus(run, "awaiting_approval");
+      await this.emitEvent(run.id, "approval.requested", { ...req });
+    } catch (err) {
+      this.decide(req.id, { approved: false, note: "approval could not be requested" });
+      throw err;
     }
+    const decision = await (waiting ?? this.opts.approvalHandler!(req));
     await this.emitEvent(run.id, "approval.decided", { approvalId: req.id, ...decision });
     if (this.cancelled.has(run.id)) throw new RunCancelled();
     await this.setStatus(run, previous === "awaiting_approval" ? "performing" : previous);
     return decision;
+  }
+
+  private openApproval(req: ApprovalRequest): Promise<ApprovalDecision> {
+    return new Promise<ApprovalDecision>((resolve) => {
+      const timeout = setTimeout(() => {
+        this.pending.delete(req.id);
+        resolve({ approved: false, note: "approval timed out" });
+      }, this.opts.approvalTimeoutMs ?? 24 * 60 * 60 * 1000);
+      this.pending.set(req.id, {
+        req,
+        resolve: (d) => {
+          clearTimeout(timeout);
+          resolve(d);
+        },
+      });
+    });
   }
 
   /** Resolve a pending approval (from the web app, the API or another product). */

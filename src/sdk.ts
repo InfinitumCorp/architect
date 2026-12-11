@@ -45,6 +45,7 @@ export class ArchitectError extends Error {
 }
 
 const TERMINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
+const REPLAY_QUIET_MS = 2_000;
 
 export class ArchitectClient {
   private baseUrl: string;
@@ -88,7 +89,7 @@ export class ArchitectClient {
     return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/recover`, { budgetUsd });
   }
   encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy) {
-    return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/encore`, { inputs, autonomy });
+    return this.req<Run & { ok: true }>("POST", `/v1/runs/${runId}/encore`, { inputs, autonomy });
   }
   cancel(runId: string) {
     return this.req<{ ok: true }>("POST", `/v1/runs/${runId}/cancel`, {});
@@ -175,28 +176,46 @@ export class ArchitectClient {
 
   /** Stream a run's events (replay, then live) until the run finishes. */
   async *events(runId: string): AsyncGenerator<RunEvent> {
-    const qs = this.token ? `?token=${encodeURIComponent(this.token)}` : "";
-    const res = await this.f(`${this.baseUrl}/v1/runs/${runId}/events${qs}`);
+    const res = await this.f(`${this.baseUrl}/v1/runs/${runId}/events`, {
+      headers: this.token ? { authorization: `Bearer ${this.token}` } : {},
+    });
     if (!res.ok || !res.body) throw new ArchitectError(res.status, "could not open event stream");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
+    // A recovered run's stored log holds the earlier attempt's final status, so one seen during the
+    // replay only counts once the replay ends without the run having resumed.
+    let replayed = false;
+    let finished = false;
     for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += value;
+      const reading = reader.read();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Older servers do not mark the end of the replay: a quiet stream after a final status ends it.
+      const next =
+        finished && !replayed
+          ? await Promise.race([reading, new Promise<null>((r) => (timer = setTimeout(() => r(null), REPLAY_QUIET_MS)))])
+          : await reading;
+      clearTimeout(timer);
+      if (!next) break;
+      if (next.done) return;
+      buffer += next.value;
       let idx: number;
       while ((idx = buffer.indexOf("\n\n")) >= 0) {
         const chunk = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
+        if (chunk === ": replayed") replayed = true;
         const data = chunk.split("\n").find((l) => l.startsWith("data: "));
-        if (!data) continue;
-        const ev = JSON.parse(data.slice(6)) as RunEvent;
-        yield ev;
-        if (ev.type === "run.status" && TERMINAL.has(String(ev.data.status))) {
+        if (data) {
+          const ev = JSON.parse(data.slice(6)) as RunEvent;
+          yield ev;
+          if (ev.type === "run.status") finished = TERMINAL.has(String(ev.data.status));
+          else if (ev.type === "run.recovering") finished = false;
+        }
+        if (finished && replayed) {
           await reader.cancel();
           return;
         }
       }
     }
+    await reader.cancel();
   }
 }

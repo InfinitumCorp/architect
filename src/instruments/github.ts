@@ -30,6 +30,8 @@ const fromB64 = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b
 
 const repoProp = { repo: { type: "string", description: "owner/name" } };
 
+const PR_FILE_PAGES = 3;
+
 export class GitHubInstrument implements Instrument {
   name = "repo";
   description = "A GitHub repository, in the cloud. Read, search and edit files on the run's own branch, review the diff, and open a pull request.";
@@ -222,6 +224,17 @@ export class GitHubInstrument implements Instrument {
     return hit;
   }
 
+  /**
+   * What the model may not read on this run. The default branch's rules always apply: the run's own
+   * branch can add exclusions, but editing the ignore file there must not lift one.
+   */
+  private async excluded(repo: string, b: { exists: boolean; name: string; base: string }): Promise<(rel: string) => boolean> {
+    const base = await this.ignored(repo, b.base);
+    if (!b.exists) return base;
+    const own = await this.ignored(repo, b.name);
+    return (rel) => base(rel) || own(rel);
+  }
+
   private static prNumber(v: unknown): number {
     const n = Number(v);
     if (!Number.isInteger(n) || n < 1) throw new Error("number must be a pull request number");
@@ -241,7 +254,7 @@ export class GitHubInstrument implements Instrument {
         return { text: items.map((i: any) => (i.type === "dir" ? `${i.name}/` : i.name)).join("\n") || "(empty)" };
       }
       case "repo_read": {
-        if ((await this.ignored(repo, ref))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
+        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         return f ? { text: truncate(f.text, 40_000) } : { text: `${path} does not exist on ${ref}.`, isError: true };
       }
@@ -249,11 +262,13 @@ export class GitHubInstrument implements Instrument {
         const q = encodeURIComponent(`${String(input.query)} repo:${repo}`);
         const r = await this.gh(`/search/code?q=${q}&per_page=50`);
         if (r.status !== 200) return { text: `Search failed: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 200)}`, isError: true };
-        const skip = await this.ignored(repo, ref);
+        const skip = await this.excluded(repo, b);
         const paths = (r.data.items ?? []).map((i: any) => i.path as string).filter((p: string) => !skip(p));
         return { text: paths.length ? paths.join("\n") : "No matches (code search covers the default branch only)." };
       }
       case "repo_edit": {
+        // The diff returned below would show an excluded file's lines to the model.
+        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         if (!f) return { text: `${path} does not exist; create it with repo_write.`, isError: true };
         const oldS = String(input.old_string);
@@ -262,7 +277,7 @@ export class GitHubInstrument implements Instrument {
         if (count === 0) return { text: `old_string was not found in ${path}. Read the file and copy the text exactly.`, isError: true };
         if (count > 1) return { text: `old_string matches ${count} places in ${path}; add surrounding lines to make it unique.`, isError: true };
         const after = f.text.replace(oldS, () => newS);
-        const branch = await this.commit(repo, ctx.runId, path, after, String(input.message ?? `Edit ${path}`), b.exists ? f.sha : undefined);
+        const branch = await this.commit(repo, ctx.runId, path, after, String(input.message ?? `Edit ${path}`), f.sha);
         const diff = lineDiff(f.text, after, path);
         ctx.addEvidence({ kind: "file", label: `edited ${repo}/${path}`, content: truncate(diff, 6_000) });
         return { text: `Committed to ${branch}.\n${truncate(diff, 4_000)}` };
@@ -270,7 +285,8 @@ export class GitHubInstrument implements Instrument {
       case "repo_write": {
         const prev = await this.readFileAt(repo, path, ref);
         const content = String(input.content);
-        const sha = b.exists ? prev?.sha : undefined;
+        // A new run branch starts from base, so the file's blob sha is the same there.
+        const sha = prev?.sha;
         const branch = await this.commit(repo, ctx.runId, path, content, String(input.message ?? `${prev ? "Update" : "Add"} ${path}`), sha);
         ctx.addEvidence({ kind: "file", label: `${prev ? "rewrote" : "created"} ${repo}/${path}`, content: truncate(lineDiff(prev?.text ?? "", content, path), 6_000) });
         return { text: `Committed ${path} to ${branch}.` };
@@ -279,7 +295,7 @@ export class GitHubInstrument implements Instrument {
         if (!b.exists) return { text: "No changes yet: the run's branch does not exist." };
         const r = await this.gh(`/repos/${repo}/compare/${encodeURIComponent(b.base)}...${encodeURIComponent(b.name)}`);
         if (r.status !== 200) return { text: `Compare failed: HTTP ${r.status}`, isError: true };
-        const skip = await this.ignored(repo, ref);
+        const skip = await this.excluded(repo, b);
         const files = (r.data.files ?? []) as Array<{ filename: string; status: string; patch?: string }>;
         return { text: truncate(files.map((x) => `${x.status} ${x.filename}\n${skip(x.filename) ? "(excluded from AI)" : x.patch ?? ""}`).join("\n\n") || "No changes.", 30_000) };
       }
@@ -287,13 +303,22 @@ export class GitHubInstrument implements Instrument {
         const n = GitHubInstrument.prNumber(input.number);
         const pr = await this.gh(`/repos/${repo}/pulls/${n}`);
         if (pr.status !== 200) return { text: `Cannot read pull request #${n}: HTTP ${pr.status}`, isError: true };
-        const files = await this.gh(`/repos/${repo}/pulls/${n}/files?per_page=100`);
-        if (files.status !== 200) return { text: `Cannot read the files of #${n}: HTTP ${files.status}`, isError: true };
-        const skip = await this.ignored(repo, ref);
-        const patch = (files.data as Array<{ filename: string; status: string; patch?: string }>)
+        const files: Array<{ filename: string; status: string; patch?: string }> = [];
+        let more = false;
+        for (let page = 1; page <= PR_FILE_PAGES; page++) {
+          const r = await this.gh(`/repos/${repo}/pulls/${n}/files?per_page=100&page=${page}`);
+          if (r.status !== 200) return { text: `Cannot read the files of #${n}: HTTP ${r.status}`, isError: true };
+          files.push(...(r.data as typeof files));
+          more = (r.data as unknown[]).length === 100;
+          if (!more) break;
+        }
+        const skip = await this.excluded(repo, b);
+        const patch = files
           .map((x) => `${x.status} ${x.filename}\n${skip(x.filename) ? "(excluded from AI)" : x.patch ?? "(no textual patch)"}`)
           .join("\n\n");
-        return { text: truncate(`#${n} ${pr.data.title}\n${pr.data.body ?? ""}\n\n${patch}`, 40_000) };
+        // Unread files must not pass as reviewed.
+        const unread = more ? `\nNot every changed file is shown: only the first ${files.length}.\n` : "";
+        return { text: truncate(`#${n} ${pr.data.title}\n${pr.data.body ?? ""}\n${unread}\n${patch}`, 40_000) };
       }
       case "repo_pr_review": {
         const n = GitHubInstrument.prNumber(input.number);

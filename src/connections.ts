@@ -12,9 +12,11 @@
  * THIRD_PARTY_NOTICES.md) and re-implemented in Architect's own style. Storage is a per-data-directory
  * JSON silo, keyed to the Cumulus://ID owner.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readSealedList, writeSealedText, type AtRest } from "./crypto/atrest.js";
 
 export type ConnectionKind = "mcp" | "app" | "site" | "other";
 
@@ -34,28 +36,44 @@ const KINDS: ConnectionKind[] = ["mcp", "app", "site", "other"];
 /** Keys that must never be stored — this registry holds no secrets. */
 const SECRET_KEYS = /pass|secret|token|key|credential|auth/i;
 
+/** A URL with a login in it, or a key/token query parameter. The target is stored and shown to the model. */
+function carriesCredential(target: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    return false; // an app or site name
+  }
+  if (url.username || url.password) return true;
+  return [...url.searchParams.keys()].some((k) => /pass|secret|token|key$|credential|^auth|^sig(nature)?$/i.test(k));
+}
+
 export class ConnectionStore {
   private file: string;
-  private loaded = false;
+  private loading?: Promise<void>;
   private connections: Connection[] = [];
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private rest?: AtRest) {
     this.file = path.join(path.resolve(dataDir), "connections", "connections.json");
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try {
-      const parsed = JSON.parse(await readFile(this.file, "utf8"));
-      if (Array.isArray(parsed?.connections)) this.connections = parsed.connections;
-    } catch { /* no silo yet */ }
-    this.loaded = true;
+  /** Reads the file once; concurrent first callers share the read. A failed read is retried next time. */
+  private load(): Promise<void> {
+    return (this.loading ??= readSealedList<Connection>(this.rest, this.file, "connections", "connections", "connections").then(
+      (list) => {
+        this.connections = list;
+      },
+      (err) => {
+        this.loading = undefined;
+        throw err;
+      },
+    ));
   }
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.connections = this.connections.slice(-MAX_CONNECTIONS);
-    await writeFile(this.file, JSON.stringify({ version: 1, connections: this.connections }, null, 2), "utf8");
+    this.connections = capPerOwner(this.connections, MAX_CONNECTIONS);
+    await writeSealedText(this.rest, this.file, "connections", "connections", JSON.stringify({ version: 1, connections: this.connections }, null, 2));
   }
 
   async create(input: { owner?: string; name: string; kind?: ConnectionKind; target: string; note?: string }): Promise<Connection> {
@@ -67,6 +85,9 @@ export class ConnectionStore {
     // Refuse anything that looks like a secret — this registry never stores credentials.
     if (SECRET_KEYS.test(name) || SECRET_KEYS.test(input.note ?? "")) {
       throw new Error("connections hold no secrets — keep keys and tokens in the environment");
+    }
+    if (carriesCredential(target)) {
+      throw new Error("connections hold no secrets — remove the password, key or token from the target");
     }
     const conn: Connection = {
       id: `con_${randomUUID().slice(0, 12)}`,

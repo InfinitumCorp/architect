@@ -5,6 +5,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Architect } from "../src/architect.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
+import { RunStore } from "../src/store.js";
+import type { RunEvent } from "../src/types.js";
 import { createArchitectServer } from "../src/server.js";
 import { ArchitectClient, ArchitectError } from "../src/sdk.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
@@ -42,7 +44,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   server.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 describe("HTTP API + SDK", () => {
@@ -76,6 +78,91 @@ describe("HTTP API + SDK", () => {
     const res = await client.signal("spectre", "nothing_matches", { a: 1 });
     expect(res).toMatchObject({ accepted: true, started: false });
   });
+
+  it("does not lose events emitted while the stored log is being replayed", async () => {
+    // A store whose events() stalls until released, simulating a slow replay.
+    class GatedStore extends RunStore {
+      release?: () => void;
+      override async events(runId: string): Promise<RunEvent[]> {
+        await new Promise<void>((r) => (this.release = r));
+        return super.events(runId);
+      }
+    }
+    const gated = new GatedStore(path.join(dir, "gated"));
+    const brain = new ScriptedBrain(
+      { summary: "s", permissions: [], startUrl: null, steps: [], successCriteria: [] },
+      [],
+    );
+    const localArch = new Architect({ brain, instruments: [], dataDir: path.join(dir, "gated-data"), store: gated });
+    const local = createArchitectServer({ architect: localArch, token: "secret" });
+    await new Promise<void>((r) => local.listen(0, "127.0.0.1", r));
+    const localBase = `http://127.0.0.1:${(local.address() as { port: number }).port}`;
+    try {
+      // A composed run already has one event in the log (run.composed).
+      const run = await localArch.start("stalled replay");
+
+      // Open the SSE stream while the replay is still stalled...
+      const res = await fetch(`${localBase}/v1/runs/${run.id}/events`, {
+        headers: { authorization: "Bearer secret" },
+      });
+      expect(res.ok).toBe(true);
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      // ...and emit an event during that window. The listener must already be attached.
+      await new Promise((r) => setTimeout(r, 50));
+      await localArch.comment(run.id, "score", "during replay");
+      gated.release!();
+
+      // Collect streamed chunks until the comment event has arrived, then stop.
+      const types: string[] = [];
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let idx: number;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const chunk = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const data = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!data) continue;
+          const ev = JSON.parse(data.slice(6)) as { type: string };
+          types.push(ev.type);
+          if (ev.type === "comment") {
+            await reader.cancel().catch(() => {});
+            expect(types.filter((t) => t === "run.composed")).toHaveLength(1); // replayed exactly once
+            return; // the mid-replay event was delivered exactly once
+          }
+        }
+      }
+      // Stream ended before a comment event: that is the bug this test guards against.
+      expect(types).toContain("comment");
+    } finally {
+      await new Promise((r) => local.close(() => r()));
+    }
+  }, 15_000);
+});
+
+it("adds Labyrinth transport with CID bearer independently of the existing Architect API token", async () => {
+  const { createServer } = await import("node:http");
+  const central = createServer(async (req, res) => {
+    if (req.headers.authorization !== "Bearer cid-session") { res.writeHead(401); res.end("{}"); return; }
+    const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    expect(JSON.parse(Buffer.concat(chunks).toString()).product).toBe("architect");
+    res.writeHead(200, { "content-type": "application/json" }); res.end("[]");
+  });
+  await new Promise<void>(resolve => central.listen(0, "127.0.0.1", resolve));
+  const previous = process.env.LBRNTH_ENDPOINT;
+  process.env.LBRNTH_ENDPOINT = `http://127.0.0.1:${(central.address() as { port: number }).port}/api/labyrinth`;
+  try {
+    const url = (client as unknown as { baseUrl: string }).baseUrl + "/api/labyrinth";
+    const send = (token?: string) => fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-labyrinth": "1", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action: "list", product: "spoof" }) });
+    expect((await send()).status).toBe(401);
+    expect((await send("secret")).status).toBe(401); // legacy product token is not a CID identity
+    expect((await send("cid-session")).status).toBe(200);
+  } finally {
+    if (previous === undefined) delete process.env.LBRNTH_ENDPOINT; else process.env.LBRNTH_ENDPOINT = previous;
+    await new Promise<void>(resolve => central.close(() => resolve()));
+  }
 });
 
 it("adds Labyrinth transport with CID bearer independently of the existing Architect API token", async () => {

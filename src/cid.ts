@@ -23,9 +23,7 @@ export const FOREVER_ADMIN = "william@cumuluscloud.app";
 
 /** True when the Cumulus://ID profile is a forever admin (by email identity). */
 export function isForeverAdmin(profile: CidProfile | null, admins: readonly string[] = [FOREVER_ADMIN]): boolean {
-  if (!profile) return false;
-  const ids = [profile.email, profile.username, profile.handle, profile.cid].filter(Boolean).map((s) => String(s).toLowerCase());
-  return admins.map((a) => a.toLowerCase()).some((a) => ids.includes(a));
+  return isCidOwner(profile, admins.map((a) => a.toLowerCase()));
 }
 
 export interface CidProfile {
@@ -47,8 +45,11 @@ export const cidOwners = (value: unknown): string[] =>
 
 export function isCidOwner(profile: CidProfile | null, owners: readonly string[]): boolean {
   if (!profile) return false;
-  const ids = [profile.cid, profile.username, profile.handle, profile.email].filter(Boolean).map((s) => String(s).toLowerCase());
-  return owners.some((o) => ids.includes(o));
+  const lower = (list: Array<string | undefined>) => list.filter(Boolean).map((s) => String(s).toLowerCase());
+  const ids = lower([profile.cid, profile.username, profile.handle, profile.email]);
+  // An email address in the list is never matched by a handle, which a person can type freely.
+  const forEmail = lower([profile.cid, profile.username, profile.email]);
+  return owners.some((o) => (/^[^@\s]+@[^@\s]+$/.test(o) ? forEmail : ids).includes(o));
 }
 
 const JWT = /^[A-Za-z0-9_-]{2,4000}\.[A-Za-z0-9_-]{2,4000}\.[A-Za-z0-9_-]{2,400}$/;

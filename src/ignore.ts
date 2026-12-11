@@ -49,14 +49,24 @@ export function parseIgnore(text: string): Rule[] {
     if (line.length > 500) continue;
     const body = globToRegExp(line);
     // A match covers the path itself and everything under it.
-    rules.push({ re: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}(?:/.*)?$`), negate, dirOnly });
+    rules.push({ re: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}(?:/.*)?$`, FOLD_CASE ? "i" : ""), negate, dirOnly });
   }
   return rules;
 }
 
+/** Windows and macOS open `.ENV` as `.env`, so there the rules ignore letter case. */
+const FOLD_CASE = process.platform === "win32" || process.platform === "darwin";
+
+/** The spelling the rules are tested against: `src/../a//b` is `a/b`, and Windows drops trailing dots and spaces from names. */
+function normalizeRel(rel: string): string {
+  let p = path.posix.normalize(rel.replace(/\\/g, "/")).replace(/^\/+/, "").replace(/\/+$/, "");
+  if (process.platform === "win32") p = p.split("/").map((s) => (s === ".." ? s : s.replace(/[. ]+$/, "") || s)).join("/");
+  return p === "." ? "" : p;
+}
+
 /** True when the forward-slash relative path is ignored. `isDir` tells folder-only rules apart. */
 export function isIgnored(rules: Rule[], rel: string, isDir = false): boolean {
-  const p = rel.replace(/\\/g, "/").replace(/^\.?\/+/, "");
+  const p = normalizeRel(rel);
   if (!p) return false;
   let ignored = false;
   for (const r of rules) {
