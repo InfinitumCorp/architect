@@ -2,6 +2,10 @@ import { NotFoundError } from "../policy.js";
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
 
+const INDEX_READY = "meta:runIndex";
+/** Sorts by createdAt (ISO strings sort in time order), then id so equal times do not collide. */
+const indexKey = (run: Run) => `idx:${run.createdAt}:${run.id}`;
+
 /** The part of Durable Object storage this store uses. */
 export interface KvStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -27,6 +31,7 @@ export class DurableRunStore implements RunStoreLike {
   async save(run: Run) {
     this.runDir(run.id);
     await this.storage.put(`run:${run.id}`, JSON.parse(JSON.stringify(run)));
+    await this.storage.put(indexKey(run), run.id);
   }
 
   async load(runId: string): Promise<Run> {
@@ -48,9 +53,28 @@ export class DurableRunStore implements RunStoreLike {
     return [...(await this.storage.list<RunEvent>({ prefix: `ev:${runId}:` })).values()];
   }
 
+  /**
+   * Newest runs first. Reads a createdAt index (newest-first with `reverse`) and loads only the
+   * runs it returns, instead of every run in storage. Runs saved before the index existed are
+   * indexed once, on the first list.
+   */
   async list(limit = 50): Promise<Run[]> {
-    const runs = [...(await this.storage.list<Run>({ prefix: "run:" })).values()];
-    return runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+    const n = Math.max(0, Math.floor(Number.isFinite(limit) ? limit : 50));
+    if (!n) return [];
+    await this.backfillIndex();
+    const ids = [...(await this.storage.list<string>({ prefix: "idx:", reverse: true, limit: n })).values()];
+    const runs = await Promise.all(ids.map((id) => this.storage.get<Run>(`run:${id}`)));
+    return runs.filter((r): r is Run => r !== undefined);
+  }
+
+  private indexed = false;
+  private async backfillIndex() {
+    if (this.indexed) return;
+    if (!(await this.storage.get(INDEX_READY))) {
+      for (const run of (await this.storage.list<Run>({ prefix: "run:" })).values()) await this.storage.put(indexKey(run), run.id);
+      await this.storage.put(INDEX_READY, true);
+    }
+    this.indexed = true;
   }
 
   async putFile(runId: string, rel: string, data: Uint8Array | string) {
