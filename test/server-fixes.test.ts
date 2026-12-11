@@ -71,6 +71,13 @@ describe("server", () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/already finished/);
   });
 
+  it("refuses a schedule with an unknown mode or day instead of defaulting it", async () => {
+    const post = (extra: Record<string, unknown>) =>
+      call("/v1/schedules", { method: "POST", body: JSON.stringify({ name: "nightly", score: "s", everyMinutes: 60, ...extra }) });
+    expect((await post({ autonomy: "Rehearsal " })).status).toBe(400);
+    expect((await post({ window: { days: [1, 9] } })).status).toBe(400);
+  });
+
   it("cancels only a run that is performing", async () => {
     expect((await call("/v1/runs/run_nosuchrun/cancel", { method: "POST", body: "{}" })).status).toBe(404);
     const run = await architect.start("look");

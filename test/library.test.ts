@@ -114,6 +114,13 @@ describe("Autopilot schedules", () => {
     expect(() => validateSchedule({ name: "x", score: "y", everyMinutes: 1 })).toThrow(/at least 5/);
     expect(() => validateSchedule({ name: "x", score: "y", dailyAt: "25:00" })).toThrow(/HH:MM/);
     expect(validateSchedule({ name: "x", score: "y", everyMinutes: 60 }).autonomy).toBe("autopilot");
+    const bad = (extra: Record<string, unknown>) => () => validateSchedule({ name: "x", score: "y", everyMinutes: 60, ...extra } as never);
+    expect(bad({ autonomy: "yolo" })).toThrow(/autonomy/);
+    expect(bad({ budgetUsd: -1 })).toThrow(/budgetUsd/);
+    expect(bad({ budgetUsd: "5" })).toThrow(/budgetUsd/);
+    expect(bad({ inputs: { a: 1 } })).toThrow(/inputs/);
+    expect(bad({ window: { days: "1,2" } })).toThrow(/window/);
+    expect(validateSchedule({ name: "x", score: "y", everyMinutes: 60, window: { days: [6, 0, 3] } }).window?.days).toEqual([0, 3, 6]);
   });
 
   it("computes due times", () => {

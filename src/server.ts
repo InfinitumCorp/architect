@@ -978,13 +978,15 @@ export function createArchitectServer(opts: ServerOptions): Server {
             window:
               b.window && typeof b.window === "object"
                 ? {
-                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6) } : {}),
+                    // Unknown days are refused by validateSchedule; dropping them would lift the day limit.
+                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number) } : {}),
                     ...(typeof (b.window as { from?: unknown }).from === "string" ? { from: (b.window as { from: string }).from } : {}),
                     ...(typeof (b.window as { to?: unknown }).to === "string" ? { to: (b.window as { to: string }).to } : {}),
                   }
                 : undefined,
             inputs: stringMap(b.inputs),
-            autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined,
+            // A misspelt mode is refused, never replaced by the default (autopilot, the least supervised).
+            autonomy: b.autonomy === undefined || b.autonomy === null || b.autonomy === "" ? undefined : (String(b.autonomy) as Autonomy),
             budgetUsd: budget(b.budgetUsd),
             enabled: b.enabled === undefined ? true : b.enabled === true,
           });

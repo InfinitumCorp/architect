@@ -93,7 +93,19 @@ export function isDue(s: Schedule, at: Date): boolean {
 
 export function validateSchedule(s: Partial<Schedule>): Schedule {
   if (!s.name || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(s.name)) throw new InputError("schedule name: lowercase letters, digits, dashes");
-  if (!s.score) throw new InputError("schedule needs a saved Score name");
+  if (!s.score || typeof s.score !== "string") throw new InputError("schedule needs a saved Score name");
+  if (s.autonomy !== undefined && !["rehearsal", "accompaniment", "autopilot"].includes(s.autonomy)) {
+    throw new InputError("autonomy must be rehearsal, accompaniment or autopilot");
+  }
+  if (s.budgetUsd !== undefined && (typeof s.budgetUsd !== "number" || !Number.isFinite(s.budgetUsd) || s.budgetUsd < 0)) {
+    throw new InputError("budgetUsd must be a number of dollars, 0 or more");
+  }
+  if (s.inputs !== undefined && (typeof s.inputs !== "object" || s.inputs === null || Array.isArray(s.inputs) || Object.values(s.inputs).some((v) => typeof v !== "string"))) {
+    throw new InputError("inputs must map names to text");
+  }
+  if (s.window !== undefined && (typeof s.window !== "object" || s.window === null || (s.window.days !== undefined && !Array.isArray(s.window.days)))) {
+    throw new InputError("window must be { days?: [0-6…], from?: HH:MM, to?: HH:MM }");
+  }
   if (!s.everyMinutes === !s.dailyAt) throw new InputError("give exactly one of everyMinutes or dailyAt");
   if (s.everyMinutes !== undefined && (!Number.isFinite(s.everyMinutes) || s.everyMinutes < 5)) {
     throw new InputError("everyMinutes must be at least 5");
@@ -115,7 +127,7 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     score: s.score,
     everyMinutes: s.everyMinutes,
     dailyAt: s.dailyAt,
-    window: s.window ? { ...(s.window.days?.length ? { days: [...new Set(s.window.days)].sort() } : {}), ...(s.window.from && s.window.to ? { from: s.window.from, to: s.window.to } : {}) } : undefined,
+    window: s.window ? { ...(s.window.days?.length ? { days: [...new Set(s.window.days)].sort((x, y) => x - y) } : {}), ...(s.window.from && s.window.to ? { from: s.window.from, to: s.window.to } : {}) } : undefined,
     inputs: s.inputs ?? {},
     autonomy: s.autonomy ?? "autopilot",
     budgetUsd: s.budgetUsd,
