@@ -67,6 +67,15 @@ describe("documents (markitdown)", () => {
     expect(out.text).toMatch(/markitdown/);
   });
 
+  it("passes a file named like an option as a path", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "arch-docs-"));
+    await writeFile(path.join(root, "-h"), "x");
+    const sandbox = fakeSandbox({});
+    const ws = new WorkspaceInstrument(root, { sandbox });
+    await new DocumentsInstrument(ws).execute("document_to_markdown", { path: "-h" }, ctx);
+    expect(sandbox.seen[0]!.cmd).toBe(`markitdown .${path.sep}-h`);
+  });
+
   it("refuses files outside the workspace", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "arch-docs-"));
     const ws = new WorkspaceInstrument(root, { sandbox: fakeSandbox({}) });

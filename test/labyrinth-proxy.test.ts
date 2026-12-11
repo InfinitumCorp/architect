@@ -20,3 +20,14 @@ describe("Labyrinth relay on Cloudflare Workers", () => {
     expect(r.headers.get("location")).toBeNull();
   });
 });
+
+describe("Labyrinth relay input", () => {
+  const raw = (body: string) => new Request("https://rchtch.app/api/labyrinth", { method: "POST", headers: { authorization: "Bearer real-session", "content-type": "application/json", "x-labyrinth": "1" }, body });
+  it("answers 400, not 502, for a body that is not JSON", async () => {
+    let called = false;
+    const r = await proxyLabyrinthRequest(raw("{not json"), endpoint, "architect", workerd(() => ((called = true), Response.json({}))));
+    expect(r.status).toBe(400);
+    expect(called).toBe(false);
+    expect((await proxyLabyrinthRequest(raw("[1]"), endpoint, "architect", workerd(() => Response.json({})))).status).toBe(400);
+  });
+});

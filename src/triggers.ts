@@ -53,7 +53,9 @@ function fill(template: string, signal: Signal): string {
     if (key === "product") return signal.product;
     if (key === "type") return signal.type;
     if (key.startsWith("payload.")) {
-      const value = signal.payload[key.slice("payload.".length)];
+      // Own keys only: {{payload.constructor}} must not print Object's source.
+      const name = key.slice("payload.".length);
+      const value = Object.hasOwn(signal.payload, name) ? signal.payload[name] : undefined;
       // Signal content is data: flatten it so it cannot smuggle structure into the goal.
       return value === undefined ? "(unknown)" : String(typeof value === "object" ? JSON.stringify(value) : value).replace(/\s+/g, " ").slice(0, 500);
     }

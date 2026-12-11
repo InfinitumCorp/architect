@@ -84,4 +84,9 @@ describe("TriggerRouter", () => {
     expect(match?.autonomy).toBe("accompaniment");
     expect(router.match({ product: "spectre", type: "other", payload: {}, receivedAt: "" })).toBeUndefined();
   });
+
+  it("fills only the payload's own keys", () => {
+    const router = new TriggerRouter([{ product: "p", type: "*", goal: "a={{payload.constructor}} b={{payload.toString}}" }]);
+    expect(router.match({ product: "p", type: "t", payload: {}, receivedAt: "" })?.goal).toBe("a=(unknown) b=(unknown)");
+  });
 });

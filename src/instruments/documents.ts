@@ -41,8 +41,10 @@ export class DocumentsInstrument implements Instrument {
     const root = await this.workspace.rootFor(ctx);
     const file = await this.workspace.resolve(String(input.path), root);
     const rel = path.relative(root, file) || ".";
-    const bin = this.opts.command ?? process.env.ARCHITECT_MARKITDOWN ?? "markitdown";
-    const result = await this.workspace.run(`${bin} ${shellQuote(rel)}`, {
+    // A file named like an option ("-h", "--output=x") must reach markitdown as a file name.
+    const arg = rel.startsWith("-") ? `.${path.sep}${rel}` : rel;
+    const bin = this.opts.command || process.env.ARCHITECT_MARKITDOWN?.trim() || "markitdown";
+    const result = await this.workspace.run(`${bin} ${shellQuote(arg)}`, {
       cwd: root,
       timeoutMs: this.opts.timeoutMs ?? 120_000,
       limits: { allowedDomains: [] },
