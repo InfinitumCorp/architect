@@ -51,7 +51,8 @@ export function parseRule(rel: string, text: string): ProjectRule {
   }
   const globs = (meta.globs ?? "")
     .replace(/^\[|\]$/g, "")
-    .split(",")
+    // Not on the commas inside braces: "**/*.{ts,tsx}" is one glob.
+    .split(/,(?![^{}]*\})/)
     .map(unquote)
     .filter(Boolean);
   return {
@@ -66,7 +67,16 @@ export function parseRule(rel: string, text: string): ProjectRule {
 /** True when a project-relative path matches one of the rule's globs. */
 export function ruleMatches(rule: ProjectRule, rel: string): boolean {
   if (!rule.globs.length) return false;
-  return isIgnored(parseIgnore(rule.globs.join("\n")), rel.replace(/\\/g, "/"));
+  return isIgnored(parseIgnore(rule.globs.flatMap(expandBraces).join("\n")), rel.replace(/\\/g, "/"));
+}
+
+/** "*.{ts,tsx}" → ["*.ts", "*.tsx"]; ignore-style matching has no braces of its own. */
+function expandBraces(glob: string): string[] {
+  const m = /\{([^{}]*,[^{}]*)\}/.exec(glob);
+  if (!m) return [glob];
+  const head = glob.slice(0, m.index);
+  const tail = glob.slice(m.index + m[0].length);
+  return m[1]!.split(",").flatMap((part) => expandBraces(head + part.trim() + tail));
 }
 
 /** Every rule file under the rule folders (.mdc and .md), sorted by path. */

@@ -50,6 +50,8 @@ export const ScoreFileSchema = z.object({
       .min(1)
       .max(30),
     successCriteria: z.array(z.string()).min(1),
+    // The person's host limits travel with the Score; dropping them would widen what a run may reach.
+    hosts: z.object({ allow: z.array(z.string()).optional(), block: z.array(z.string()).optional() }).optional(),
     createdAt: z.string(),
   }),
 });

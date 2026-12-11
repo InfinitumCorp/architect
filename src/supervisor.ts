@@ -128,8 +128,16 @@ export class RunSupervisor {
       const key = workspaceKey(runId);
       const root = this.rootFor(runId);
       const fresh = !(await exists(root));
-      if (fresh) await this.seed(root);
-      if (fresh && this.opts.hooks?.afterCreate) await this.hook(this.opts.hooks.afterCreate, root, "afterCreate");
+      if (fresh) {
+        try {
+          await this.seed(root);
+          if (this.opts.hooks?.afterCreate) await this.hook(this.opts.hooks.afterCreate, root, "afterCreate");
+        } catch (err) {
+          // A half-prepared folder would look ready to the next attempt, which would skip setup.
+          await this.remove(root).catch(() => {});
+          throw err;
+        }
+      }
       const rec: LeaseRecord = { runId, root, pid: process.pid, startedAt: new Date().toISOString(), seed: this.opts.seed?.kind ?? "empty" };
       await mkdir(path.dirname(this.leaseFile(key)), { recursive: true });
       await writeFile(this.leaseFile(key), JSON.stringify(rec, null, 2));

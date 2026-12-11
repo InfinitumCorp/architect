@@ -39,13 +39,22 @@ const TYPES: Record<string, string> = {
 };
 const typeOf = (name: string) => TYPES[name.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
 
+/** Percent-decode a path part; a malformed one becomes "%", which no file name matches. */
+function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return "%";
+  }
+}
+
 /** GET /download and /download/<file>; returns undefined for other paths. */
 export async function publicDownload(req: Request, bucket: DownloadBucket | undefined): Promise<Response | undefined> {
   const url = new URL(req.url);
   if (url.pathname !== "/download" && !url.pathname.startsWith("/download/")) return undefined;
   if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "GET only" });
   if (!bucket) return json(503, { error: "Downloads are not configured." });
-  const name = decodeURIComponent(url.pathname.slice("/download/".length));
+  const name = decodePart(url.pathname.slice("/download/".length));
   if (url.pathname === "/download" || !name) {
     const { objects } = await bucket.list({ limit: 100 });
     const files = objects
@@ -141,7 +150,7 @@ export async function uploadDownload(req: Request, bucket: DownloadBucket | unde
   const m = new URL(req.url).pathname.match(/^\/v1\/downloads\/([^/]+)\/uploads(?:\/([^/]+)(?:\/(\d+|complete))?)?$/);
   if (!m) return undefined;
   if (!bucket) return json(503, { error: "Downloads are not configured." });
-  const name = decodeURIComponent(m[1]!);
+  const name = decodePart(m[1]!);
   if (!FILE.test(name)) return json(400, { error: "bad file name" });
   const [, , id, step] = m;
   if (!id && req.method === "POST") {
@@ -151,13 +160,13 @@ export async function uploadDownload(req: Request, bucket: DownloadBucket | unde
   if (id && step && /^\d+$/.test(step) && req.method === "PUT") {
     const part = Number(step);
     if (part < 1 || part > 10_000) return json(400, { error: "part must be 1-10000" });
-    const done = await bucket.resumeMultipartUpload(name, decodeURIComponent(id)).uploadPart(part, await req.arrayBuffer());
+    const done = await bucket.resumeMultipartUpload(name, decodePart(id)).uploadPart(part, await req.arrayBuffer());
     return json(200, { partNumber: done.partNumber, etag: done.etag });
   }
   if (id && step === "complete" && req.method === "POST") {
     const { parts } = (await req.json()) as { parts?: Array<{ partNumber: number; etag: string }> };
     if (!Array.isArray(parts) || !parts.length) return json(400, { error: "parts required" });
-    await bucket.resumeMultipartUpload(name, decodeURIComponent(id)).complete(parts.sort((a, b) => a.partNumber - b.partNumber));
+    await bucket.resumeMultipartUpload(name, decodePart(id)).complete(parts.sort((a, b) => a.partNumber - b.partNumber));
     return json(200, { ok: true, url: `/download/${encodeURIComponent(name)}` });
   }
   return json(405, { error: "method not allowed" });

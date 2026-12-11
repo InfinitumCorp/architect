@@ -411,7 +411,8 @@ export class Conductor extends DurableObject<Env> {
     try {
       for (const ev of await a.store.events(runId)) {
         // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
-        const i = buffered.findIndex((b) => b.type === ev.type && b.at === ev.at && JSON.stringify(b.data) === JSON.stringify(ev.data));
+        const key = eventKey(ev);
+        const i = buffered.findIndex((b) => eventKey(b) === key);
         if (i >= 0) buffered.splice(i, 1);
         send(ev);
       }
@@ -423,6 +424,16 @@ export class Conductor extends DurableObject<Env> {
     }
     return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
   }
+}
+
+/**
+ * Identifies an event across the live feed and the stored log. Postgres hands the timestamp back as
+ * "+00:00" rather than "Z" and jsonb reorders object keys, so neither can be compared as text.
+ */
+function eventKey(ev: RunEvent): string {
+  const sorted = (_k: string, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
+  return `${ev.type}|${Date.parse(ev.at)}|${JSON.stringify(ev.data, sorted)}`;
 }
 
 function stringMap(v: unknown): Record<string, string> | undefined {

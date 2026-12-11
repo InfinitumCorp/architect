@@ -140,6 +140,12 @@ interface ParsedLine {
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd", "python", "python3", "node", "iex", "Invoke-Expression"]);
 const DOWNLOADERS = new Set(["curl", "wget", "iwr", "Invoke-WebRequest", "irm", "Invoke-RestMethod"]);
 const WRAPPERS = new Set(["env", "nohup", "time", "nice", "timeout", "xargs", "command", "exec", "npx", "bunx"]);
+const PACKAGE_RUNNERS: Record<string, string[] | undefined> = {
+  npm: ["exec", "x"],
+  pnpm: ["exec", "dlx"],
+  yarn: ["exec", "dlx"],
+  bun: ["x"],
+};
 /** Shell words that can stand in front of a command: `if x; then git push; fi`, `! git push`. */
 const KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!"]);
 
@@ -210,6 +216,7 @@ export function parseCommandLine(line: string, dialect: "posix" | "cmd" = "posix
     }
     if (quote === '"') {
       if (c === '"') quote = null;
+      else if (!cmd && c === "\\" && line[i + 1] === "\n") i++; // line continuation
       else if (!cmd && c === "\\" && i + 1 < line.length) word += line[++i];
       else {
         if (c === "`" || (c === "$" && line[i + 1] === "(")) opaque ??= "command substitution";
@@ -220,6 +227,17 @@ export function parseCommandLine(line: string, dialect: "posix" | "cmd" = "posix
     if (c === '"' || (c === "'" && !cmd)) {
       quote = c;
       inWord = true;
+      continue;
+    }
+    // A backslash before a newline joins the lines; it is not part of the next command's name.
+    if (!cmd && c === "\\" && line[i + 1] === "\n") {
+      i++;
+      continue;
+    }
+    // Skip comments, or an apostrophe in one pairs with a later one and swallows the commands between.
+    // Not with a here-document, whose "#" lines are text that can still run $(…).
+    if (!cmd && c === "#" && !inWord && (i === 0 || /[\s;&|]/.test(line[i - 1]!)) && !line.includes("<<")) {
+      while (i + 1 < line.length && line[i + 1] !== "\n") i++;
       continue;
     }
     if (c === (cmd ? "^" : "\\") && i + 1 < line.length) {
@@ -280,7 +298,7 @@ export function parseCommandLine(line: string, dialect: "posix" | "cmd" = "posix
     const prev = baseCommand(commands[i - 1]);
     const cur = baseCommand(commands[i]);
     if (!SHELLS.has(cur[0] ?? "")) continue;
-    if (DOWNLOADERS.has(prev[0] ?? "")) pipeToShell = true;
+    if (DOWNLOADERS.has(prev[0] ?? "") && runsStdin(cur)) pipeToShell = true;
     // With no script file to run, the interpreter runs whatever is piped in: `echo "git push" | sh`.
     if (cur.slice(1).every((a) => a.startsWith("-")) || cur.includes("-s")) opaque ??= `${cur[0]} runs piped text`;
   }
@@ -296,6 +314,20 @@ export function parseCommandLine(line: string, dialect: "posix" | "cmd" = "posix
   return { commands, opaque, pipeToShell };
 }
 
+/**
+ * Whether an interpreter at the end of a pipe executes what is piped in. It does unless it is plainly
+ * given something else to run: a script file, a Python module, or inline code (which needs approval).
+ * `curl … | python3 -m json.tool` only reads the download as data.
+ */
+function runsStdin([head = "", ...args]: string[]): boolean {
+  if (args.includes("-s") || args.includes("-")) return true;
+  const name = head.toLowerCase();
+  if (/^python3?$/.test(name) && args.includes("-m")) return false;
+  if (INLINE_FLAGS.some(([program, flag]) => program.test(name) && args.some((a) => flag.test(a)))) return false;
+  const script = args.find((a) => !a.startsWith("-"));
+  return !script || !/\.(py|js|mjs|cjs|ts|sh|ps1)$/i.test(script);
+}
+
 /** `/usr/bin/git` → `git`, `npm.cmd` → `npm`. */
 function programName(word: string): string {
   const base = word.split(/[\\/]/).pop() ?? word;
@@ -305,16 +337,22 @@ function programName(word: string): string {
 /** Strip leading `VAR=value` assignments and wrappers like `env`, `npx`, `timeout 10`. */
 function baseCommand(argv: string[]): string[] {
   let i = 0;
+  let fromRegistry = false;
   for (;;) {
     while (i < argv.length && (KEYWORDS.has(argv[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i]))) i++;
     const head = programName(argv[i] ?? "");
-    if (!WRAPPERS.has(head)) break;
-    i++;
+    // Two-word package runners: `pnpm dlx vercel`, `npm exec -- wrangler deploy`.
+    const runner = PACKAGE_RUNNERS[head]?.includes(argv[i + 1] ?? "") ?? false;
+    if (!runner && !WRAPPERS.has(head)) break;
+    fromRegistry ||= runner || head === "npx" || head === "bunx";
+    i += runner ? 2 : 1;
     // Wrapper options and a numeric timeout, e.g. `timeout 30 cmd`, `npx -y pkg`.
     while (i < argv.length && (argv[i].startsWith("-") || /^\d+[smh]?$/.test(argv[i]))) i++;
   }
   const rest = argv.slice(i);
   if (rest.length) rest[0] = programName(rest[0]);
+  // `npx wrangler@latest` runs wrangler.
+  if (rest.length && fromRegistry) rest[0] = rest[0].replace(/(?<=.)@[^@]*$/, "");
   return rest;
 }
 
@@ -327,6 +365,8 @@ function tokenMatches(token: PatternToken, word: string): boolean {
 /** Does the rule's prefix pattern match argv? Flags may appear anywhere after the program word. */
 export function ruleMatches(rule: CommandRule, argv: string[]): boolean {
   if (!argv.length || !tokenMatches(rule.pattern[0], argv[0])) return false;
+  // rm takes its flags in any cluster (-rfv, -vR): any of them with r or R is recursive.
+  if (argv[0] === "rm" && argv.some((a) => /^-[a-zA-Z]*[rR]/.test(a))) argv = [...argv, "-r"];
   let at = 1;
   for (const token of rule.pattern.slice(1)) {
     const isFlag = (Array.isArray(token) ? token : [token]).every((t) => t.startsWith("-") || t.startsWith("/"));

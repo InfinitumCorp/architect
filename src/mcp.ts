@@ -44,11 +44,14 @@ function fail(err: unknown) {
   return { isError: true, content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }] };
 }
 
+/** A plan held for review never starts by itself, so waiting on it would only run out the clock. */
+const awaitingPlan = (run: Run) => run.status === "composed" && Boolean(run.planReview?.required) && !run.planReview?.approvedAt;
+
 async function waitFor(client: ArchitectClient, runId: string, timeoutSec: number, intervalMs: number) {
   const deadline = Date.now() + timeoutSec * 1000;
   for (;;) {
     const run = await client.getRun(runId);
-    if (TERMINAL.has(run.status) || Date.now() >= deadline) return run;
+    if (TERMINAL.has(run.status) || awaitingPlan(run) || Date.now() >= deadline) return run;
     // Stop for a person only while this run really has an open approval (the status lags a decision briefly).
     if (run.status === "awaiting_approval" && (await client.approvals()).some((a) => a.runId === runId)) return run;
     await new Promise((r) => setTimeout(r, intervalMs));
@@ -69,7 +72,9 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   const approvalNote = (run: Run) =>
     run.status === "awaiting_approval"
       ? { note: "This run is waiting for a person to approve an action in the Architect app or CLI. You cannot approve it." }
-      : {};
+      : awaitingPlan(run)
+        ? { note: "This run's plan is waiting for a person to review it in the Architect app or CLI. You cannot approve it." }
+        : {};
 
   server.registerTool(
     "architect_run",
