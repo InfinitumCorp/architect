@@ -98,6 +98,8 @@ export class EcosystemInstrument implements Instrument {
 
   async call(product: string, action: string, payload: unknown, runId: string): Promise<{ status: number; body: string }> {
     const ep = this.endpoint(product);
+    // "." and ".." survive encoding and would post to another path than the action the gate judged.
+    if (!action || /^\.+$/.test(action)) throw new Error(`"${action}" is not an action name`);
     const res = await fetch(`${ep.baseUrl}/architect/v1/actions/${encodeURIComponent(action)}`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(ep.token ? { authorization: `Bearer ${ep.token}` } : {}) },

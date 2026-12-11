@@ -48,6 +48,13 @@ describe("ecosystem: adapter + instrument + attestation", () => {
     expect(out.text).toContain("draft_followup");
   });
 
+  it("refuses an action name that would leave the actions path", async () => {
+    const eco = new EcosystemInstrument([{ key: "spectre", baseUrl: base, token: "spectre-token" }]);
+    for (const action of ["..", ".", ""]) {
+      await expect(eco.call("spectre", action, {}, "run_x")).rejects.toThrow(/not an action name/);
+    }
+  });
+
   it("performs a Score through Spectre and attests the verified outcome on Firmament", async () => {
     const eco = new EcosystemInstrument([
       { key: "spectre", baseUrl: base, token: "spectre-token" },
