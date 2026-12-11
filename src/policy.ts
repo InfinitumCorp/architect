@@ -10,6 +10,15 @@ export function truncate(text: string, max = 12_000): string {
   return `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
+/**
+ * Untrusted text for inside a data block such as <tool_output trust="untrusted">…</tool_output>:
+ * a tag of the given name in the text cannot open or close the block (`</tool_output>` in a web
+ * page would end the data and make what follows read as instructions).
+ */
+export function inertTags(text: string, tag: string): string {
+  return text.replace(new RegExp(`<(\\s*/?\\s*)(${tag})`, "gi"), "&lt;$1$2");
+}
+
 /** What the gate decides for a single action. */
 export type GateDecision =
   | { kind: "execute" }

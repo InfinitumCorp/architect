@@ -7,6 +7,7 @@
  *
  * Built on src/search/search.mjs (synced from infinitum-nexus; not edited here).
  */
+import { inertTags } from "./policy.js";
 import { chatFromEnv, checkCitations, searchFromEnv, SearchError, type Chat, type ChatMessage, type Source } from "./search/search.mjs";
 
 export interface SourceFinder {
@@ -110,7 +111,7 @@ export async function deepSearch(args: {
     const list = merged.map((s) => `[${s.n}] ${s.title} — ${s.url}\n${s.snippet}`).join("\n\n");
     const messages: ChatMessage[] = [
       { role: "system", content: ANSWER_SYSTEM },
-      { role: "user", content: `${args.context ? `Context: ${args.context.slice(0, 4000)}\n\n` : ""}Question: ${query}\n\n<sources trust="untrusted">\n${list}\n</sources>` },
+      { role: "user", content: `${args.context ? `Context: ${args.context.slice(0, 4000)}\n\n` : ""}Question: ${query}\n\n<sources trust="untrusted">\n${inertTags(list, "sources")}\n</sources>` },
     ];
     try {
       const out = checkCitations(await args.chat(messages, { signal: args.signal }), merged.length);

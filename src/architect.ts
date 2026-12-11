@@ -14,7 +14,7 @@ import { RoutineStore } from "./routines.js";
 import { BotStore } from "./bots.js";
 import { ConnectionStore } from "./connections.js";
 import { RouterBrain } from "./brains/router.js";
-import { annotateDecision, gate, newId, now, truncate } from "./policy.js";
+import { annotateDecision, gate, inertTags, newId, now, truncate } from "./policy.js";
 import { AtRest } from "./crypto/atrest.js";
 import { composePrompt, composeSystem, interpolate, performSystem, verifySystem } from "./prompts.js";
 import { RunStore, type RunStoreLike } from "./store.js";
@@ -898,7 +898,7 @@ ${knowledgePrompt(known)}`;
     try {
       const out = await entry.instrument.execute(name, input, this.toolContext(run, stepId));
       record(risk, out.isError ? "error" : "executed", out.text, approval);
-      const wrapped = `<tool_output instrument="${entry.instrument.name}" trust="untrusted">\n${out.text}\n</tool_output>`;
+      const wrapped = `<tool_output instrument="${entry.instrument.name}" trust="untrusted">\n${inertTags(out.text, "tool_output")}\n</tool_output>`;
       const content: ToolResultBlockParam["content"] = out.image
         ? [
             { type: "text", text: wrapped },
