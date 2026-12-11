@@ -32,6 +32,10 @@ export interface StartRunRequest {
   composeOnly?: boolean;
   /** Spending limit in USD; the run hands off when it is reached. */
   budgetUsd?: number;
+  /** Continue an earlier run: this goal is a follow-up message in the same session. */
+  followUp?: string;
+  /** A model id or tier from GET /v1/models; default "auto". */
+  model?: string;
 }
 
 export class ArchitectError extends Error {
@@ -41,6 +45,7 @@ export class ArchitectError extends Error {
 }
 
 const TERMINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
+const REPLAY_QUIET_MS = 2_000;
 
 export class ArchitectClient {
   private baseUrl: string;
@@ -104,6 +109,37 @@ export class ArchitectClient {
     );
   }
 
+  /** DeepSearch: several planned web searches, merged sources, one answer citing them by number. */
+  deepSearch(query: string, context?: string) {
+    return this.req<{
+      query: string;
+      plan: string[];
+      answer: string | null;
+      cited: number[];
+      sources: Array<{ n: number; title: string; url: string; snippet: string }>;
+      steps: Array<{ query: string; found: number; error?: string }>;
+    }>("POST", "/v1/search/deep", { query, context });
+  }
+  /** Go to symbol: functions, classes and types in the server's project folder, fuzzy-matched. */
+  codeSymbols(query = "", max = 50) {
+    return this.req<{ symbols: Array<{ name: string; kind: string; path: string; line: number }> }>(
+      "GET",
+      `/v1/code/symbols?q=${encodeURIComponent(query)}&max=${max}`,
+    );
+  }
+  /** AI review of the project's uncommitted changes (local server only). */
+  codeReview(path?: string) {
+    return this.req<{ findings: Array<{ path: string; line: number; severity: "important" | "nit"; summary: string }>; reviewed: boolean; git: boolean }>(
+      "POST",
+      "/v1/code/review",
+      { path },
+    );
+  }
+  /** Checkpoints saved before accepted AI changes, newest first. */
+  codeCheckpoints() {
+    return this.req<{ checkpoints: Array<{ id: string; at: string; label: string; paths: string[] }> }>("GET", "/v1/code/checkpoints");
+  }
+
   /** Poll until the run reaches a terminal state. */
   async waitForRun(runId: string, { intervalMs = 2_000, timeoutMs = 60 * 60 * 1000 } = {}): Promise<Run> {
     const deadline = Date.now() + timeoutMs;
@@ -123,23 +159,40 @@ export class ArchitectClient {
     if (!res.ok || !res.body) throw new ArchitectError(res.status, "could not open event stream");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
+    // A recovered run's stored log holds the earlier attempt's final status, so one seen during the
+    // replay only counts once the replay ends without the run having resumed.
+    let replayed = false;
+    let finished = false;
     for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += value;
+      const reading = reader.read();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Older servers do not mark the end of the replay: a quiet stream after a final status ends it.
+      const next =
+        finished && !replayed
+          ? await Promise.race([reading, new Promise<null>((r) => (timer = setTimeout(() => r(null), REPLAY_QUIET_MS)))])
+          : await reading;
+      clearTimeout(timer);
+      if (!next) break;
+      if (next.done) return;
+      buffer += next.value;
       let idx: number;
       while ((idx = buffer.indexOf("\n\n")) >= 0) {
         const chunk = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
+        if (chunk === ": replayed") replayed = true;
         const data = chunk.split("\n").find((l) => l.startsWith("data: "));
-        if (!data) continue;
-        const ev = JSON.parse(data.slice(6)) as RunEvent;
-        yield ev;
-        if (ev.type === "run.status" && TERMINAL.has(String(ev.data.status))) {
+        if (data) {
+          const ev = JSON.parse(data.slice(6)) as RunEvent;
+          yield ev;
+          if (ev.type === "run.status") finished = TERMINAL.has(String(ev.data.status));
+          else if (ev.type === "run.recovering") finished = false;
+        }
+        if (finished && replayed) {
           await reader.cancel();
           return;
         }
       }
     }
+    await reader.cancel();
   }
 }

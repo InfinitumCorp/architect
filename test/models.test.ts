@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Brain, TurnRequest } from "../src/brain.js";
-import { brainFromEnv, loadModelsFile, modelsFromEnv } from "../src/brains/config.js";
+import { brainFromEnv, candidatesFrom, hasExplicitModelConfig, loadModelsFile, modelsFromEnv } from "../src/brains/config.js";
 import { OpenAICompatBrain, toOpenAIMessages } from "../src/brains/openai.js";
-import { RouterBrain, trailingErrors } from "../src/brains/router.js";
+import { RouterBrain, isTransient, trailingErrors } from "../src/brains/router.js";
 import { Architect } from "../src/architect.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 
@@ -179,7 +179,43 @@ describe("automatic model router", () => {
 
   it("reports every failure when all models are down", async () => {
     const r = new RouterBrain([{ id: "x", tier: "fast", brain: brain("x") }]);
+    r.sleep = async () => {};
     await expect(r.turn(req())).rejects.toThrow(/every model failed.*x \(/);
+  });
+
+  it("goes round again after a transient failure of every model", async () => {
+    const r = new RouterBrain([{ id: "x", tier: "fast", brain: brain("x") }], { act: "fast" });
+    const waits: number[] = [];
+    r.sleep = async (ms) => void waits.push(ms);
+    replies.x = [{ status: 503, body: { error: { message: "overloaded" } } }, chat({ content: "back" })];
+    const out = await r.turn(req());
+    expect(out.model).toBe("x");
+    expect(waits).toEqual([2000]);
+    expect(seen.map((s) => s.model)).toEqual(["x", "x"]);
+  });
+
+  it("gives up after the configured retry rounds", async () => {
+    const r = new RouterBrain([{ id: "x", tier: "fast", brain: brain("x") }], { act: "fast", retryDelaysMs: [5, 10] });
+    const waits: number[] = [];
+    r.sleep = async (ms) => void waits.push(ms);
+    await expect(r.turn(req())).rejects.toThrow(/every model failed/);
+    expect(waits).toEqual([5, 10]);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("does not retry an error that will not clear on its own", async () => {
+    const r = new RouterBrain([{ id: "x", tier: "fast", brain: brain("x") }], { act: "fast" });
+    const waits: number[] = [];
+    r.sleep = async (ms) => void waits.push(ms);
+    replies.x = [{ status: 401, body: { error: { message: "invalid api key" } } }];
+    await expect(r.turn(req())).rejects.toThrow(/every model failed/);
+    expect(waits).toEqual([]);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("tells transient failures from permanent ones", () => {
+    for (const m of ["fetch failed", "write ECONNRESET", "429 Too Many Requests", "HTTP 503: overloaded", "request timed out", "connect ETIMEDOUT 1.2.3.4:443"]) expect(isTransient(m), m).toBe(true);
+    for (const m of ["401 invalid api key", "400 bad request: model not found", "unknown model \"x\"", "HTTP 4290 bytes"]) expect(isTransient(m), m).toBe(false);
   });
 });
 
@@ -212,10 +248,17 @@ describe("Architect on open models", () => {
 });
 
 describe("model configuration", () => {
-  it("builds a route from OMNIROUTE_URL and adds Claude as the strong model when a key exists", () => {
-    const cfg = modelsFromEnv({ OMNIROUTE_URL: "http://localhost:20128/v1", OMNIROUTE_FAST_MODEL: "qwen3:8b", ANTHROPIC_API_KEY: "x" });
-    expect(cfg!.models.map((m) => `${m.tier}:${m.model}`)).toEqual(["balanced:auto", "fast:qwen3:8b", "strong:claude-opus-5-5"]);
-    expect(modelsFromEnv({})).toBeNull();
+  it("routes through OmniRoute with open-model backups and never adds Claude on its own", () => {
+    const cfg = modelsFromEnv({ OMNIROUTE_URL: "http://localhost:20128/v1", OMNIROUTE_FAST_MODEL: "qwen3:8b", ANTHROPIC_API_KEY: "x", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_AI_TOKEN: "t" });
+    expect(cfg.models.map((m) => `${m.tier}:${m.model}`)).toEqual(["balanced:auto", "fast:qwen3:8b", "strong:@cf/openai/gpt-oss-120b", "fast:@cf/openai/gpt-oss-20b"]);
+    expect(cfg.models.every((m) => m.provider === "openai")).toBe(true);
+    // Nothing configured: OmniRoute if it runs locally, else the built-in free model (no key).
+    expect(modelsFromEnv({}).models.map((m) => [m.provider === "openai" && m.baseUrl, m.model])).toEqual([
+      ["http://localhost:20128/v1", "auto"],
+      ["https://rchtch.app/free/v1", "@cf/zai-org/glm-4.7-flash"],
+    ]);
+    expect(modelsFromEnv({ ARCHITECT_FREE: "off" }).models).toHaveLength(1);
+    expect(modelsFromEnv({ ARCHITECT_FREE_URL: "http://localhost:8787/free/v1" }).models[1]).toMatchObject({ baseUrl: "http://localhost:8787/free/v1" });
     const b = brainFromEnv({ OMNIROUTE_URL: "http://localhost:20128/v1" }, dir);
     expect(b).toBeInstanceOf(RouterBrain);
     expect((b as RouterBrain).candidates).toHaveLength(1);
@@ -229,12 +272,40 @@ describe("model configuration", () => {
 
   it("loads the example file", () => {
     const cfg = loadModelsFile(path.resolve("architect.models.example.json"));
-    expect(cfg.models).toHaveLength(3);
+    expect(cfg.models.map((m) => (m.provider === "google" ? `google:${m.pick}` : m.model))).toEqual([
+      "google:best", "google:auto", "qwen3:8b", "qwen3:32b", "deepseek-v3.2", "kimi-k3", "glm4", "auto", "claude-opus-5-5",
+    ]);
     expect(cfg.policy?.act).toBe("fast");
   });
 
-  it("uses a single Claude brain when nothing is configured", () => {
+  it("takes Gemini (AI Studio) as an ordinary OpenAI-compatible entry, key from the env", async () => {
+    const file = path.join(dir, "gemini.models.json");
+    const entry = { provider: "openai", id: "gemini/flash-lite", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.5-flash-lite", tier: "fast", apiKeyEnv: "GEMINI_API_KEY" };
+    await writeFile(file, JSON.stringify({ models: [entry] }));
+    const [c] = candidatesFrom(loadModelsFile(file), { GEMINI_API_KEY: "test-key" });
+    expect(c).toMatchObject({ id: "gemini/flash-lite", tier: "fast" });
+    expect(c!.brain).toBeInstanceOf(OpenAICompatBrain);
+    expect((c!.brain as OpenAICompatBrain).baseUrl).toBe(entry.baseUrl);
+    expect((c!.brain as unknown as { opts: { apiKey?: string } }).opts.apiKey).toBe("test-key");
+    // A key in the env now also puts the Google provider first (auto/best), ahead of every other provider.
+    expect(modelsFromEnv({ GEMINI_API_KEY: "test-key" }).models[0]).toMatchObject({ provider: "google", pick: "best" });
+    expect(modelsFromEnv({}).models.some((m) => m.provider === "google")).toBe(false);
+  });
+
+  it("defaults to OmniRoute's open models when nothing is configured; Claude is opt-in only", () => {
     const b: Brain = brainFromEnv({}, dir);
-    expect(b).not.toBeInstanceOf(RouterBrain);
+    expect(b).toBeInstanceOf(RouterBrain);
+    expect(brainFromEnv({ ARCHITECT_BRAIN: "anthropic" }, dir)).not.toBeInstanceOf(RouterBrain);
+  });
+
+  it("treats the OmniRoute default as implicit so the hosted Worker can keep Workers AI", () => {
+    expect(hasExplicitModelConfig({})).toBe(false);
+    expect(modelsFromEnv({}).models.length).toBeGreaterThan(0);
+    expect(hasExplicitModelConfig({ OMNIROUTE_URL: "http://localhost:20128/v1" })).toBe(true);
+    expect(hasExplicitModelConfig({ ANTHROPIC_API_KEY: "x" })).toBe(true);
+    expect(hasExplicitModelConfig({ ARCHITECT_BRAIN: "anthropic" })).toBe(true);
+    expect(hasExplicitModelConfig({ GROQ_API_KEY: "g" })).toBe(true);
+    expect(hasExplicitModelConfig({ CLOUDFLARE_ACCOUNT_ID: "acct" })).toBe(false);
+    expect(hasExplicitModelConfig({ CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_AI_TOKEN: "t" })).toBe(true);
   });
 });

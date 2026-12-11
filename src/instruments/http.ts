@@ -11,6 +11,10 @@ const BLOCKED_V4: Array<[string, number]> = [
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
+  // Multicast (RFC 1112) and reserved/broadcast (the top of which is 255.255.255.255):
+  // never routable public hosts, same rule the search crawler applies (a >= 224).
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ];
 
 function ipv4ToInt(ip: string): number | null {
@@ -32,18 +36,48 @@ function inV4Range(ip: number, base: string, bits: number): boolean {
   return (ip & mask) === (start & mask);
 }
 
-/** True for loopback, link-local, private, and IPv4-mapped forms of those. */
+function ipv6Groups(ip: string): number[] | null {
+  let s = ip.toLowerCase().replace(/%.*$/, "");
+  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (v4) {
+    const p = v4[1].split(".").map(Number);
+    if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    s = `${s.slice(0, -v4[1].length)}${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const parts = s.split("::");
+  if (parts.length > 2) return null;
+  const head = parts[0] ? parts[0].split(":") : [];
+  const tail = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (parts.length === 1 ? head.length !== 8 : missing < 1) return null;
+  const raw = [...head, ...(parts.length === 2 ? Array<string>(missing).fill("0") : []), ...tail];
+  if (raw.length !== 8 || raw.some((h) => !/^[0-9a-f]{1,4}$/.test(h))) return null;
+  return raw.map((h) => Number.parseInt(h, 16));
+}
+
+function embeddedV4(g: number[], index: number): string {
+  return `${g[index] >> 8}.${g[index] & 255}.${g[index + 1] >> 8}.${g[index + 1] & 255}`;
+}
+
+/** True for loopback, link-local, private, and IPv4 carried inside IPv6 (mapped, NAT64, 6to4). */
 export function isBlockedAddress(address: string): boolean {
   let ip = address.toLowerCase();
-  if (ip.startsWith("::ffff:")) {
-    const mapped = ip.slice("::ffff:".length);
-    if (isIP(mapped) === 4) ip = mapped;
-  }
   if (isIP(ip) === 6) {
-    if (ip === "::" || ip === "::1") return true;
-    if (ip.startsWith("fc") || ip.startsWith("fd")) return true;
-    if (/^fe[89ab]/.test(ip)) return true;
-    return false;
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
+    if (zeros(5) && g[5] === 0xffff) ip = embeddedV4(g, 6);
+    else if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) ip = embeddedV4(g, 6);
+    else if (g[0] === 0x2002) ip = embeddedV4(g, 1);
+    else {
+      if (zeros(6)) return true;
+      if (g[0] === 0x64 && g[1] === 0xff9b) return true;
+      if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true;
+      if ((g[0] & 0xfe00) === 0xfc00) return true;
+      if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
+      if ((g[0] & 0xff00) === 0xff00) return true;
+      return false;
+    }
   }
   const n = ipv4ToInt(ip);
   if (n === null) return false;
@@ -77,14 +111,29 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
+/** Headers that identify the caller; they belong to the host they were written for. */
+const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session/i;
+
+/** Follow redirects by hand, so every hop is checked, with the usual rules for what carries over. */
+export async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
   let url = start;
+  let method = init.method ?? "GET";
+  let body = init.body;
+  let headers = Object.entries((init.headers ?? {}) as Record<string, string>);
   for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(url, { ...init, redirect: "manual" });
+    const res = await fetch(url, { ...init, method, body, headers: Object.fromEntries(headers), redirect: "manual" });
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     if (!location) throw new Error("redirect without a location");
-    url = await assertPublicUrl(new URL(location, url).toString());
+    const next = await assertPublicUrl(new URL(location, url).toString());
+    // As browsers do: 303 (and 301/302 after a POST) continues as a GET without the body.
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === "POST")) {
+      method = "GET";
+      body = undefined;
+      headers = headers.filter(([name]) => !/^content-/i.test(name));
+    }
+    if (next.origin !== url.origin) headers = headers.filter(([name]) => !CREDENTIAL_HEADER.test(name));
+    url = next;
   }
   throw new Error("too many redirects");
 }

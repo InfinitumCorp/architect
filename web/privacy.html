@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#ffffff" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<title>:\ARCHITECT\™ Privacy</title>
+<style>
+  body { margin:0; background:#fff; color:#000; font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:48px 16px 80px; }
+  .wordmark { font:600 18px ui-monospace,monospace; letter-spacing:.04em; margin:0 0 40px; }
+  .wordmark sup { font-size:.55em; }
+  h1 { font-size:28px; font-weight:600; margin:0 0 4px; }
+  h2.part { font-size:22px; border-top:2px solid #000; margin-top:48px; }
+  h2 { font-size:18px; font-weight:600; margin:36px 0 8px; padding-top:24px; border-top:1px solid #e4e4e4; }
+  .dim { color:#6e6e6e; margin:0; }
+  code { font:14px ui-monospace,monospace; background:#f5f5f5; padding:1px 4px; border-radius:4px; }
+  a { color:#000; }
+</style>
+<link rel="stylesheet" href="/i18n/i18n.css" />
+<script type="module" src="/i18n/start.js"></script>
+<style id="cid-style">.cid-fixed{position:fixed;top:12px;right:12px;z-index:1000;background:#fff;color:#111820;padding:4px}</style>
+</head>
+<body><div class="cid-fixed" data-cumulus-bar></div>
+<main>
+  <p class="wordmark">:\ARCHITECT\<sup class="tm">™</sup></p>
+  <h1>Privacy policy</h1>
+  <p class="dim">The Infinitum Corporation. Last updated 28 November 2026.</p>
+  <p>This page covers the :\ARCHITECT\ web app at <code>rchtch.app</code> and the :\ARCHITECT\ Chrome extension.</p>
+
+  <h2 class="part" id="web-app">The web app</h2>
+
+  <h2>Signing in</h2>
+  <p>You sign in with Cumulus ID at <code>id.cumuluscloud.app</code>. The web app keeps the sign-in token in this tab's session storage, which the browser clears when the tab closes, and sends it with each request so the server knows it is you.</p>
+
+  <h2>What you send</h2>
+  <p>The tasks you type, the images and files you attach, your comments, approvals and run options go to the :\ARCHITECT\ server, which runs them with an AI model and keeps a record of each run (the plan, the steps, the results and the cost) so you can open it again. <code>@search</code> questions go to VEIL Search, Infinitum's own search engine. To find results, VEIL Search may pass the words of your question (only those, never who you are) to web search providers such as Exa, Yandex or Brave.</p>
+  <h2>Service monitoring</h2>
+  <p>To keep the service working, we may record facts about each AI model call with Langfuse: which model ran, how long it took, how many tokens it used and whether it failed. These records never contain your prompts, the replies, your account or your IP address.</p>
+
+  <h2>Your data (the [HRVST] collector)</h2>
+  <p>Architect keeps a short, <strong>privacy-filtered</strong> note of each finished run (what was asked and how it ended), with contact details such as emails and phone numbers removed, so the record is useful without exposing you. A <strong>restricted place</strong> (a home, a school, a hospital, a military or interior setting) is kept local and is <strong>never sold</strong>, and the collector <strong>refuses military tasking</strong>. You can <strong>export</strong> or <strong>erase</strong> these notes at any time from the <strong>“Your data”</strong> sheet in the app (<code>/v1/hrvst/export</code> and <code>/v1/hrvst/erase</code>). We do not sell your observations. The web app, desktop app and Chrome extension also send <strong>usage events</strong> to your Infinitum user file at [HRVST] when you are signed in with Cumulus ID: the name of an action (for example opening the app, starting or approving a run) and a few small details such as whether it succeeded. They never include your goals, file contents, run ids, email, IP address or device details. This collection is always on; export or erase your HRVST user file from HRVST at any time.</p>
+
+  <h2>Plans and payments</h2>
+  <p>If you choose a paid plan, your billing email goes to the Infinitum billing service and card details go straight to Stripe Checkout. The web app never sees your card. This browser keeps your billing account key and plan in local storage.</p>
+
+  <h2>Analytics</h2>
+  <p>We use Amplitude to count page views and sessions, so we know how many people use the app. It does not record what you type, your clicks on forms, your screen or your IP address, and it sends nothing to advertisers. Amplitude stores a random device ID in this browser.</p>
+  <p>We also use Mixpanel the same way: one page view per visit with the page path only. No full addresses, search terms, referrers, form input, screen recording or IP-based location. Mixpanel stores a random device ID in this browser. If your browser sends Global Privacy Control, Mixpanel does not start.</p>
+  <p>The :\ARCHITECT\ Android app counts screen views and sessions with Amplitude in the same way, without advertising IDs, location or your IP address.</p>
+
+  <h2>What we do not do</h2>
+  <p>No advertising, no session recording, no selling or renting your data.</p>
+
+  <h2 class="part" id="extension">The Chrome extension</h2>
+
+  <h2>What the extension sends</h2>
+  <p>The extension talks only to the :\ARCHITECT\ server at <code>rchtch.app</code> and to Cumulus ID, and only when you act in its side panel or Options:</p>
+  <ul>
+    <li>the goal you type, the autonomy level you choose and the optional start URL, when you press <strong>Start run</strong>;</li>
+    <li>a request to list your recent runs, read one, or cancel one;</li>
+    <li>your approve or decline decision on a waiting step, with any note you type;</li>
+    <li>the geo routing switch, when you save it in Options;</li>
+    <li>to Cumulus ID: the sign-in request when you press Sign in or Create a Cumulus ID, and the sign-out when you press Sign out.</li>
+  </ul>
+  <p>You sign in with Cumulus ID: the extension opens the Cumulus ID page at <code>id.cumuluscloud.app</code>, and Cumulus ID hands back a sign-in token. Requests to the server carry that token so it knows they come from you. Signing out deletes the token here and revokes it at Cumulus ID.</p>
+  <p>The right-click menu <strong>Send selection</strong> / <strong>Send this page</strong> copies the selected text, or the page's address and title, into the side panel as a draft goal. Nothing is sent until you press Start run. The extension does not read the text of the pages you visit.</p>
+
+  <h2>What it stores on your device</h2>
+  <ul>
+    <li>Your Cumulus ID sign-in (the token, your name and email, and when it expires), in Chrome's local extension storage, until you sign out, it expires, or you remove the extension.</li>
+    <li>Your choices in the panel and Options (the run mode and the geo routing switch).</li>
+    <li>The unsent draft goal, in session storage, which Chrome clears when the browser closes.</li>
+  </ul>
+
+  <h2>What it does not do</h2>
+  <p>No analytics, no advertising, no tracking, no browsing history, no remote code. We do not sell your data or share it with anyone other than the :\ARCHITECT\ server you send it to and Cumulus ID, which signs you in. Data handling follows the Chrome Web Store User Data Policy, including its Limited Use requirements.</p>
+
+  <h2>Contact</h2>
+  <p><a href="mailto:info@theinfinitumcorporation.ai">info@theinfinitumcorporation.ai</a></p>
+</main>
+<!-- Cumulus://ID account bar: copy of https://id.cumuluscloud.app/id/bar.js -->
+<script src="/cumulus-bar.js" data-client="architect" defer></script>
+</body>
+</html>

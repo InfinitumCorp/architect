@@ -2,59 +2,102 @@
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import path from "node:path";
+import { chat, ignoreDataDir, MODES, type ModeKey } from "./chat.js";
+import { SCALVS_AGENTS } from "./scalvs.js";
 import { createArchitect } from "./index.js";
+import { WorkspaceInstrument } from "./instruments/workspace.js";
+import { PlaywrightMcpInstrument } from "./instruments/playwright-mcp.js";
+import { formatResults, installGitSecretsHooks, runSafetyChecks } from "./safety/scanners.js";
+import { sandboxFor } from "./sandbox/runtime.js";
+import { brainFromEnv } from "./brains/config.js";
+import {
+  brainSampler,
+  CompletionSchema,
+  fileSampler,
+  formatReport,
+  loadTasks,
+  readJsonl,
+  runEval,
+} from "./evals/humaneval.js";
 import { createArchitectServer } from "./server.js";
 import { readFile } from "node:fs/promises";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
-import { ScheduleStore, Scheduler, validateSchedule } from "./schedules.js";
+import { ScheduleStore, Scheduler, parseWeekdays, validateSchedule } from "./schedules.js";
 import { RouterBrain } from "./brains/router.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
+import { writeGeoSettings } from "./geo/settings.js";
+import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Permission, type Run, type RunEvent } from "./types.js";
 
-const HELP = `:\\ARCHITECT\\™ — intent in, outcome out.
+const HELP = `:\\ARCHITECT\\™ — the coding agent.
 
 Usage
-  architect run "<goal>" [options]    Compose a Score, perform it, verify the result
-  architect compose "<goal>" [opts]   Compose and print the Score without performing it
+  architect                           Start a coding session in this folder (like Claude Code)
+  architect "<task>"                  Start a session with a first task, e.g. architect "fix the failing test"
+  architect run "<goal>" [options]    Plan the task, carry it out, verify the result
+  architect compose "<goal>" [opts]   Plan and print the plan without carrying it out
   architect recover <runId>           Resume a failed or handed-off run
-  architect encore <runId> -i k=v ... Rerun a Score with new inputs
+  architect encore <runId> -i k=v ... Rerun a plan with new inputs
   architect runs                      List recent runs
   architect show <runId>              Print a run as JSON
-  architect serve [--port 7337]       Start the API, triggers, schedules and the Podium
+  architect walkthrough <runId>       Print the run's step-by-step walkthrough (markdown)
+  architect receipts [--verify]       Proof Receipts™: show the tamper-evident chain of verified
+                                      outcomes; --verify re-walks every hash and reports any break
+  architect serve [--port 7337]       Start the API, triggers, schedules and the app
   architect models                    Show the automatic model routing table and check each model
+  architect models detect [--apply]   Scan this machine and environment for LLM providers (Ollama,
+                                      LM Studio, vLLM, cloud keys), probe them, and with --apply
+                                      adopt what answers into the routing fallback chain
   architect mcp                       MCP server (stdio) for Claude Code, Cursor and other agents;
                                       talks to \`serve\` at ARCHITECT_URL. Approvals stay with people.
+  architect openclaw [-w <workspace>] [--server <url>]
+                                      Make Architect the coding agent of your OpenClaw assistant: installs
+                                      the "architect" skill and MCP server. See docs/openclaw.md.
+  architect scan [dir] [--only ids] [--install-hooks]
+                                      Safety checks with the scanners installed here (osv-scanner,
+                                      git-secrets, SkillSpector, garak). See docs/safety-scanning.md.
+  architect eval <tasks.jsonl> [--samples n] [--completions file.jsonl]
+                                      Score code-writing ability on HumanEval-format tasks, running
+                                      the model's code only inside the sandbox. See docs/evals.md.
 
-Saved Scores (reusable workflows)
-  architect save <runId> <name>       Save a run's Score to the library
-  architect scores                    List saved Scores
-  architect play <name> -i k=v ...    Perform a saved Score with inputs
-  architect export <name>             Print a Marketplace package (JSON) for a saved Score
-  architect import <file.json>        Install a Score package
+Saved plans (reusable workflows)
+  architect save <runId> <name>       Save a run's plan to the library
+  architect scores                    List saved plans
+  architect play <name> -i k=v ...    Run a saved plan with inputs
+  architect export <name>             Print a Marketplace package (JSON) for a saved plan
+  architect import <file.json>        Install a plan package
 
 Autopilot schedules (run by \`serve\`)
   architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd]
+                                      [--from HH:MM --to HH:MM] [--days mon,wed,…]   office hours
   architect schedule list
   architect schedule remove <name>
 
 Options
   -a, --autonomy <level>     rehearsal | accompaniment (default) | autopilot
   -u, --url <url>            Start URL for the browser
-  -i, --input k=v            Score input (repeatable)
+  -i, --input k=v            Plan input (repeatable)
   -p, --permit <perm>        Limit permissions (repeatable): ${PERMISSIONS.join(", ")}
-  -w, --workspace <dir>      Folder Architect may build in (default: .architect/workspace)
+  -w, --workspace <dir>      Folder Architect works in (session: this folder; run/serve: .architect/workspace)
+  -m, --mode <mode>          Session mode: ask (default) | plan | auto | rehearse
       --headed               Show the browser window
       --state <file>         Playwright storage state to reuse a session you signed in to yourself
       --allow-host <host>    Restrict the browser to these hosts (repeatable)
   -b, --budget <usd>         Spending limit for the run; it hands off instead of going over
       --data <dir>           Data directory (default: .architect)
+      --geo / --no-geo       Save geo routing on or off (default off)
       --json                 Print the final run as JSON
 
 Environment
-  ANTHROPIC_API_KEY    (or an \`ant auth login\` profile)
-  ARCHITECT_MODEL         default claude-opus-5-5     ARCHITECT_EFFORT  default high
-  ARCHITECT_API_TOKEN     bearer token for \`serve\`    ARCHITECT_PRODUCT_<KEY>_URL / _TOKEN  ecosystem products`;
+  OMNIROUTE_URL        default http://localhost:20128/v1 (open-weight models, model "auto")
+  OMNIROUTE_API_KEY    OmniRoute key           CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN, GROQ_API_KEY  backups
+  ARCHITECT_EFFORT        default high
+  ARCHITECT_API_TOKEN     bearer token for \`serve\`    ARCHITECT_PRODUCT_<KEY>_URL / _TOKEN  ecosystem products
+  ARCHITECT_SANDBOX       auto | required | off       ARCHITECT_EXECPOLICY  command policy file (JSON)
+  ARCHITECT_ISOLATION     per-run: one folder per run  ARCHITECT_BROWSER_BACKEND  builtin | playwright-mcp
+  INFINITUM_GEO_ENABLED   geo notes for hosts (default off). Overrides the saved switch.
+  INFINITUM_GEO_DIR       directory with geoip.dat and geosite.dat (default data/geo)`;
 
 const C = { dim: "\x1b[2m", bold: "\x1b[1m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", off: "\x1b[0m" };
 
@@ -63,7 +106,7 @@ function printEvent(ev: RunEvent) {
   switch (ev.type) {
     case "run.composed": {
       const score = d.score as Run["score"];
-      console.log(`\n${C.bold}Score${C.off} ${score.summary}`);
+      console.log(`\n${C.bold}Plan${C.off} ${score.summary}`);
       score.steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.title}${s.checkpoint ? `${C.yellow} [checkpoint]${C.off}` : ""}`));
       console.log(`${C.dim}  permissions: ${score.permissions.join(", ")}${C.off}`);
       console.log(`${C.dim}  done when: ${score.successCriteria.join(" · ")}${C.off}`);
@@ -90,6 +133,17 @@ function printEvent(ev: RunEvent) {
       console.log(`${C.dim}  ${mark} ${d.tool} ${input.length > 100 ? `${input.slice(0, 100)}…` : input}${C.off}`);
       break;
     }
+    case "evidence": {
+      // File edits come with a diff: show it, trimmed, like a coding agent does.
+      if (d.kind !== "file" || !/^(edited|created|rewrote) /.test(String(d.label)) || !d.content) break;
+      console.log(`${C.bold}  ${d.label}${C.off}`);
+      const lines = String(d.content).split("\n").filter((l) => !/^(---|\+\+\+) /.test(l));
+      for (const l of lines.slice(0, 40)) {
+        console.log(`    ${l.startsWith("+") ? C.green : l.startsWith("-") ? C.red : C.dim}${l}${C.off}`);
+      }
+      if (lines.length > 40) console.log(`${C.dim}    … ${lines.length - 40} more lines (/diff)${C.off}`);
+      break;
+    }
     case "architect.note":
       console.log(`${C.dim}  ${String(d.text).split("\n")[0]?.slice(0, 160)}${C.off}`);
       break;
@@ -105,6 +159,8 @@ function printEvent(ev: RunEvent) {
   }
 }
 
+const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents", "receipts", "walkthrough"]);
+
 function cliApprovals(): ApprovalHandler {
   return async (req) => {
     if (!process.stdin.isTTY) return { approved: false, note: "no interactive terminal to approve", by: "cli" };
@@ -118,7 +174,7 @@ function cliApprovals(): ApprovalHandler {
 }
 
 async function main() {
-  // Pick up ANTHROPIC_API_KEY and ARCHITECT_* from a local .env (gitignored). Real env vars win.
+  // Pick up OMNIROUTE_* and ARCHITECT_* from a local .env (gitignored). Real env vars win.
   try {
     process.loadEnvFile(".env");
   } catch {
@@ -138,15 +194,40 @@ async function main() {
       data: { type: "string" },
       port: { type: "string" },
       json: { type: "boolean" },
+      apply: { type: "boolean" },
+      verify: { type: "boolean" },
+      geo: { type: "boolean" },
+      "no-geo": { type: "boolean" },
       budget: { type: "string", short: "b" },
       score: { type: "string" },
       every: { type: "string" },
       daily: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      days: { type: "string" },
+      only: { type: "string" },
+      "install-hooks": { type: "boolean" },
+      samples: { type: "string" },
+      completions: { type: "string" },
       help: { type: "boolean", short: "h" },
+      mode: { type: "string", short: "m" },
+      server: { type: "string" },
     },
   });
   const [command, ...rest] = positionals;
-  if (!command || values.help) {
+  if (values.geo && values["no-geo"]) throw new Error("pass only one of --geo or --no-geo");
+  if (values.geo || values["no-geo"]) {
+    const dataDir = path.resolve(values.data ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+    await writeGeoSettings(path.join(dataDir, "settings.json"), values.geo === true);
+    if (!command) { console.log(`Geo routing ${values.geo ? "on" : "off"}.`); return; }
+  }
+  if (values.help) {
+    console.log(HELP);
+    return;
+  }
+  // No command, or a task in words: an interactive coding session in this folder.
+  const session = !command || !COMMANDS.has(command);
+  if (session && !process.stdin.isTTY) {
     console.log(HELP);
     return;
   }
@@ -155,6 +236,38 @@ async function main() {
     const { createMcpServer } = await import("./mcp.js");
     const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
     await createMcpServer().connect(new StdioServerTransport());
+    return;
+  }
+  if (command === "openclaw") {
+    const { installOpenClaw, DEFAULT_ARCHITECT_URL } = await import("./openclaw-skill.js");
+    const { fileURLToPath } = await import("node:url");
+    const url = values.server ?? process.env.ARCHITECT_URL ?? DEFAULT_ARCHITECT_URL;
+    const r = await installOpenClaw({
+      workspace: values.workspace,
+      cli: fileURLToPath(import.meta.url),
+      url,
+      token: process.env.ARCHITECT_API_TOKEN || undefined,
+    });
+    console.log(`${C.green}✓${C.off} Skill installed: ${r.skill}`);
+    if (r.mcp.status === "added") console.log(`${C.green}✓${C.off} MCP server "architect" added to OpenClaw (Architect server: ${url})`);
+    else {
+      console.log(`${C.yellow}!${C.off} ${r.mcp.status === "no-openclaw" ? "The openclaw CLI was not found." : `openclaw mcp add failed${r.mcp.detail ? `: ${r.mcp.detail}` : "."} Stop the OpenClaw Gateway first, then retry.`}`);
+      console.log(`  Register the MCP server yourself with:
+  ${r.mcp.command}`);
+    }
+    console.log(`
+Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace <project folder>${C.off}, then restart the OpenClaw Gateway`);
+    console.log(`and ask your assistant for coding work ("fix the failing test"). Check with: openclaw skills check · openclaw mcp doctor architect --probe`);
+    return;
+  }
+
+  if (command === "agents") {
+    console.log(`${C.bold}SCALVS agents${C.off} ${C.dim}— staff a task with a persona (architect run with /agent, or the app's Agents view)${C.off}\n`);
+    for (const a of SCALVS_AGENTS) {
+      console.log(`  ${C.bold}${a.name.padEnd(12)}${C.off} ${C.dim}${a.id}${C.off}`);
+      console.log(`    ${a.tagline}`);
+      console.log(`    ${C.dim}instruments: ${a.instruments.join(", ")} · permissions: ${a.permissions.join(", ")}${C.off}\n`);
+    }
     return;
   }
 
@@ -172,10 +285,64 @@ async function main() {
   const budgetUsd = values.budget !== undefined ? Number(values.budget) : undefined;
   if (budgetUsd !== undefined && !(budgetUsd > 0)) throw new Error("--budget must be a positive number of USD");
 
+  if (command === "scan") {
+    const dir = path.resolve(rest[0] ?? ".");
+    if (values["install-hooks"]) {
+      console.log(await installGitSecretsHooks(dir));
+      console.log(`${C.green}git-secrets hooks installed in ${dir}${C.off}`);
+    }
+    const workspace = new WorkspaceInstrument(dir);
+    const results = await runSafetyChecks(workspace, dir, { only: values.only?.split(",").map((s) => s.trim()) });
+    console.log(formatResults(results));
+    for (const r of results.filter((r) => r.status === "findings" || r.status === "error")) {
+      console.log(`\n${C.bold}${r.id}${C.off}\n${r.output ?? ""}`);
+    }
+    process.exitCode = results.some((r) => r.status === "findings" || r.status === "error") ? 1 : 0;
+    return;
+  }
+
+  if (command === "eval") {
+    const tasks = await loadTasks(required(rest[0], "tasks.jsonl"));
+    const samplesPerTask = values.samples ? Number(values.samples) : 1;
+    if (!Number.isInteger(samplesPerTask) || samplesPerTask < 1) throw new Error("--samples must be a positive whole number");
+    const brain = values.completions ? undefined : brainFromEnv();
+    const sampler = values.completions
+      ? fileSampler(await readJsonl(values.completions, CompletionSchema))
+      : brainSampler(brain!);
+    // Model-written code runs only inside the OS sandbox, whatever ARCHITECT_SANDBOX says.
+    const sandbox = await sandboxFor("required");
+    const report = await runEval({
+      tasks,
+      sampler,
+      sandbox,
+      samplesPerTask,
+      model: brain?.model ?? path.basename(values.completions!),
+      onTask: values.json ? undefined : (t) => console.log(`${t.correct ? C.green : C.red}${t.task_id} ${t.correct}/${t.samples.length}${C.off}`),
+    });
+    console.log(values.json ? JSON.stringify(report, null, 2) : `\n${formatReport(report)}`);
+    return;
+  }
+
+  const browserBackend = process.env.ARCHITECT_BROWSER_BACKEND ?? "builtin";
+  if (!["builtin", "playwright-mcp"].includes(browserBackend)) {
+    throw new Error(`ARCHITECT_BROWSER_BACKEND must be builtin or playwright-mcp, got "${browserBackend}"`);
+  }
+  const browserOpts = { headless: !values.headed, storageStatePath: values.state, allowedHosts: values["allow-host"] };
+  const browserInstrument =
+    browserBackend === "playwright-mcp" ? await PlaywrightMcpInstrument.start(browserOpts) : undefined;
+
+  const sessionMode = (values.mode ?? "ask") as ModeKey;
+  if (session && !(sessionMode in MODES)) throw new Error(`--mode must be one of ${Object.keys(MODES).join(", ")}`);
+  const folder = path.resolve(values.workspace ?? ".");
+  if (session) await ignoreDataDir(path.resolve(values.data ?? ".architect"));
+
   const architect = createArchitect({
     dataDir: values.data,
-    workspace: values.workspace,
-    browser: { headless: !values.headed, storageStatePath: values.state, allowedHosts: values["allow-host"] },
+    // A session works in the project folder itself, like Claude Code; run/serve keep their own workspace.
+    workspace: session ? folder : values.workspace,
+    ...(session ? { supervisor: false as const } : {}),
+    browser: browserOpts,
+    browserInstrument,
     approvalHandler: command === "serve" ? undefined : cliApprovals(),
   });
   if (command !== "serve" && !values.json) architect.on("event", printEvent);
@@ -186,8 +353,8 @@ async function main() {
       console.log(`${C.dim}  ⇢ ${d.task} → ${d.used} [${d.tier}]${C.off}${skipped}`);
     };
   }
-  const library = new ScoreLibrary(path.join(architect.store.root, "scores"));
-  const schedules = new ScheduleStore(architect.store.root);
+  const library = new ScoreLibrary(path.join(architect.store.root, "scores"), new AtRest());
+  const schedules = new ScheduleStore(architect.store.root, new AtRest());
 
   const finish = async (run: Run) => {
     await architect.dispose();
@@ -195,6 +362,15 @@ async function main() {
     else console.log(`\n${C.dim}run ${run.id} · ${run.status}${run.error ? ` · ${run.error}` : ""} · ${path.join(architect.store.runDir(run.id))}${C.off}`);
     process.exitCode = run.status === "succeeded" || run.status === "rehearsed" ? 0 : 1;
   };
+
+  if (session) {
+    try {
+      await chat({ architect, folder, initial: positionals.join(" ").trim() || undefined, mode: sessionMode, budgetUsd });
+    } finally {
+      await architect.dispose();
+    }
+    return;
+  }
 
   switch (command) {
     case "run": {
@@ -247,21 +423,31 @@ async function main() {
     case "schedule": {
       const sub = rest[0];
       if (sub === "list") {
+        const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
         for (const s of await schedules.list()) {
           const when = s.everyMinutes ? `every ${s.everyMinutes}m` : `daily ${s.dailyAt}`;
+          const hours = s.window
+            ? ` · ${s.window.days?.length ? s.window.days.map((d) => WEEKDAYS[d] ?? "?").join(",") : "any day"}${s.window.from ? ` ${s.window.from}–${s.window.to}` : ""}`
+            : "";
           console.log(
-            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${when.padEnd(14)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
+            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
           );
         }
         return;
       }
       if (sub === "remove") return schedules.remove(required(rest[1], "name"));
       if (sub === "add") {
+        let window: { days?: number[]; from?: string; to?: string } | undefined;
+        if (values.from || values.to || values.days) {
+          const days = parseWeekdays(values.days ?? "");
+          window = { ...(days.length ? { days } : {}), ...(values.from ? { from: values.from } : {}), ...(values.to ? { to: values.to } : {}) };
+        }
         const s = validateSchedule({
           name: required(rest[1], "name"),
           score: required(values.score, "--score"),
           everyMinutes: values.every ? Number(values.every) : undefined,
           dailyAt: values.daily,
+          window,
           inputs,
           autonomy: values.autonomy ? autonomy : "autopilot",
           budgetUsd,
@@ -274,6 +460,40 @@ async function main() {
       throw new Error("usage: architect schedule add|list|remove");
     }
     case "models": {
+      if (rest[0] === "detect") {
+        const { detectProviders, reportToProviderEntries, writeDetectedCacheSync } = await import("./brains/detect.js");
+        const dataDir = path.resolve(values.data ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+        if (!values.json) console.log(`${C.dim}Scanning loopback ports 11434 · 1234 · 8080 · 8000 and the environment for LLM providers…${C.off}`);
+        const report = await detectProviders();
+        if (values.json) {
+          console.log(JSON.stringify(report, null, 2));
+        } else {
+          if (!report.found.length) console.log(`No providers answered. Start Ollama or LM Studio, or set a provider key (e.g. GROQ_API_KEY).`);
+          for (const d of report.found) {
+            const where = d.baseUrl || "(first-class)";
+            const state = d.responded
+              ? `${C.green}up${C.off}${C.dim} ${d.latencyMs ?? "?"}ms${C.off}`
+              : d.reachable
+                ? `${C.yellow}listed${C.off}`
+                : `${C.red}silent${C.off}`;
+            const models = d.models.length ? ` ${C.dim}· ${d.models.slice(0, 3).join(", ")}${d.models.length > 3 ? ` +${d.models.length - 3}` : ""}${C.off}` : "";
+            console.log(`  ${state}  ${C.bold}${d.name.padEnd(24)}${C.off} ${where}${models}`);
+            if (d.note) console.log(`${C.dim}    ${d.note}${C.off}`);
+          }
+          for (const w of report.warnings) console.log(`${C.yellow}!${C.off} ${w}`);
+        }
+        if (values.apply) {
+          const entries = reportToProviderEntries(report);
+          const adoptable = entries.filter((e) => e.smart);
+          writeDetectedCacheSync(dataDir, adoptable);
+          console.log(
+            `${C.green}✓${C.off} Adopted ${adoptable.length} detected provider(s) into ${path.join(dataDir, "detected-models.json")} — they join the routing fallback chain behind your configured models. Re-run \`architect models\` to see them.`,
+          );
+        } else if (!values.json && report.found.some((d) => !d.note)) {
+          console.log(`${C.dim}Nothing was written. Re-run with --apply to adopt what answered.${C.off}`);
+        }
+        return;
+      }
       if (!router) {
         console.log(`single model: ${architect.brain.model} (set OMNIROUTE_URL or add architect.models.json to route automatically)`);
         return;
@@ -281,7 +501,7 @@ async function main() {
       const p = router.policy;
       console.log(`routing: plan → ${p.plan} · verify → ${p.verify} · act → ${p.act} · escalate after ${p.escalateAfterErrors} errors\n`);
       for (const c of router.candidates) {
-        const probe = c.brain instanceof OpenAICompatBrain ? await c.brain.probe() : { ok: Boolean(process.env.ANTHROPIC_API_KEY), error: "ANTHROPIC_API_KEY not set" };
+        const probe = c.brain instanceof OpenAICompatBrain ? await c.brain.probe() : { ok: Boolean(process.env.ANTHROPIC_API_KEY), error: "ANTHROPIC_API_KEY not set (Claude is opt-in only)" };
         const state = probe.ok
           ? `${C.green}up${C.off}${"listed" in probe && probe.listed === false ? ` ${C.yellow}(model not listed)${C.off}` : ""}`
           : `${C.red}down${C.off} ${C.dim}${probe.error}${C.off}`;
@@ -298,14 +518,56 @@ async function main() {
     case "show":
       console.log(JSON.stringify(await architect.store.load(required(rest[0], "runId")), null, 2));
       return;
+    case "walkthrough": {
+      const { walkthrough } = await import("./agentic.js");
+      console.log(walkthrough(await architect.store.load(required(rest[0], "runId"))));
+      return architect.dispose();
+    }
+    case "receipts": {
+      const { ReceiptLedger, receiptMarkdown } = await import("./receipts.js");
+      const ledger = new ReceiptLedger(architect.store.root, new AtRest());
+      if (values["verify"]) {
+        const result = await ledger.verify();
+        if (result.ok) {
+          console.log(`${C.green}✓ chain intact${C.off} — ${result.length} receipt${result.length === 1 ? "" : "s"}, every hash matches from genesis to head`);
+        } else {
+          console.log(`${C.red}✗ chain broken at link ${result.brokenAt}${C.off}: ${result.reason}`);
+          process.exitCode = 1;
+        }
+        return architect.dispose();
+      }
+      const chain = await ledger.all();
+      if (!chain.length) {
+        console.log("No receipts yet. Every run Architect verifies seals one here automatically.");
+        return architect.dispose();
+      }
+      const single = rest[0];
+      if (single) {
+        const link = chain.find((l) => l.runId === single || String(l.n) === single);
+        if (!link) throw new Error(`no receipt for "${single}"`);
+        console.log(receiptMarkdown(link));
+        return architect.dispose();
+      }
+      console.log(`${C.bold}Proof Receipts™${C.off} ${C.dim}— tamper-evident chain of verified outcomes · check with --verify${C.off}\n`);
+      let prevOk: string | undefined;
+      for (const l of chain) {
+        const linked = prevOk === undefined ? "genesis" : prevOk === l.prev ? C.dim + "linked" + C.off : `${C.yellow}unlinked${C.off}`;
+        const outcome = l.verdictPassed ? `${C.green}VERIFIED${C.off}` : `${C.red}failed${C.off}`;
+        const cost = l.usage ? ` $${l.usage.costUsd.toFixed(2)}` : "";
+        console.log(`  #${String(l.n).padStart(3)} ${outcome} ${l.goal.slice(0, 58)}${cost}`);
+        console.log(`       ${C.dim}${l.runId} · ${l.at} · ${l.hash.slice(0, 16)}… (${linked})${C.off}`);
+        prevOk = l.hash;
+      }
+      return architect.dispose();
+    }
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 7337);
       const token = process.env.ARCHITECT_API_TOKEN;
       const triggers = await TriggerRouter.fromFile(path.resolve("architect.triggers.json"));
       createArchitectServer({ architect, token, triggers, library, schedules }).listen(port, () => {
         new Scheduler(architect, library, schedules).start();
-        console.log(`:\\ARCHITECT\\ listening on http://localhost:${port}  (Podium at /)`);
-        if (!token) console.log(`${C.yellow}ARCHITECT_API_TOKEN is not set: the API is open to anyone who can reach this port.${C.off}`);
+        console.log(`:\\ARCHITECT\\ listening on http://localhost:${port}  (app at /)`);
+        if (!token) console.log(`${C.yellow}ARCHITECT_API_TOKEN is not set: the API is open to anyone using this computer. Set it to allow other machines.${C.off}`);
       });
       return;
     }

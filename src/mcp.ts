@@ -1,11 +1,12 @@
 /**
- * :\ARCHITECT\ as an MCP server, so Claude Code, Cursor and other agents can hand Architect a goal.
+ * :\ARCHITECT\ as an MCP server, so Claude Code, Cursor, OpenClaw and other agents can hand Architect
+ * a coding task (see src/openclaw-skill.ts and docs/openclaw.md).
  *
  *   architect mcp                      # stdio; talks to `architect serve` at ARCHITECT_URL (default http://localhost:7337)
  *
  * It is a thin client over the Architect HTTP API. Approvals are deliberately NOT exposed:
  * a calling agent can start, watch, recover and cancel runs, but risky actions still wait
- * for a person in the Podium or the CLI. An agent must never approve its own actions.
+ * for a person in the web app or the CLI. An agent must never approve its own actions.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -43,11 +44,14 @@ function fail(err: unknown) {
   return { isError: true, content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }] };
 }
 
+/** A plan held for review never starts by itself, so waiting on it would only run out the clock. */
+const awaitingPlan = (run: Run) => run.status === "composed" && Boolean(run.planReview?.required) && !run.planReview?.approvedAt;
+
 async function waitFor(client: ArchitectClient, runId: string, timeoutSec: number, intervalMs: number) {
   const deadline = Date.now() + timeoutSec * 1000;
   for (;;) {
     const run = await client.getRun(runId);
-    if (TERMINAL.has(run.status) || Date.now() >= deadline) return run;
+    if (TERMINAL.has(run.status) || awaitingPlan(run) || Date.now() >= deadline) return run;
     // Stop for a person only while this run really has an open approval (the status lags a decision briefly).
     if (run.status === "awaiting_approval" && (await client.approvals()).some((a) => a.runId === runId)) return run;
     await new Promise((r) => setTimeout(r, intervalMs));
@@ -67,15 +71,19 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   const server = new McpServer({ name: "architect", version: "0.1.0" });
   const approvalNote = (run: Run) =>
     run.status === "awaiting_approval"
-      ? { note: "This run is waiting for a person to approve an action in the Podium or CLI. You cannot approve it." }
-      : {};
+      ? { note: "This run is waiting for a person to approve an action in the Architect app or CLI. You cannot approve it." }
+      : awaitingPlan(run)
+        ? { note: "This run's plan is waiting for a person to review it in the Architect app or CLI. You cannot approve it." }
+        : {};
 
   server.registerTool(
     "architect_run",
     {
       title: "Start an Architect run",
       description:
-        "Give Architect a goal in plain language. It plans a Score, drives a browser and other instruments, and verifies the result. " +
+        "Give Architect, a coding agent, a task in plain language: fix a bug, build a feature, write tests, review or explain code, " +
+        "or drive a browser. It plans the work, edits and runs code in its workspace, and verifies the result. " +
+        "follow_up: an earlier run id to continue that conversation (\"now add a test for it\"). " +
         "autonomy: rehearsal (plan and simulate, no side effects), accompaniment (default; risky actions wait for a person), autopilot. " +
         "With wait=true, returns when the run finishes, needs approval, or wait_seconds pass.",
       inputSchema: {
@@ -85,6 +93,8 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
         inputs: z.record(z.string(), z.string()).optional(),
         permissions: z.array(z.enum(PERMISSIONS)).optional(),
         budget_usd: z.number().positive().optional(),
+        follow_up: z.string().min(1).optional(),
+        model: z.string().min(1).max(200).optional(),
         wait: z.boolean().optional(),
         wait_seconds: z.number().int().positive().max(1800).optional(),
       },
@@ -98,6 +108,8 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
           inputs: a.inputs,
           permissions: a.permissions,
           budgetUsd: a.budget_usd,
+          followUp: a.follow_up,
+          model: a.model,
         });
         if (a.wait) run = await waitFor(client, run.id, a.wait_seconds ?? 600, pollMs);
         return json({ ...summarizeRun(run), ...approvalNote(run) });
@@ -111,7 +123,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     "architect_get_run",
     {
       title: "Get a run",
-      description: "Status, Score steps, verdict and spend for one run. With wait=true, waits until it finishes or needs approval.",
+      description: "Status, plan steps, verdict and spend for one run. With wait=true, waits until it finishes or needs approval.",
       inputSchema: { run_id: z.string().min(1), wait: z.boolean().optional(), wait_seconds: z.number().int().positive().max(1800).optional() },
     },
     async (a) => {
@@ -146,7 +158,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
     "architect_pending_approvals",
     {
       title: "Pending approvals",
-      description: "Actions waiting for a person. Read-only: approve or decline them in the Podium or CLI, not through this server.",
+      description: "Actions waiting for a person. Read-only: approve or decline them in the Architect app or CLI, not through this server.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -188,6 +200,57 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
       try {
         await client.cancel(a.run_id);
         return json({ ok: true, run_id: a.run_id });
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_deep_search",
+    {
+      title: "DeepSearch the web",
+      description: "Research a question on the web: plans several searches, merges the sources and answers citing them as [n].",
+      inputSchema: { query: z.string().min(1).max(500), context: z.string().max(4000).optional() },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.deepSearch(a.query, a.context));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_code_symbols",
+    {
+      title: "Find code symbols",
+      description: "Go to symbol in the Architect server's project: functions, classes, interfaces and types matching a name (fuzzy).",
+      inputSchema: { query: z.string().max(200).default(""), max: z.number().int().min(1).max(500).default(50) },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeSymbols(a.query, a.max));
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "architect_code_review",
+    {
+      title: "Review uncommitted changes",
+      description: "AI review of the project's uncommitted changes (git diff against HEAD): real defects with file, line and severity. Changes nothing.",
+      inputSchema: { path: z.string().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => {
+      try {
+        return json(await client.codeReview(a.path));
       } catch (err) {
         return fail(err);
       }

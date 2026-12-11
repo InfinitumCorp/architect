@@ -1,0 +1,5 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://id.cumuluscloud.app https://infinitum-revenue.infinitumcorp.workers.dev https://api2.amplitude.com https://api.amplitude.com https://api-js.mixpanel.com https://api-eu.mixpanel.com https://api-in.mixpanel.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://id.cumuluscloud.app; frame-ancestors 'none'

@@ -31,6 +31,20 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
+/** Permissions that come with another: what may write or run may also read. */
+const IMPLIES: Partial<Record<Permission, Permission[]>> = {
+  "workspace.write": ["workspace.read"],
+  shell: ["workspace.read"],
+  "http.write": ["http.read"],
+};
+
+/** The permissions plus the ones they imply, without duplicates, in PERMISSIONS order. */
+export function withImplied<P extends string>(permissions: readonly P[]): P[] {
+  const all = new Set<string>(permissions);
+  for (const p of permissions) for (const q of IMPLIES[p as Permission] ?? []) all.add(q);
+  return [...all].sort((a, b) => PERMISSIONS.indexOf(a as Permission) - PERMISSIONS.indexOf(b as Permission)) as P[];
+}
+
 export interface ScoreStep {
   id: string;
   title: string;
@@ -52,7 +66,24 @@ export interface Score {
   /** The definition of done. Verification checks every criterion. */
   successCriteria: string[];
   startUrl?: string;
+  /** Hosts this run may (allow) or may never (block) reach. Set by the person, never by the model. */
+  hosts?: { allow?: string[]; block?: string[] };
   createdAt: string;
+}
+
+/** When a composed plan waits for a person before it is performed. */
+export type ReviewPolicy = "always_proceed" | "agent_decides" | "request_review";
+
+/** A person's comment on an artifact of the run: the plan, a step, a piece of evidence, the walkthrough. */
+export interface RunComment {
+  id: string;
+  /** "score", "step:<id>", "evidence:<id>" or "walkthrough". */
+  target: string;
+  text: string;
+  by?: string;
+  at: string;
+  /** Set once the performer has been shown the comment. */
+  deliveredAt?: string;
 }
 
 export type EvidenceKind = "screenshot" | "text" | "url" | "file" | "command";
@@ -80,6 +111,8 @@ export interface ActionRecord {
   outcome: ActionOutcome;
   output: string;
   approval?: { approved: boolean; by?: string; note?: string };
+  /** Set only when geo routing is on and this action names a host. */
+  geo?: string;
   at: string;
 }
 
@@ -142,6 +175,16 @@ export interface Run {
   budgetUsd?: number;
   /** Name of the saved Score or schedule that started this run, if any. */
   source?: string;
+  /** The Cumulus://ID (cid) of the person who started the run, when signed in. Keys their [HRVST] data. */
+  owner?: string;
+  /** Review policy the run was started with, and whether the plan is waiting for that review. */
+  review?: ReviewPolicy;
+  planReview?: { required: boolean; reason: string; approvedAt?: string; by?: string };
+  comments?: RunComment[];
+  /** The model the person picked ("auto", a tier, or a model id). Absent means automatic. */
+  model?: string;
+  /** Images the person attached to the request, stored with the run under attachments/. */
+  attachments?: Array<{ file: string; mediaType: string }>;
   createdAt: string;
   updatedAt: string;
 }

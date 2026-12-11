@@ -124,6 +124,72 @@ describe("Architect end to end", () => {
     expect(existsSync(path.join(ws.root, "x.txt"))).toBe(false);
   });
 
+  it("lets a plan that writes or runs commands read the workspace too", async () => {
+    const brain = new ScriptedBrain(draft({ permissions: ["workspace.write", "shell"] }), [
+      (req) => {
+        expect(req.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["workspace_read", "workspace_glob", "workspace_write"]));
+        return [toolUse("workspace_write", { path: "hello.txt", content: "hi" })];
+      },
+      () => [toolUse("workspace_read", { path: "hello.txt" })],
+      () => [toolUse("step_complete", { summary: "wrote and read hello.txt" })],
+    ]);
+    const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+    const run = await architect.run("Write and check", { autonomy: "autopilot" });
+    expect(run.score.permissions).toEqual(["workspace.read", "workspace.write", "shell"]);
+    expect(run.actions.map((a) => a.outcome)).toEqual(["executed", "executed"]);
+  });
+
+  it("lets the verifier re-run the performer's own commands, and nothing else", async () => {
+    const check = "node check.cjs";
+    const brain = new ScriptedBrain(draft({ successCriteria: ["the check prints hi"] }), [
+      () => [toolUse("workspace_write", { path: "check.cjs", content: "console.log(require('fs').readFileSync('hello.txt', 'utf8'))" })],
+      () => [toolUse("workspace_write", { path: "hello.txt", content: "hi" })],
+      () => [toolUse("workspace_run", { command: check })],
+      () => [toolUse("step_complete", { summary: "wrote and checked" })],
+      (req) => {
+        const run = req.tools.find((t) => t.name === "workspace_run");
+        expect(run?.description).toContain(check);
+        expect(req.tools.map((t) => t.name)).not.toContain("workspace_write");
+        return [toolUse("workspace_run", { command: "node make-x.cjs" })];
+      },
+      () => [toolUse("workspace_run", { command: ` ${check} ` })],
+      () => [toolUse("submit_verdict", { passed: true, summary: "prints hi", criteria: [{ criterion: "the check prints hi", met: true, evidence: "hi" }] })],
+    ]);
+    const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+    const run = await architect.run("Write and check", { autonomy: "accompaniment" });
+    const verify = run.actions.filter((a) => a.stepId === "verify");
+    expect(verify.map((a) => a.outcome)).toEqual(["blocked", "executed"]);
+    expect(verify[1]!.output).toContain("hi");
+    expect(existsSync(path.join(ws.root, "x.txt"))).toBe(false);
+    expect(run.verdict?.passed).toBe(true);
+  });
+
+  it("marks later steps done when a step covers them, but never a checkpoint step", async () => {
+    const four = draft({
+      steps: [
+        { title: "Find it", instruction: "find", instruments: ["workspace"], checkpoint: false },
+        { title: "Fix it", instruction: "fix", instruments: ["workspace"], checkpoint: false },
+        { title: "Publish", instruction: "publish", instruments: ["workspace"], checkpoint: true },
+        { title: "Check it", instruction: "check", instruments: ["workspace"], checkpoint: false },
+      ],
+    });
+    const brain = new ScriptedBrain(four, [
+      () => [toolUse("workspace_write", { path: "fix.txt", content: "fixed" })],
+      // s3 is a checkpoint and s9 does not exist: both are ignored.
+      () => [toolUse("step_complete", { summary: "found and fixed", covers: ["s2", "s3", "s9", "s1"] })],
+      () => [toolUse("workspace_read", { path: "fix.txt" })],
+      () => [toolUse("step_complete", { summary: "published", covers: ["s4"] })],
+    ]);
+    const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+    const run = await architect.run("Fix and publish", { autonomy: "autopilot" });
+    expect(run.steps.map((s) => s.status)).toEqual(["done", "done", "done", "done"]);
+    expect(run.steps[1]!.summary).toMatch(/^Done in step s1 \(Find it\)/);
+    expect(run.steps[2]!.summary).toBe("published");
+    expect(run.steps[3]!.summary).toMatch(/^Done in step s3/);
+    // s2 and s4 took no turns of their own.
+    expect(new Set(run.actions.map((a) => a.stepId))).toEqual(new Set(["s1", "s3"]));
+  });
+
   it("recovers a failed run without repeating completed steps, and hands off when asked", async () => {
     const twoSteps = draft({
       steps: [

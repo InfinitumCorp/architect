@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -62,9 +62,15 @@ describe("MCP server", () => {
     const { tools } = await agent.listTools();
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(["architect_run", "architect_get_run", "architect_list_runs", "architect_pending_approvals", "architect_recover", "architect_cancel"]),
+      expect.arrayContaining(["architect_run", "architect_get_run", "architect_list_runs", "architect_pending_approvals", "architect_recover", "architect_cancel", "architect_deep_search", "architect_code_symbols", "architect_code_review"]),
     );
     expect(names.some((n) => /approve|decide/.test(n))).toBe(false);
+  });
+
+  it("finds symbols in the server's project", async () => {
+    await writeFile(path.join(dir, "ws", "lib.ts"), "export function releaseNote() {}\n");
+    const r = parse(await agent.callTool({ name: "architect_code_symbols", arguments: { query: "release" } }));
+    expect(r.symbols).toContainEqual({ name: "releaseNote", kind: "function", path: "lib.ts", line: 1 });
   });
 
   it("starts a run, stops at the approval for a person, and reports the verified result", async () => {
@@ -86,6 +92,15 @@ describe("MCP server", () => {
     const list = parse(await agent.callTool({ name: "architect_list_runs", arguments: {} }));
     expect(list[0].id).toBe(started.id);
   }, 30_000);
+
+  it("passes follow_up and model through to the server", async () => {
+    // Both reach the server and are checked there: an unknown earlier run, an unknown model.
+    const follow = await agent.callTool({ name: "architect_run", arguments: { goal: "also add a test", follow_up: "run_nope" } });
+    expect(follow.isError).toBe(true);
+    const model = await agent.callTool({ name: "architect_run", arguments: { goal: "x", model: "gpt-nope" } });
+    expect(model.isError).toBe(true);
+    expect((model.content as Array<{ text: string }>)[0]!.text).toMatch(/model/i);
+  });
 
   it("returns an error result for an unknown run", async () => {
     const r = await agent.callTool({ name: "architect_get_run", arguments: { run_id: "run_nope" } });

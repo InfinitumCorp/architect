@@ -36,6 +36,18 @@ export function costOf(u: TurnUsage, model: string): number {
   return (u.inputTokens * i + u.outputTokens * o + u.cacheReadTokens * r + u.cacheWriteTokens * w) / 1_000_000;
 }
 
+/** Usage of several attempts at one call, so retries are billed too. */
+export function sumUsage(a: TurnUsage | undefined, b: TurnUsage): TurnUsage {
+  if (!a) return b;
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    ...(a.costUsd === undefined && b.costUsd === undefined ? {} : { costUsd: (a.costUsd ?? 0) + (b.costUsd ?? 0) }),
+  };
+}
+
 export function addUsage(total: RunUsage, u: TurnUsage, model: string): RunUsage {
   total.calls += 1;
   total.inputTokens += u.inputTokens;
