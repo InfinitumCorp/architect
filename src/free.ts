@@ -19,6 +19,9 @@ export const FREE_PREFIX = "/free/v1";
 export const FREE_BASE_URL = "https://rchtch.app/free/v1";
 /** Upper bound on one reply, so a single call cannot spend much. */
 export const FREE_MAX_TOKENS = 8_000;
+/** The chat-completion fields a free request may set (model and max_tokens are set by the server). */
+const FREE_FIELDS = new Set(["messages", "temperature", "top_p", "top_k", "stop", "seed", "tools", "tool_choice", "response_format", "frequency_penalty", "presence_penalty", "repetition_penalty"]);
+
 /** Largest request body accepted (a long coding conversation fits; abuse does not). */
 const MAX_BODY = 1_500_000;
 
@@ -80,7 +83,9 @@ export async function freeModel(
   // sensible positive number is honoured, anything else falls back to the free cap.
   const requested = Number(body.max_tokens ?? body.max_completion_tokens);
   const maxTokens = Number.isFinite(requested) && requested > 0 ? Math.min(requested, FREE_MAX_TOKENS) : FREE_MAX_TOKENS;
-  const { stream: _stream, max_completion_tokens: _mct, ...rest } = body;
+  // Only fields that shape one reply pass through: "n" (several completions) and the like would
+  // multiply what a free request costs.
+  const rest = Object.fromEntries(Object.entries(body).filter(([k]) => FREE_FIELDS.has(k)));
   const tracer = langfuseFromEnv(env as unknown as Record<string, string | undefined>, { product: "architect-free" });
   const ai = tracedAI(budgetedAI(env.AI, env.AI_BUDGET), tracer, { waitUntil: ctx ? (p) => ctx.waitUntil(p) : undefined, name: "free.chat" });
   const res = await workersAiFetch(ai)(`${FREE_PREFIX}/chat/completions`, {

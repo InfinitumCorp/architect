@@ -30,6 +30,14 @@ describe("free model endpoint", () => {
     expect(ai.calls[0]!.input.stream).toBeUndefined();
   });
 
+  it("passes only reply-shaping fields through", async () => {
+    const ai = fakeAi();
+    await freeModel(chat({ n: 8, best_of: 8, temperature: 0.2, messages: [{ role: "user", content: "hi" }] }), { AI: ai });
+    expect(ai.calls[0]!.input.n).toBeUndefined();
+    expect(ai.calls[0]!.input.best_of).toBeUndefined();
+    expect(ai.calls[0]!.input.temperature).toBe(0.2);
+  });
+
   it("clamps a negative or invalid requested max_tokens to the free cap", async () => {
     const ai = fakeAi();
     for (const bad of [-1, 0, "garbage", NaN]) {
