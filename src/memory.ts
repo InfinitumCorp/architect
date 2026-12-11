@@ -39,6 +39,9 @@ export interface MemoryView {
 
 const MAX_FACTS = 10_000;
 const MAX_TEXT = 2_000;
+/** How much memory one run is given: the newest facts, up to these limits. */
+export const RECALL_MAX_FACTS = 100;
+export const RECALL_MAX_CHARS = 12_000;
 
 /** A lazily-loaded, per-data-directory silo of memory facts. */
 export class MemoryStore {
@@ -122,7 +125,18 @@ export class MemoryStore {
     const mine = this.facts.filter((f) => f.owner === owner);
     const shared = mine.filter((f) => f.scope === "user");
     const own = agent ? mine.filter((f) => f.scope === agent) : [];
-    return [...shared, ...own].map((f) => f.text);
+    // An owner may hold thousands of facts: recall the newest that fit the budget, never all of them,
+    // or a long-lived memory would overflow every run's prompt.
+    const picked = new Set<MemoryFact>();
+    let used = 0;
+    for (let i = mine.length - 1; i >= 0; i--) {
+      const f = mine[i]!;
+      if (f.scope !== "user" && f.scope !== agent) continue;
+      if (picked.size >= RECALL_MAX_FACTS || used + f.text.length > RECALL_MAX_CHARS) break;
+      picked.add(f);
+      used += f.text.length;
+    }
+    return [...shared, ...own].filter((f) => picked.has(f)).map((f) => f.text); // shared facts first, then the agent's
   }
 
   /** Erase every fact the owner holds. */

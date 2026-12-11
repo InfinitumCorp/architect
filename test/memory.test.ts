@@ -36,6 +36,16 @@ describe("MemoryStore", () => {
     expect(await m.recall("will")).toEqual(["A"]);
   });
 
+  it("recalls only the newest facts that fit the run budget", async () => {
+    const m = new MemoryStore(dir);
+    for (let i = 0; i < 80; i++) await m.remember({ owner: "will", scope: i % 2 ? "coder" : "user", text: `${String(i).padStart(3, "0")} ${"x".repeat(296)}` });
+    const got = await m.recall("will", "coder");
+    expect(got.join("").length).toBeLessThanOrEqual(12_000);
+    expect(got.length).toBe(40);
+    // The newest survive: shared facts first, then the agent's own.
+    expect(got.map((t) => t.slice(0, 3))).toEqual([...Array.from({ length: 20 }, (_, i) => String(40 + 2 * i).padStart(3, "0")), ...Array.from({ length: 20 }, (_, i) => String(41 + 2 * i).padStart(3, "0"))]);
+  }, 30_000);
+
   it("forgets one fact and erases an owner without touching others", async () => {
     const m = new MemoryStore(dir);
     const a = await m.remember({ owner: "will", scope: "user", text: "keep" });
