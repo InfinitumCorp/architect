@@ -185,10 +185,21 @@ export class BrowserInstrument implements Instrument {
     this.browser ??= this.opts.launch ? await this.opts.launch() : await chromium.launch({ headless: this.opts.headless ?? true });
     const storageState =
       this.opts.storageStatePath && existsSync(this.opts.storageStatePath) ? this.opts.storageStatePath : undefined;
-    this.context ??= await this.browser.newContext({
-      viewport: this.opts.viewport ?? { width: 1280, height: 860 },
-      storageState,
-    });
+    if (!this.context) {
+      this.context = await this.browser.newContext({
+        viewport: this.opts.viewport ?? { width: 1280, height: 860 },
+        storageState,
+      });
+      // A click, a redirect or a script can leave the allowed hosts as surely as browser_navigate:
+      // every page load (top level and frames) is held to the same list.
+      if (this.opts.allowedHosts?.length) {
+        await this.context.route("**/*", (route) => {
+          const req = route.request();
+          if (!req.isNavigationRequest() || this.hostAllowed(req.url())) return route.continue();
+          return route.abort("blockedbyclient");
+        });
+      }
+    }
     this.page = await this.context.newPage();
     return this.page;
   }
@@ -213,14 +224,25 @@ export class BrowserInstrument implements Instrument {
     }
   }
 
+  /** Whether a URL may load under allowedHosts (hostnames compare without regard to case). */
+  private hostAllowed(url: string): boolean {
+    const allowed = (this.opts.allowedHosts ?? []).map((h) => h.toLowerCase().replace(/\.$/, ""));
+    if (!allowed.length) return true;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol === "data:" || parsed.protocol === "about:" || parsed.protocol === "blob:") return true;
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    return allowed.some((h) => host === h || host.endsWith(`.${h}`));
+  }
+
   private checkHost(url: string) {
-    const allowed = this.opts.allowedHosts ?? [];
     const parsed = new URL(url);
     if (!["http:", "https:", "data:"].includes(parsed.protocol)) throw new Error(`protocol ${parsed.protocol} is not allowed`);
-    if (allowed.length && parsed.protocol !== "data:") {
-      const ok = allowed.some((h) => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`));
-      if (!ok) throw new Error(`host ${parsed.hostname} is outside this Score's allowed hosts`);
-    }
+    if (!this.hostAllowed(url)) throw new Error(`host ${parsed.hostname} is outside this Score's allowed hosts`);
   }
 
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
@@ -260,7 +282,7 @@ export class BrowserInstrument implements Instrument {
         const sensitive = await el.evaluate((node) => {
           const i = node as HTMLInputElement;
           const hint = `${i.name} ${i.id} ${i.autocomplete} ${i.getAttribute("aria-label") ?? ""}`.toLowerCase();
-          return i.type === "password" || /cc-number|card.?number|cvv|cvc|security.?code|ssn/.test(hint);
+          return i.type === "password" || /cc-number|cc-csc|cc-exp|card.?number|cvv|cvc|csc|security.?code|ssn/.test(hint);
         });
         if (sensitive) {
           return {
