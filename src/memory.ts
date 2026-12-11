@@ -11,6 +11,7 @@
  * each Cumulus://ID owner has their own facts, exported or erased on request, and the forever admin
  * may act across every owner.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -64,7 +65,7 @@ export class MemoryStore {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.facts = this.facts.slice(-MAX_FACTS);
+    this.facts = capPerOwner(this.facts, MAX_FACTS);
     await writeSealedText(this.rest, this.file, "memory", "facts", JSON.stringify({ version: 1, facts: this.facts }, null, 2));
   }
 

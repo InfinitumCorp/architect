@@ -16,6 +16,22 @@ export function withFileLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Keep the newest `max` records of each owner, in their original order. A shared cap would let one
+ * person's writes delete everyone else's records.
+ */
+export function capPerOwner<T extends { owner: string }>(list: T[], max: number): T[] {
+  const count = new Map<string, number>();
+  const keep: T[] = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i]!;
+    const n = (count.get(item.owner) ?? 0) + 1;
+    count.set(item.owner, n);
+    if (n <= max) keep.push(item);
+  }
+  return keep.reverse();
+}
+
+/**
  * Replace a file in one step: write beside it, then rename over it. A crash or a full disk
  * leaves the previous contents intact instead of a half-written file.
  */

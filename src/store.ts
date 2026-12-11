@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -37,6 +37,27 @@ export function safeRel(rel: string): string {
     throw new Error(`invalid run file path ${rel}`);
   }
   return clean;
+}
+
+/** If a crash left the last line unfinished, close it so the next event starts on its own line. */
+async function endLastLine(file: string): Promise<void> {
+  const handle = await open(file, "r").catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  });
+  if (!handle) return;
+  let torn = false;
+  try {
+    const { size } = await handle.stat();
+    if (size) {
+      const last = Buffer.alloc(1);
+      await handle.read(last, 0, 1, size - 1);
+      torn = last[0] !== 0x0a;
+    }
+  } finally {
+    await handle.close();
+  }
+  if (torn) await appendFile(file, "\n");
 }
 
 export class RunStore implements RunStoreLike {
@@ -108,24 +129,48 @@ export class RunStore implements RunStoreLike {
   async appendEvent(ev: RunEvent) {
     const dir = this.runDir(ev.runId);
     await mkdir(dir, { recursive: true });
+    const file = path.join(dir, "events.jsonl");
     // inf512-v1: each line is one GCM envelope (base64) so appends stay line-oriented.
     const blob = this.sealBytes("events", ev.runId, new TextEncoder().encode(JSON.stringify(ev)));
-    await appendFile(path.join(dir, "events.jsonl"), `${Buffer.from(blob).toString("base64")}\n`);
+    const line = Buffer.from(blob).toString("base64");
+    let ready = this.tails.get(file);
+    if (!ready) this.tails.set(file, (ready = endLastLine(file)));
+    try {
+      await ready;
+      await appendFile(file, `${line}\n`);
+    } catch (err) {
+      this.tails.delete(file); // a failed append may have left a partial line: check again next time
+      throw err;
+    }
   }
 
   async events(runId: string): Promise<RunEvent[]> {
     const file = path.join(this.runDir(runId), "events.jsonl");
     if (!existsSync(file)) return [];
-    return (await readFile(file, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => {
+    const events: RunEvent[] = [];
+    let failure: unknown;
+    for (const l of (await readFile(file, "utf8")).split("\n")) {
+      if (!l) continue;
+      try {
         // inf512-v1 writes one base64 GCM envelope per line; legacy logs wrote raw JSON.
         // A line beginning with "{" cannot be base64, so migration on read is free.
         const raw = l.startsWith("{") ? new TextEncoder().encode(l) : Buffer.from(l, "base64");
-        return JSON.parse(new TextDecoder().decode(this.unsealBytes("events", runId, raw))) as RunEvent;
-      });
+        events.push(JSON.parse(new TextDecoder().decode(this.unsealBytes("events", runId, raw))) as RunEvent);
+      } catch (err) {
+        failure = err;
+      }
+    }
+    // A line cut short by a crash or a full disk must not hide the rest. When nothing at all can
+    // be read (wrong or missing key), say so instead of showing an empty log.
+    if (failure) {
+      if (!events.length) throw failure;
+      console.warn(`[architect] skipped unreadable lines in the event log of ${runId}`);
+    }
+    return events;
   }
+
+  /** Per log file: resolves once it is known to end in a newline. */
+  private tails = new Map<string, Promise<void>>();
 
   async list(limit = 50): Promise<Run[]> {
     const dir = path.join(this.root, "runs");

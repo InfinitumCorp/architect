@@ -76,7 +76,9 @@ export async function publicDownload(req: Request, bucket: DownloadBucket | unde
     "cache-control": "public, max-age=300",
   };
   // Byte ranges, so an interrupted download on a slow connection can resume.
-  const range = byteRange(req.headers.get("range"), meta.size);
+  // A resume of a file that has since been replaced gets the whole new file, not a piece of it.
+  const ifRange = req.headers.get("if-range");
+  const range = byteRange(ifRange && ifRange !== meta.httpEtag ? null : req.headers.get("range"), meta.size);
   if (range === "invalid") return new Response(null, { status: 416, headers: { ...headers, "content-range": `bytes */${meta.size}` } });
   if (range) {
     const { offset, length } = range;

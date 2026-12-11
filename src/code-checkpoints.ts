@@ -19,6 +19,7 @@ export interface Checkpoint {
 }
 
 const KEEP = 50;
+export const MAX_CHECKPOINT_FILES = 200;
 const ID = /^cp_[0-9a-f]{12}$/;
 
 export class CheckpointStore {
@@ -30,7 +31,10 @@ export class CheckpointStore {
   /** Save the current contents of these files (missing files are remembered as missing). */
   async save(paths: string[], label = "Before AI changes"): Promise<Checkpoint> {
     const files: Checkpoint["files"] = [];
-    for (const p of [...new Set(paths)].slice(0, 200)) {
+    const unique = [...new Set(paths)];
+    // Saving only some of them would let a restore "succeed" and lose the rest for good.
+    if (unique.length > MAX_CHECKPOINT_FILES) throw new Error(`a checkpoint holds at most ${MAX_CHECKPOINT_FILES} files (got ${unique.length})`);
+    for (const p of unique) {
       const full = await this.code.resolve(p);
       // Only a missing file counts as missing: restoring would delete one that merely failed to read.
       const bytes = await readFile(full).catch((err: NodeJS.ErrnoException) => {

@@ -8,6 +8,7 @@
  * src/memory.ts and the HRVST collector) — no production host or secret is invented. Skills are keyed
  * to the Cumulus://ID owner; the forever admin can see every owner's.
  */
+import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -59,7 +60,7 @@ export class AgentSkillStore {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    this.skills = this.skills.slice(-MAX_SKILLS);
+    this.skills = capPerOwner(this.skills, MAX_SKILLS);
     await writeSealedText(this.rest, this.file, "skills", "skills", JSON.stringify({ version: 1, skills: this.skills }, null, 2));
   }
 

@@ -27,7 +27,7 @@ import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/ope
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
 import { mixpanelBoot } from "./mixpanel-boot.js";
 import { deepSearchRoute } from "./deep-search.js";
-import { CheckpointStore } from "./code-checkpoints.js";
+import { CheckpointStore, MAX_CHECKPOINT_FILES } from "./code-checkpoints.js";
 import { searchSymbols } from "./code-symbols.js";
 import { complete as completeCode, reviewChanges } from "./code-assist.js";
 import { hrvstBoot, relayUsage, usageEndpoint, USAGE_RELAY } from "./hrvst-usage.js";
@@ -498,14 +498,18 @@ export function createArchitectServer(opts: ServerOptions): Server {
             const b = await body(req, 16_000_000);
             const files = Array.isArray(b.files) ? b.files : b.path ? [{ path: b.path, content: b.content }] : [];
             if (!files.length) throw new HttpError(400, "files (or path + content) are required");
+            // Check every entry before anything is written, so a bad one cannot leave a half-applied change.
+            for (const f of files as Array<{ path?: unknown; content?: unknown } | null>) {
+              if (!f?.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
+            }
+            if (files.length > MAX_CHECKPOINT_FILES) throw new HttpError(400, `at most ${MAX_CHECKPOINT_FILES} files per change`);
             const written = [];
             // Save the files as they were first, so the change can be rolled back (Cursor-style checkpoint).
             const checkpoint = await checkpoints!.save(
-              (files as Array<{ path: unknown }>).filter((f) => f.path).map((f) => String(f.path)),
+              (files as Array<{ path: unknown }>).map((f) => String(f.path)),
               typeof b.label === "string" ? b.label : "Before AI changes",
             );
-            for (const f of files as Array<{ path: unknown; content: unknown }>) {
-              if (!f.path || typeof f.content !== "string") throw new HttpError(400, "each file needs path and content");
+            for (const f of files as Array<{ path: unknown; content: string }>) {
               written.push(await codebase.write(String(f.path), f.content));
             }
             return json(res, 200, { written, checkpoint: checkpoint.id });
