@@ -96,3 +96,32 @@ export function listLimit(v: string | null | undefined): number {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) && n > 0 ? Math.min(n, 500) : 50;
 }
+
+/**
+ * A fetch Request's body as UTF-8 text, or null once it passes `limit` bytes (a declared
+ * Content-Length over the limit is refused before reading). Never truncates.
+ */
+export async function readTextLimited(req: Request, limit: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > limit) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}

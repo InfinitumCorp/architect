@@ -97,3 +97,17 @@ describe("TriggerRouter", () => {
     expect(router.match({ product: "p", type: "t", payload: {}, receivedAt: "" })?.goal).toBe("a=(unknown) b=(unknown)");
   });
 });
+
+describe("readTextLimited", () => {
+  const post = (body: string, headers: Record<string, string> = {}) => new Request("https://x/", { method: "POST", body, headers });
+  it("reads a body within the limit, multi-byte text intact", async () => {
+    const { readTextLimited } = await import("../src/policy.js");
+    expect(await readTextLimited(post("привет"), 100)).toBe("привет");
+    expect(await readTextLimited(new Request("https://x/"), 100)).toBe("");
+  });
+  it("refuses a body over the limit instead of cutting it", async () => {
+    const { readTextLimited } = await import("../src/policy.js");
+    expect(await readTextLimited(post("x".repeat(101)), 100)).toBeNull();
+    expect(await readTextLimited(post("x", { "content-length": "5000" }), 100)).toBeNull();
+  });
+});

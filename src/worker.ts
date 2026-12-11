@@ -37,7 +37,7 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
-import { listLimit } from "./policy.js";
+import { listLimit, readTextLimited } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -264,8 +264,11 @@ export class Conductor extends DurableObject<Env> {
     const [, resource, id, action, file] = url.pathname.split("/").filter(Boolean);
     try {
       const a = this.arch;
+      // Same limits as `architect serve`: 25 MB to start a run (images), 1 MB for anything else.
+      // Refused, never truncated, and never read whole into memory first.
       const body = async (): Promise<Record<string, unknown>> => {
-        const text = await req.text();
+        const text = await readTextLimited(req, resource === "runs" && !id ? 25_000_000 : 1_000_000);
+        if (text === null) throw new HttpError(413, "body too large");
         if (!text) return {};
         const parsed = JSON.parse(text) as unknown;
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
