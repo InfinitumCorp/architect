@@ -29,7 +29,8 @@ export function parseGoal(input: string): ParsedGoal {
   let rest = input.trim();
   const out: ParsedGoal = { goal: rest };
   for (;;) {
-    const m = /^(\/[a-z]+)\b\s*/i.exec(rest);
+    // A command ends at a space or the end: "/plan-review" is a saved skill, not /plan and "-review".
+    const m = /^(\/[a-z]+)(?=\s|$)\s*/i.exec(rest);
     const cmd = m && COMMANDS[m[1]!.toLowerCase()];
     if (!m || !cmd) break;
     Object.assign(out, cmd);

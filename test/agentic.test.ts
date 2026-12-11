@@ -29,6 +29,14 @@ describe("slash commands", () => {
     expect(parseGoal("/unknown keep me")).toEqual({ goal: "/unknown keep me" });
     expect(parseGoal("compare /plan prices")).toEqual({ goal: "compare /plan prices" });
   });
+
+  it("leaves a saved skill that starts like a command whole", () => {
+    expect(parseGoal("/plan-review summarise the PR")).toEqual({ goal: "/plan-review summarise the PR" });
+    expect(parseGoal("/fast-track the order")).toEqual({ goal: "/fast-track the order" });
+    expect(parseGoal("/plan /plan-review x")).toEqual({ goal: "/plan-review x", review: "request_review" });
+    expect(parseGoal("/autopilot")).toEqual({ goal: "", autonomy: "autopilot" });
+    expect(parseGoal("/plan\nbook a room")).toEqual({ goal: "book a room", review: "request_review" });
+  });
 });
 
 describe("plan review policy", () => {
