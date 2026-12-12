@@ -48,6 +48,15 @@ describe("event log", () => {
     });
   }
 
+  it("writes parallel appends in the order they were made", async () => {
+    const store = new RunStore(dir);
+    // A large first line takes longest to write, so unqueued appends would overtake it.
+    const big = { ...event(1), data: { n: 1, pad: "x".repeat(4 * 1024 * 1024) } };
+    const ns = Array.from({ length: 20 }, (_, i) => i + 1);
+    await Promise.all(ns.map((n) => store.appendEvent(n === 1 ? big : event(n))));
+    expect((await store.events("run_torn0001")).map((e) => (e.data as { n: number }).n)).toEqual(ns);
+  });
+
   it("still fails loudly with the wrong key", async () => {
     await new RunStore(dir, rest()).appendEvent(event(1));
     await expect(new RunStore(dir, rest()).events("run_torn0001")).rejects.toThrow();

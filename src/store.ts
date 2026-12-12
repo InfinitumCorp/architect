@@ -128,20 +128,20 @@ export class RunStore implements RunStoreLike {
 
   async appendEvent(ev: RunEvent) {
     const dir = this.runDir(ev.runId);
-    await mkdir(dir, { recursive: true });
     const file = path.join(dir, "events.jsonl");
     // inf512-v1: each line is one GCM envelope (base64) so appends stay line-oriented.
     const blob = this.sealBytes("events", ev.runId, new TextEncoder().encode(JSON.stringify(ev)));
     const line = Buffer.from(blob).toString("base64");
-    let ready = this.tails.get(file);
-    if (!ready) this.tails.set(file, (ready = endLastLine(file)));
-    try {
-      await ready;
+    // Queue behind earlier appends to this log, before any await: parallel writes may land in any
+    // order. The first append, and the one after a failure (which may have left a partial line), closes a torn line.
+    const previous = this.tails.get(file);
+    const next = (previous ? previous.then(() => false, () => true) : Promise.resolve(true)).then(async (check) => {
+      await mkdir(dir, { recursive: true });
+      if (check) await endLastLine(file);
       await appendFile(file, `${line}\n`);
-    } catch (err) {
-      this.tails.delete(file); // a failed append may have left a partial line: check again next time
-      throw err;
-    }
+    });
+    this.tails.set(file, next);
+    await next;
   }
 
   async events(runId: string): Promise<RunEvent[]> {
