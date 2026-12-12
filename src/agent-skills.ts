@@ -127,9 +127,11 @@ export class AgentSkillStore {
  * person typed after the command. Returns the goal unchanged when it does not start with this skill.
  */
 export function expandSkill(goal: string, skill: AgentSkill): string {
-  const m = /^\/([a-z0-9][a-z0-9-]*)\b[ \t]*/i.exec(goal);
+  // Leading whitespace is ignored, as leadingSlug ignores it when the skill is looked up.
+  const text = goal.trimStart();
+  const m = /^\/([a-z0-9][a-z0-9-]*)\b[ \t]*/i.exec(text);
   if (!m || slugify(m[1]!) !== skill.name) return goal;
-  const rest = goal.slice(m[0].length).trim();
+  const rest = text.slice(m[0].length).trim();
   return rest ? `${skill.body}\n\n${rest}` : skill.body;
 }
 

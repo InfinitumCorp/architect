@@ -48,6 +48,9 @@ describe("AgentSkillStore", () => {
     );
     // A non-matching command is left untouched.
     expect(expandSkill("/other do a thing", skill)).toBe("/other do a thing");
+    // Leading space: the skill was found by leadingSlug, so it must expand too.
+    expect(leadingSlug("  /standup x")).toBe("standup");
+    expect(expandSkill("  /standup x", skill)).toBe("Summarise the repo since yesterday\n\nx");
   });
 
   it("persists across instances", async () => {
