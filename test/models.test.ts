@@ -397,3 +397,12 @@ describe("gateway errors", () => {
     expect(String(err)).toMatch(/HTTP 429 Quota exceeded \.\.\. limit: 0/);
   });
 });
+
+describe("reading JSON from a reply", () => {
+  it("ignores a reasoning model's <think> block", async () => {
+    const { extractJson } = await import("../src/brains/openai.js");
+    expect(extractJson('<think>maybe {"a": 1}? or ```json {"b":2}```</think>\n{"summary": "ok"}')).toEqual({ summary: "ok" });
+    expect(extractJson('thinking about {x}</think>```json\n{"summary": "ok"}\n```')).toEqual({ summary: "ok" });
+    expect(extractJson('{"summary": "plain"}')).toEqual({ summary: "plain" });
+  });
+});

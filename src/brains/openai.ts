@@ -139,7 +139,9 @@ function pushImage(b: Record<string, unknown>, vision: boolean, parts: OAPart[])
 
 const STOP: Record<string, string> = { tool_calls: "tool_use", function_call: "tool_use", stop: "end_turn", length: "max_tokens", content_filter: "refusal" };
 
-export function extractJson(text: string): unknown {
+export function extractJson(reply: string): unknown {
+  // Reasoning models think aloud first (<think>…</think>); braces or fences in there are not the answer.
+  const text = reply.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "");
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   const body = (fenced ? fenced[1]! : text).trim();
   const start = body.indexOf("{");
