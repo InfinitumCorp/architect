@@ -81,6 +81,22 @@ describe("documents (markitdown)", () => {
     const ws = new WorkspaceInstrument(root, { sandbox: fakeSandbox({}) });
     await expect(new DocumentsInstrument(ws).execute("document_to_markdown", { path: "../x.pdf" }, ctx)).rejects.toThrow(/outside/);
   });
+
+  it("refuses files excluded from AI, without running the converter", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "arch-docs-"));
+    await writeFile(path.join(root, ".architectignore"), "secrets/\n*.env\n");
+    await mkdir(path.join(root, "secrets"));
+    await writeFile(path.join(root, "secrets", "plan.pdf"), "x");
+    await writeFile(path.join(root, "prod.env"), "KEY=1");
+    const sandbox = fakeSandbox({});
+    const docs = new DocumentsInstrument(new WorkspaceInstrument(root, { sandbox }));
+    for (const p of ["secrets/plan.pdf", "prod.env"]) {
+      const out = await docs.execute("document_to_markdown", { path: p }, ctx);
+      expect(out).toMatchObject({ isError: true });
+      expect(out.text).toMatch(/excluded from AI/);
+    }
+    expect(sandbox.seen).toEqual([]);
+  });
 });
 
 describe("safety checks", () => {

@@ -8,6 +8,7 @@
  * workspace sandbox with no network access, because the files being parsed are untrusted.
  */
 import path from "node:path";
+import { aiIgnored } from "../ignore.js";
 import { truncate } from "../policy.js";
 import { shellQuote } from "../sandbox/runtime.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
@@ -41,6 +42,10 @@ export class DocumentsInstrument implements Instrument {
     const root = await this.workspace.rootFor(ctx);
     const file = await this.workspace.resolve(String(input.path), root);
     const rel = path.relative(root, file) || ".";
+    // The converted text goes to the model, exactly like workspace_read, so the same exclusions hold.
+    if ((await aiIgnored(root))(rel.split(path.sep).join("/"))) {
+      return { text: `${rel} is excluded from AI by the project's .architectignore / .cursorignore.`, isError: true };
+    }
     // A file named like an option ("-h", "--output=x") must reach markitdown as a file name.
     const arg = rel.startsWith("-") ? `.${path.sep}${rel}` : rel;
     const bin = this.opts.command || process.env.ARCHITECT_MARKITDOWN?.trim() || "markitdown";
