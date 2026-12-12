@@ -70,3 +70,22 @@ describe("run → observation mapping", () => {
     expect(placeOfRun(mil)).toBe("military");
   });
 });
+
+describe("HRVST collector cap", () => {
+  it("caps per owner, so one owner's runs never push out another's observations", async () => {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const dir = await mkdtemp(path.join(tmpdir(), "hrvst-cap-"));
+    try {
+      const obs = (owner: string, i: number) => ({ id: `obs_${owner}${i}`, owner, note: "n", placeLabel: "p", placeClass: "field", source: "run", collectedAt: "2026-01-01T00:00:00.000Z", rawDigest: "x", redactions: [], restricted: false, status: "refined" });
+      await mkdir(path.join(dir, "hrvst"), { recursive: true });
+      const observations = [obs("other", 0), ...Array.from({ length: 20_000 }, (_, i) => obs("busy", i))];
+      await writeFile(path.join(dir, "hrvst", "observations.json"), JSON.stringify({ version: 1, observations }));
+      const c = new HrvstCollector(dir);
+      await c.observe({ owner: "busy", note: "one more", placeLabel: "site" });
+      expect((await c.list("other")).map((o) => o.id)).toEqual(["obs_other0"]);
+      expect((await c.list("busy")).length).toBe(20_000);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

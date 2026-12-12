@@ -14,6 +14,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { readSealedList, writeSealedText, type AtRest } from "../crypto/atrest.js";
+import { capPerOwner } from "../fs-safe.js";
 import { RESTRICTED, type Observation, type ObservationExport, type PlaceClass } from "./types.js";
 
 export { RESTRICTED };
@@ -97,7 +98,8 @@ export class HrvstCollector {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    const trimmed = this.observations.slice(-MAX_OBSERVATIONS);
+    // Per owner: one person's many runs must never push out another person's observations.
+    const trimmed = capPerOwner(this.observations, MAX_OBSERVATIONS);
     this.observations = trimmed;
     await writeSealedText(this.rest, this.file, "hrvst", "observations", JSON.stringify({ version: 1, observations: trimmed }, null, 2));
   }
