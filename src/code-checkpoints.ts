@@ -51,6 +51,9 @@ export class CheckpointStore {
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
     await mkdir(this.dir, { recursive: true });
+    // Checkpoints hold earlier file contents (an AI-excluded .env among them): git must never list
+    // them as new files, or the diff and code review would show those contents.
+    await writeFile(path.join(path.dirname(this.dir), ".gitignore"), "*\n", { flag: "wx" }).catch(() => {});
     await writeSealedText(this.rest, path.join(this.dir, `${cp.id}.json`), "checkpoints", cp.id, JSON.stringify(cp));
     await this.prune();
     return cp;

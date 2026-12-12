@@ -133,7 +133,8 @@ export class CodebaseService {
     let truncated = !!tracked.err;
     const untracked = await git(["ls-files", "--others", "--exclude-standard", "-z", ...(target ? ["--", target] : [])]);
     if (!untracked.err) {
-      const names = untracked.out.split("\0").filter(Boolean);
+      // Architect's own data (checkpoints of earlier contents) is never a change to the project.
+      const names = untracked.out.split("\0").filter((n) => n && !n.replace(/\\/g, "/").split("/").includes(".architect"));
       if (names.length > MAX_NEW_FILES) truncated = true;
       for (const name of names.slice(0, MAX_NEW_FILES)) diff += await this.newFileDiff(name);
     }

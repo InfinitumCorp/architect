@@ -133,6 +133,25 @@ describe("checkpoints", () => {
     expect(await readFile(path.join(root, "mixed.txt"))).toEqual(mixed);
     expect(await readFile(path.join(root, "latin.txt"))).toEqual(latin);
   });
+
+  it("never shows a checkpoint (earlier contents of an excluded .env) as a new file in the diff", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const root = path.join(dir, "cp-git");
+    await mkdir(root, { recursive: true });
+    const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: root, stdio: "ignore" });
+    git("init", "-q");
+    await writeFile(path.join(root, "a.txt"), "a\n");
+    await writeFile(path.join(root, ".gitignore"), ".env\n");
+    git("add", "a.txt", ".gitignore");
+    git("commit", "-qm", "init");
+    await writeFile(path.join(root, ".env"), "API=secret123\n");
+    const code = new CodebaseService(root, { brainFor: () => undefined as never });
+    await new CheckpointStore(code).save([".env"]);
+    expect(existsSync(path.join(root, ".architect", ".gitignore"))).toBe(true);
+    const { diff } = await code.diff();
+    expect(diff).not.toContain("secret123");
+    expect(diff).not.toContain(".architect");
+  });
 });
 
 describe("run folders", () => {
