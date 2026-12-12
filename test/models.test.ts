@@ -370,3 +370,22 @@ describe("spend of unusable replies", () => {
     expect(spentBy(err)).toMatchObject({ inputTokens: 1000, costUsd: 0.02 });
   });
 });
+
+describe("model settings from the environment", () => {
+  it("treats empty OmniRoute values as unset and reads the extra model's tier loosely", () => {
+    const m = modelsFromEnv({ OMNIROUTE_URL: "", OMNIROUTE_MODEL: " ", ARCHITECT_FREE: "off" }).models[0]!;
+    expect(m).toMatchObject({ baseUrl: "http://localhost:20128/v1", model: "auto" });
+    const extra = (tier?: string) =>
+      modelsFromEnv({ ARCHITECT_FREE: "off", ARCHITECT_OPENAI_BASE_URL: "https://x.test/v1", ARCHITECT_OPENAI_MODEL: "m", ARCHITECT_OPENAI_TIER: tier }).models.find((x) => x.model === "m")!.tier;
+    expect(extra("Strong")).toBe("strong");
+    expect(extra(" fast ")).toBe("fast");
+    expect(extra("high")).toBe("balanced");
+    expect(extra(undefined)).toBe("balanced");
+  });
+
+  it("skips a Google entry whose named key is unset instead of using GOOGLE_API_KEY", () => {
+    const models = [{ provider: "google" as const, tier: "fast" as const, apiKeyEnv: "MY_GEMINI_KEY" }];
+    expect(candidatesFrom({ models }, { GOOGLE_API_KEY: "other-account" })).toHaveLength(0);
+    expect(candidatesFrom({ models }, { MY_GEMINI_KEY: "mine", GOOGLE_API_KEY: "other-account" })).toHaveLength(1);
+  });
+});

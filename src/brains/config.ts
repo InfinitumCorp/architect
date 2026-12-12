@@ -87,7 +87,8 @@ export function candidatesFrom(file: ModelsFile, env: Env = process.env): Candid
   return file.models.flatMap((m): Candidate[] => {
     if (m.provider === "google") {
       // No key means no Google provider. A named key var may hold the key instead of GEMINI_API_KEY.
-      const p = m.apiKeyEnv ? googlePoolFromEnv({ ...env, GEMINI_API_KEY: env[m.apiKeyEnv] }) : pool;
+      // The named key only: an unset one must not fall back to GOOGLE_API_KEY, a different account's key.
+      const p = m.apiKeyEnv ? googlePoolFromEnv({ ...env, GEMINI_API_KEY: env[m.apiKeyEnv], GOOGLE_API_KEY: undefined }) : pool;
       if (!p) return [];
       const pick = m.pick ?? (m.tier === "strong" ? "best" : "auto");
       return [{ id: m.id ?? `google/${pick}#${m.tier}`, tier: m.tier, cost: 0, priority: 10, brain: new GoogleBrain(p, pick) }];
@@ -109,15 +110,22 @@ function candidatesForOne(m: Exclude<ModelsFile["models"][number], { provider: "
   };
 }
 
+/** A tier from the environment: "Strong" works, an unknown word is "balanced" (never a tier the router cannot rank). */
+function tierOf(v: string | undefined): "fast" | "balanced" | "strong" {
+  const t = v?.trim().toLowerCase();
+  return t === "fast" || t === "strong" ? t : "balanced";
+}
+
 /** The model list implied by the environment: OmniRoute first, then any configured open-model backups. */
 export function modelsFromEnv(env: Env = process.env): ModelsFile {
   const models: ModelsFile["models"] = [];
   {
-    const baseUrl = env.OMNIROUTE_URL ?? "http://localhost:20128/v1";
+    // An empty value (a .env template line) means unset, not "" — fetch("/chat/completions") goes nowhere.
+    const baseUrl = env.OMNIROUTE_URL?.trim() || "http://localhost:20128/v1";
     const key = env.OMNIROUTE_API_KEY ? "OMNIROUTE_API_KEY" : undefined;
     const add = (tier: "fast" | "balanced" | "strong", model: string) =>
       models.push({ provider: "openai", id: `omniroute/${model}#${tier}`, baseUrl, model, tier, apiKeyEnv: key, vision: env.OMNIROUTE_VISION === "on" });
-    add("balanced", env.OMNIROUTE_MODEL ?? "auto");
+    add("balanced", env.OMNIROUTE_MODEL?.trim() || "auto");
     if (env.OMNIROUTE_FAST_MODEL) add("fast", env.OMNIROUTE_FAST_MODEL);
     if (env.OMNIROUTE_STRONG_MODEL) add("strong", env.OMNIROUTE_STRONG_MODEL);
   }
@@ -126,7 +134,7 @@ export function modelsFromEnv(env: Env = process.env): ModelsFile {
       provider: "openai",
       baseUrl: env.ARCHITECT_OPENAI_BASE_URL,
       model: env.ARCHITECT_OPENAI_MODEL,
-      tier: (env.ARCHITECT_OPENAI_TIER as "fast" | "balanced" | "strong") ?? "balanced",
+      tier: tierOf(env.ARCHITECT_OPENAI_TIER),
       apiKeyEnv: env.ARCHITECT_OPENAI_API_KEY ? "ARCHITECT_OPENAI_API_KEY" : undefined,
       vision: env.ARCHITECT_OPENAI_VISION === "on",
     });
