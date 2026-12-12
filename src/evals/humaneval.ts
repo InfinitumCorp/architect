@@ -11,6 +11,7 @@
  * HumanEval-format file, or use the small original sample in evals/sample-tasks.jsonl.
  */
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -103,14 +104,17 @@ export async function execProgram(sandbox: CommandSandbox, program: string, opts
   const dir = await mkdtemp(path.join(tmpdir(), "architect-eval-"));
   try {
     const file = path.join(dir, "program.py");
-    await writeFile(file, program, "utf8");
+    // Exit code 0 alone is not a pass: a completion that calls sys.exit(0) or os._exit(0) would end the
+    // program before its tests ran. It passes only when the line after the tests prints this token.
+    const token = `ARCHITECT_EVAL_DONE_${randomBytes(12).toString("hex")}`;
+    await writeFile(file, `${program}\n\nimport sys as _architect_sys\n_architect_sys.__stdout__.write(${JSON.stringify(token)} + "\\n")\n_architect_sys.__stdout__.flush()\n`, "utf8");
     const python = opts.python ?? process.env.ARCHITECT_EVAL_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
     const wrapped = await sandbox.wrap(`${python} -I -B ${shellQuote(file)}`, {
       cwd: dir,
       limits: { allowWrite: [dir], allowedDomains: [] },
     });
     const timeoutMs = opts.timeoutMs ?? 10_000;
-    const { code, stderr, timedOut } = await new Promise<{ code: number; stderr: string; timedOut: boolean }>((resolve) => {
+    const { code, stdout, stderr, timedOut } = await new Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }>((resolve) => {
       const child = spawn(wrapped.command, {
         cwd: dir,
         shell: true,
@@ -119,8 +123,9 @@ export async function execProgram(sandbox: CommandSandbox, program: string, opts
         detached: process.platform !== "win32",
       });
       let stderr = "";
+      let stdout = "";
       let settled = false;
-      const finish = (r: { code: number; stderr: string; timedOut: boolean }) => {
+      const finish = (r: { code: number; stdout: string; stderr: string; timedOut: boolean }) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -128,16 +133,17 @@ export async function execProgram(sandbox: CommandSandbox, program: string, opts
       };
       const timer = setTimeout(() => {
         killTree(child.pid);
-        finish({ code: 1, stderr, timedOut: true });
+        finish({ code: 1, stdout, stderr, timedOut: true });
       }, timeoutMs);
-      child.stdout.resume();
+      child.stdout.on("data", (d) => (stdout = (stdout + d).slice(-4_000)));
       child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4_000)));
-      child.on("close", (c) => finish({ code: c ?? 1, stderr, timedOut: false }));
-      child.on("error", (err) => finish({ code: 1, stderr: String(err), timedOut: false }));
+      child.on("close", (c) => finish({ code: c ?? 1, stdout, stderr, timedOut: false }));
+      child.on("error", (err) => finish({ code: 1, stdout, stderr: String(err), timedOut: false }));
     });
     wrapped.done();
     if (timedOut) return { passed: false, result: "timed out" };
-    if (code === 0) return { passed: true, result: "passed" };
+    if (code === 0 && stdout.includes(token)) return { passed: true, result: "passed" };
+    if (code === 0) return { passed: false, result: "failed: the program exited before its tests finished" };
     const last = stderr.trim().split(/\r?\n/).pop() ?? `exit ${code}`;
     return { passed: false, result: `failed: ${last}` };
   } finally {

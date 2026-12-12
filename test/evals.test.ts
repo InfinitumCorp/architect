@@ -29,7 +29,9 @@ function judgingSandbox(): CommandSandbox & { limits: unknown[] } {
       const file = /'([^']+program\.py)'|"([^"]+program\.py)"|(\S+program\.py)/.exec(cmd)!;
       const text = await readFile(file[1] ?? file[2] ?? file[3]!, "utf8");
       const ok = text.includes("return max(low, min(value, high))");
-      return { command: `node -e "process.exit(${ok ? 0 : 1})"`, done: () => {} };
+      // Like Python, print the end-of-tests token only when the program runs to the end.
+      const token = /ARCHITECT_EVAL_DONE_[0-9a-f]+/.exec(text)![0];
+      return { command: `node -e "${ok ? `console.log('${token}');` : ""}process.exit(${ok ? 0 : 1})"`, done: () => {} };
     },
     async dispose() {},
   };
@@ -119,5 +121,9 @@ describe("sandboxed execution", () => {
     expect(bad.passed).toBe(false);
     expect(bad.result).toMatch(/AssertionError/);
     expect(slow.result).toBe("timed out");
+    // Exiting with 0 before the tests run is not a pass.
+    const quitter = await execProgram(sandbox, buildProgram(task, "    import sys\n    sys.exit(0)\n"));
+    expect(quitter.passed).toBe(false);
+    expect(quitter.result).toMatch(/exited before its tests finished/);
   }, 30_000); // three Python start-ups plus a 1 s timeout: more than vitest's 5 s default on Windows or a loaded runner
 });
