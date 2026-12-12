@@ -352,6 +352,7 @@ export class Conductor extends DurableObject<Env> {
           const b = await body();
           if (action === "perform") {
             let run = await a.store.load(id);
+            if (a.isActive(id)) throw new HttpError(409, "run is already performing");
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
             if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, b.by ? String(b.by) : undefined);
             this.background(a.perform(run));
@@ -359,16 +360,22 @@ export class Conductor extends DurableObject<Env> {
           }
           if (action === "recover") {
             if (a.isActive(id)) throw new HttpError(409, "run is still performing");
-            if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
+            const run = await a.store.load(id);
+            if (a.awaitingPlanReview(run)) throw new HttpError(409, "run is waiting for plan review");
+            // recover() refuses these too, but in the background, after the caller was already told 202.
+            if (["succeeded", "rehearsed"].includes(run.status)) throw new HttpError(409, `run already finished (${run.status})`);
             const budgetUsd = budget(b.budgetUsd);
             // Answer once the run is performing again, so the caller does not read its old final status.
             await new Promise<void>((started) => this.background(a.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(202, { ok: true });
           }
           if (action === "encore") {
+            if (a.awaitingPlanReview(await a.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            this.background(a.encore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd)));
-            return json(202, { ok: true });
+            // Prepare in the request, so a bad encore fails here instead of silently in the background.
+            const run = await a.prepareEncore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd));
+            this.background(a.perform(run));
+            return json(202, { ...run, ok: true });
           }
           if (action === "comments") {
             const text = String(b.text ?? "");
@@ -381,6 +388,8 @@ export class Conductor extends DurableObject<Env> {
             }
           }
           if (action === "cancel") {
+            await a.store.load(id);
+            if (!a.isActive(id)) throw new HttpError(409, "run is not performing");
             a.cancel(id);
             return json(202, { ok: true });
           }
