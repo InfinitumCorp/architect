@@ -389,3 +389,11 @@ describe("model settings from the environment", () => {
     expect(candidatesFrom({ models }, { MY_GEMINI_KEY: "mine", GOOGLE_API_KEY: "other-account" })).toHaveLength(1);
   });
 });
+
+describe("gateway errors", () => {
+  it("reads an error wrapped in a list, so quota and region messages are recognised", async () => {
+    replies["gemini-x"] = [{ status: 429, body: [{ error: { code: 429, message: "Quota exceeded ... limit: 0" } }] }];
+    const err = await brain("gemini-x").turn({ system: "s", tools: [], messages: [{ role: "user", content: "go" }] }).catch((e: unknown) => e);
+    expect(String(err)).toMatch(/HTTP 429 Quota exceeded \.\.\. limit: 0/);
+  });
+});

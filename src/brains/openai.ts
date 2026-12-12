@@ -274,7 +274,10 @@ export class OpenAICompatBrain implements Brain {
       throw new ModelCallError(`${this.model}: non-JSON response (HTTP ${http.status})`, http.status);
     }
     if (!http.ok) {
-      const msg = typeof res.error === "string" ? res.error : (res.error?.message ?? http.statusText);
+      // Some gateways (Gemini among them) wrap the error object in a list: [{ "error": { … } }].
+      const body = (Array.isArray(res) ? res[0] : res) as OAResponse | undefined;
+      const err = body?.error;
+      const msg = (typeof err === "string" ? err : err?.message) || http.statusText || text.slice(0, 300);
       // 400/401/403/404 are configuration problems for this model; still try the next one.
       throw new ModelCallError(`${this.model}: HTTP ${http.status} ${msg}`, http.status, true);
     }
