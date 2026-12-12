@@ -136,4 +136,28 @@ describe("byteRange", () => {
     expect(html).not.toContain("<b>");
     expect(await downloadPage([]).text()).toContain("No builds are available");
   });
+
+  it("lists the newest builds even when they sort after the first page of keys", async () => {
+    const keys = Array.from({ length: 150 }, (_, i) => `A-${String(i).padStart(3, "0")}.zip`);
+    const all = [
+      ...keys.map((key, i) => ({ key, size: 1, uploaded: new Date(Date.UTC(2026, 0, 1, 0, i)) })),
+      { key: "Z-newest.zip", size: 1, uploaded: new Date(Date.UTC(2026, 11, 1)) },
+    ];
+    const pages: Array<string | undefined> = [];
+    const bucket = {
+      async list(opts?: { limit?: number; cursor?: string }) {
+        pages.push(opts?.cursor);
+        const start = opts?.cursor ? Number(opts.cursor) : 0;
+        const size = 100; // a store may return fewer keys than asked for
+        const objects = all.slice(start, start + size);
+        const next = start + size;
+        return next < all.length ? { objects, truncated: true, cursor: String(next) } : { objects, truncated: false };
+      },
+    } as unknown as DownloadBucket;
+    const res = await publicDownload(new Request("https://x.test/download"), bucket);
+    const list = (await res!.json()) as { files: Array<{ name: string }> };
+    expect(pages).toEqual([undefined, "100"]);
+    expect(list.files[0]!.name).toBe("Z-newest.zip");
+    expect(list.files).toHaveLength(100);
+  });
 });

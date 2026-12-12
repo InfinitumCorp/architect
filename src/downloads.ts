@@ -15,7 +15,11 @@
 export interface DownloadBucket {
   get(key: string, opts?: { range?: { offset: number; length: number } }): Promise<{ body: ReadableStream; size: number; httpEtag: string; uploaded: Date } | null>;
   head(key: string): Promise<{ size: number; httpEtag: string } | null>;
-  list(opts?: { limit?: number }): Promise<{ objects: Array<{ key: string; size: number; uploaded: Date }> }>;
+  list(opts?: { limit?: number; cursor?: string }): Promise<{
+    objects: Array<{ key: string; size: number; uploaded: Date }>;
+    truncated?: boolean;
+    cursor?: string;
+  }>;
   createMultipartUpload(key: string, opts?: { httpMetadata?: { contentType?: string } }): Promise<{ uploadId: string }>;
   resumeMultipartUpload(
     key: string,
@@ -26,6 +30,8 @@ export interface DownloadBucket {
   };
 }
 
+/** At most this many pages of 1,000 keys are read for the list. */
+const LIST_PAGES = 10;
 const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -56,10 +62,19 @@ export async function publicDownload(req: Request, bucket: DownloadBucket | unde
   if (!bucket) return json(503, { error: "Downloads are not configured." });
   const name = decodePart(url.pathname.slice("/download/".length));
   if (url.pathname === "/download" || !name) {
-    const { objects } = await bucket.list({ limit: 100 });
+    // The bucket lists keys alphabetically, so "newest first" needs every key, not the first page.
+    const objects: Array<{ key: string; size: number; uploaded: Date }> = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < LIST_PAGES; page++) {
+      const res = await bucket.list({ limit: 1000, ...(cursor ? { cursor } : {}) });
+      objects.push(...res.objects);
+      if (!res.truncated || !res.cursor) break;
+      cursor = res.cursor;
+    }
     const files = objects
       .filter((o) => FILE.test(o.key))
       .sort((a, b) => +new Date(b.uploaded) - +new Date(a.uploaded))
+      .slice(0, 100)
       .map((o) => ({ name: o.key, size: o.size, uploaded: new Date(o.uploaded).toISOString(), url: `/download/${encodeURIComponent(o.key)}` }));
     // A person opening /download in a browser gets a page; the app (Accept: */*) gets JSON.
     if (/\btext\/html\b/.test(req.headers.get("accept") ?? "")) return downloadPage(files);
