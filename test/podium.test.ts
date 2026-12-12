@@ -27,7 +27,7 @@ async function waitFor(page: Page, text: string) { await page.getByText(text,{ex
 it('composes, reviews cost, approves, verifies, saves, schedules, exports and encores through the browser', async () => {
  const page = await browser.newPage({viewport:{width:1440,height:1000}}); const errors: string[] = [];
  page.on('pageerror',e => errors.push(e.message));
- await page.goto(base + '/?token=podium-test');
+ await page.goto(base + '/podium?token=podium-test');
  await waitFor(page,'Server connected');
  expect(page.url()).not.toContain('token=');
  await page.locator('#goal').fill('Compare supplier quotes');
@@ -79,8 +79,8 @@ it('composes, reviews cost, approves, verifies, saves, schedules, exports and en
 },60000);
 it('recovers from an invalid API token without reloading or leaking it into the URL',async () => {
  const page = await browser.newPage();
- await page.goto(base + '/?token=wrong');
- await waitFor(page,'missing or invalid bearer token');
+ await page.goto(base + '/podium?token=wrong');
+ await waitFor(page,'Sign in with Cumulus ID');
  await page.locator('#connection').click();
  await page.locator('#modal [name=token]').fill('podium-test');
  await page.getByRole('button',{name:'Connect',exact:true}).click();

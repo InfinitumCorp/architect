@@ -128,20 +128,21 @@ export class RunStore implements RunStoreLike {
 
   async appendEvent(ev: RunEvent) {
     const dir = this.runDir(ev.runId);
-    await mkdir(dir, { recursive: true });
     const file = path.join(dir, "events.jsonl");
     // inf512-v1: each line is one GCM envelope (base64) so appends stay line-oriented.
     const blob = this.sealBytes("events", ev.runId, new TextEncoder().encode(JSON.stringify(ev)));
     const line = Buffer.from(blob).toString("base64");
-    let ready = this.tails.get(file);
-    if (!ready) this.tails.set(file, (ready = endLastLine(file)));
-    try {
-      await ready;
-      await appendFile(file, `${line}\n`);
-    } catch (err) {
-      this.tails.delete(file); // a failed append may have left a partial line: check again next time
-      throw err;
-    }
+    // Appends to one file run one at a time, in call order: two appendFile calls in flight together
+    // can land in either order, so concurrent events could be stored out of sequence.
+    // Nothing is awaited before joining the queue, so the order is the order of the calls.
+    const prev = this.tails.get(file) ?? mkdir(dir, { recursive: true }).then(() => endLastLine(file));
+    const write = prev.then(() => mkdir(dir, { recursive: true })).then(() => appendFile(file, `${line}\n`));
+    // A failed append may have left a partial line: the next append closes it first.
+    const tail: Promise<void> = write.catch(() => endLastLine(file)).catch(() => {
+      if (this.tails.get(file) === tail) this.tails.delete(file);
+    });
+    this.tails.set(file, tail);
+    await write;
   }
 
   async events(runId: string): Promise<RunEvent[]> {
