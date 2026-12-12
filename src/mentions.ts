@@ -5,7 +5,7 @@
  * Node only: the cloud Worker has no project folder (it works on GitHub repositories).
  */
 import { execFile } from "node:child_process";
-import { readdir, readFile, stat, realpath } from "node:fs/promises";
+import { open, readdir, readFile, stat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { searchSymbols } from "./code-symbols.js";
 import { CodebaseService } from "./code.js";
@@ -64,7 +64,7 @@ export async function findFiles(root: string, query: string, limit = 30): Promis
 /** The @path mentions in a goal (paths without spaces, as the composer inserts them). */
 export function mentionedPaths(goal: string): string[] {
   const out = new Set<string>();
-  for (const m of goal.matchAll(/(?:^|\s)@([\w./-]+[\w/-])/g)) out.add(m[1]!.replace(/^\.\//, ""));
+  for (const m of goal.matchAll(/(?:^|\s)@([\w./-]*[\w/-])/g)) out.add(m[1]!.replace(/^\.\//, ""));
   return [...out];
 }
 
@@ -72,7 +72,8 @@ export function mentionedPaths(goal: string): string[] {
 function inside(root: string, rel: string): string | undefined {
   const abs = path.resolve(root, rel);
   const r = path.relative(root, abs);
-  return r && !r.startsWith("..") && !path.isAbsolute(r) ? abs : undefined;
+  // "..foo" is a file name, not a step up: only ".." itself or "../…" leaves the root.
+  return r && r !== ".." && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r) ? abs : undefined;
 }
 
 /**
@@ -84,6 +85,18 @@ async function realTargetAllowed(root: string, abs: string, ignored: (rel: strin
   if (!realRoot || !real) return false;
   const rel = path.relative(realRoot, real).split(path.sep).join("/");
   return rel === "" || (rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel) && !ignored(rel));
+}
+
+/** The first `max` bytes of a file. */
+async function readHead(file: string, max: number): Promise<Buffer> {
+  const handle = await open(file, "r");
+  try {
+    const buf = Buffer.alloc(max);
+    const { bytesRead } = await handle.read(buf, 0, max, 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
 }
 
 /** `@symbol:Name` mentions in a goal (Cursor's @Code): names of functions, classes or types. */
@@ -187,12 +200,18 @@ export async function expandMentions(goal: string, root: string, opts: { web?: W
       parts.push(`@${rel} (folder):\n${files.slice(0, 200).join("\n")}${files.length > 200 ? `\n… ${files.length - 200} more` : ""}`);
       continue;
     }
-    const buf = await readFile(abs).catch(() => undefined);
-    if (!buf || buf.includes(0)) continue; // missing or binary
+    if (!info.isFile()) continue;
     const room = Math.min(PER_FILE, TOTAL - total);
     if (room <= 0) break;
+    // Only the start of a big file is attached, so only the start is read (a log may be gigabytes).
+    const buf = await readHead(abs, PER_FILE * 4).catch(() => undefined);
+    if (!buf || buf.includes(0)) continue; // missing or binary
     const text = buf.toString("utf8");
-    const clipped = text.length > room ? `${text.slice(0, room)}\n… (${text.length - room} more characters)` : text;
+    const whole = buf.length >= info.size;
+    const clipped =
+      text.length > room || !whole
+        ? `${text.slice(0, room)}\n… (${whole ? `${text.length - room} more characters` : `file continues; ${info.size} bytes in all`})`
+        : text;
     total += clipped.length;
     parts.push(`@${rel}:\n\`\`\`\n${clipped}\n\`\`\``);
   }
