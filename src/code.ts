@@ -11,6 +11,7 @@ import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
 import { InputError, truncate } from "./policy.js";
@@ -25,6 +26,53 @@ const SKIP = new Set([
   ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea",
 ]);
 const MAX_FILE = 2_000_000;
+/** A regex search gives up after this long, and looks at most this many files. */
+const REGEX_SEARCH_MS = 10_000;
+const MAX_REGEX_FILES = 50_000;
+
+/** The worker behind regex search: reads each file and tests its lines, in its own thread. */
+const REGEX_WORKER = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { readFileSync } = require("node:fs");
+const { files, source, flags, max } = workerData;
+const re = new RegExp(source, flags);
+const hits = [];
+for (const file of files) {
+  if (hits.length >= max) break;
+  let buf;
+  try { buf = readFileSync(file); } catch { continue; }
+  if (buf.includes(0)) continue;
+  const lines = buf.toString("utf8").split("\\n");
+  for (let i = 0; i < lines.length && hits.length < max; i++) {
+    if (re.test(lines[i])) hits.push({ file, line: i + 1, text: lines[i].trim().slice(0, 240) });
+  }
+}
+parentPort.postMessage(hits);
+`;
+
+/** Runs a person's regex over files in a worker thread that is stopped at the deadline. */
+function regexSearch(
+  files: string[], source: string, flags: string, max: number, timeoutMs: number,
+): Promise<Array<{ file: string; line: number; text: string }>> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(REGEX_WORKER, { eval: true, workerData: { files, source, flags, max } });
+    let done = false;
+    const finish = (fn: () => void) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      void worker.terminate();
+      fn();
+    };
+    const timer = setTimeout(
+      () => finish(() => reject(new InputError("the search pattern took too long; make it more specific"))),
+      timeoutMs,
+    );
+    worker.once("message", (hits) => finish(() => resolve(hits)));
+    worker.once("error", (err) => finish(() => reject(err)));
+    worker.once("exit", () => finish(() => resolve([])));
+  });
+}
 const MAX_READ = 400_000;
 /** The largest files a model is shown whole. It rewrites whole files, so it must never see only part of one. */
 const MAX_INLINE_EDIT = 120_000;
@@ -193,7 +241,7 @@ export class CodebaseService {
    * Search file contents across the project (find in files), like Cursor's Cmd-Shift-F. Returns
    * file:line matches with the matching line's text. Dependency and build folders are skipped.
    */
-  async search(query: string, opts: { regex?: boolean; max?: number; ignoreCase?: boolean } = {}): Promise<Array<{ path: string; line: number; text: string }>> {
+  async search(query: string, opts: { regex?: boolean; max?: number; ignoreCase?: boolean; timeoutMs?: number } = {}): Promise<Array<{ path: string; line: number; text: string }>> {
     const max = Math.min(Math.max(opts.max ?? 200, 1), 1000);
     const q = String(query ?? "");
     if (!q) return [];
@@ -202,9 +250,12 @@ export class CodebaseService {
     try {
       re = new RegExp(opts.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
     } catch {
-      throw new Error("invalid search pattern");
+      throw new InputError("invalid search pattern");
     }
     const hits: Array<{ path: string; line: number; text: string }> = [];
+    // A pattern a person typed may backtrack for minutes on one line ("(a+)+$"); it runs in a worker
+    // with a deadline so it can never freeze the server. Plain text is escaped and cannot.
+    const files: string[] | undefined = opts.regex ? [] : undefined;
     const ignored = await aiIgnored(this.root);
     const walk = async (dir: string): Promise<void> => {
       if (hits.length >= max) return;
@@ -219,6 +270,10 @@ export class CodebaseService {
         } else if (e.isFile()) {
           const info = await stat(full).catch(() => null);
           if (!info || info.size > 1_000_000) continue;
+          if (files) {
+            if (files.length < MAX_REGEX_FILES) files.push(full);
+            continue;
+          }
           const buf = await readFile(full).catch(() => null);
           if (!buf || buf.includes(0)) continue;
           const lines = buf.toString("utf8").split("\n");
@@ -229,6 +284,10 @@ export class CodebaseService {
       }
     };
     await walk(this.root);
+    if (files) {
+      const found = await regexSearch(files, re.source, re.flags, max, opts.timeoutMs ?? REGEX_SEARCH_MS);
+      return found.map((h) => ({ path: this.rel(h.file), line: h.line, text: h.text }));
+    }
     return hits;
   }
 

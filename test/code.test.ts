@@ -65,6 +65,22 @@ describe("CodebaseService", () => {
     expect((await svc.search("")).length).toBe(0);
   });
 
+  it("runs a regex search, and stops a pattern that backtracks forever instead of freezing", async () => {
+    const svc = new CodebaseService(dir);
+    const hits = await svc.search("export\\s+const\\s+\\w$|export const a = \\d;", { regex: true });
+    expect(hits.map((h) => [h.path, h.line])).toContainEqual(["src/a.ts", 1]);
+    expect((await svc.search("ignore", { regex: true })).length).toBe(0);
+    await expect(svc.search("[", { regex: true })).rejects.toThrow(/invalid search pattern/);
+    await writeFile(path.join(dir, "evil.txt"), `${"a".repeat(40)}b\n`);
+    try {
+      const started = Date.now();
+      await expect(svc.search("(a+)+$", { regex: true, timeoutMs: 500 })).rejects.toThrow(/took too long/);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      await rm(path.join(dir, "evil.txt"), { force: true });
+    }
+  });
+
   it("diffs the working tree against the last commit, and reports non-repos", async () => {
     const repo = await mkdtemp(path.join(tmpdir(), "code-git-"));
     const run = (args: string[]) =>
