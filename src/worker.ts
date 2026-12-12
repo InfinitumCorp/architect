@@ -405,6 +405,8 @@ export class Conductor extends DurableObject<Env> {
         if (req.method === "GET" && !id) return json(200, a.pendingApprovals);
         if (req.method === "POST" && id) {
           const b = await body();
+          // Same contract as `architect serve`: a missing or non-boolean answer must not count as a rejection.
+          if (typeof b.approved !== "boolean") throw new HttpError(400, "approved must be a boolean");
           const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: b.by ? String(b.by) : "api" });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(200, { ok: true });
