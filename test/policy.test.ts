@@ -45,6 +45,26 @@ describe("risk classifiers", () => {
     expect(classifyCommand("npm publish")).toBe("irreversible");
     expect(classifyCommand("npm test")).toBe("write");
   });
+  it("flags commands that destroy stored data, with or without the usual keywords", () => {
+    for (const c of [
+      "psql -c 'truncate users'",
+      `psql -c "truncate only public.users cascade"`,
+      "psql -c 'TRUNCATE TABLE users'",
+      "psql -c 'delete from users'",
+      "psql -c 'delete from users;'",
+      "sqlite3 app.db 'DROP VIEW v'",
+      "psql -c 'drop index users_email'",
+      "psql -c 'drop owned by bob'",
+      "dropdb prod",
+      "redis-cli flushall",
+      "redis-cli -n 2 FLUSHDB",
+      "mongosh --eval 'db.dropDatabase()'",
+      "mongosh --eval 'db.users.drop()'",
+    ]) expect(classifyCommand(c), c).toBe("irreversible");
+    for (const c of ["psql -c 'delete from users where id = 1'", "git commit -m 'truncate long lines'", "truncate -s 0 app.log", "psql -c 'select 1'"]) {
+      expect(classifyCommand(c), c).toBe("write");
+    }
+  });
 });
 
 describe("listLimit", () => {

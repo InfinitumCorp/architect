@@ -73,12 +73,32 @@ export function classifyByLabel(label: string): Risk {
   return IRREVERSIBLE_WORDS.test(label) ? "irreversible" : "write";
 }
 
-/** SQL that destroys data, wherever it appears in a command line (psql -c, sqlite3, …). */
-const DESTRUCTIVE_SQL = /\b(drop\s+(?:table|database|schema)|truncate\s+table)\b/i;
+/**
+ * Commands that destroy data, wherever they appear in a command line (psql -c, sqlite3, mysql -e,
+ * mongosh --eval, redis-cli): DROP of any stored object, TRUNCATE (the TABLE keyword is optional),
+ * database-dropping tools and cache flushes.
+ */
+const IDENT = '[\\w."`\\[\\]]+';
+/** A statement ends after the name: a semicolon, a closing quote, the end, or a TRUNCATE option. */
+const STATEMENT_END = "\\s*(?:[;'\",]|$|\\b(?:cascade|restrict|restart|continue)\\b)";
+const DESTRUCTIVE_DATA = new RegExp(
+  [
+    String.raw`\bdrop\s+(?:table|database|schema|view|materialized\s+view|index|sequence|user|role|owned|collection|keyspace)\b`,
+    String.raw`\btruncate\s+table\b`,
+    // The TABLE keyword is optional; "truncate long lines" in a message is not a statement.
+    `\\btruncate\\s+(?:only\\s+)?${IDENT}${STATEMENT_END}`,
+    // DELETE FROM a table with nothing after it (no WHERE) empties the table.
+    `\\bdelete\\s+from\\s+(?:only\\s+)?${IDENT}${STATEMENT_END}`,
+    String.raw`\bdropdb\b`,
+    String.raw`\bflush(?:all|db)\b`,
+    String.raw`\bdropDatabase\s*\(|\.drop\s*\(\s*\)`,
+  ].join("|"),
+  "im",
+);
 
 /** Risk of a shell command under the default command policy (see sandbox/execpolicy.ts). */
 export function classifyCommand(command: string): Risk {
-  if (DESTRUCTIVE_SQL.test(command)) return "irreversible";
+  if (DESTRUCTIVE_DATA.test(command)) return "irreversible";
   return riskOf(evaluateCommand(command).decision);
 }
 
