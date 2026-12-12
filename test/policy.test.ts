@@ -38,6 +38,10 @@ describe("risk classifiers", () => {
     expect(classifyByLabel("Delete account")).toBe("irreversible");
     expect(classifyByLabel("Next page")).toBe("write");
     expect(classifyByLabel("Show details")).toBe("write");
+    for (const l of ["Withdraw funds", "Donate $5", "Sell", "Place bid", "Revoke access", "Deactivate account", "Terminate instance", "Discard draft", "Wipe device"]) {
+      expect(classifyByLabel(l), l).toBe("irreversible");
+    }
+    expect(classifyByLabel("Selling points")).toBe("write");
   });
   it("flags destructive commands", () => {
     expect(classifyCommand("git push origin main")).toBe("irreversible");

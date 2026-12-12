@@ -67,7 +67,7 @@ export function annotateDecision(decision: GateDecision, note?: string): GateDec
 
 /** Words that make a click or keypress consequential (submits, payments, deletions, messages). */
 const IRREVERSIBLE_WORDS =
-  /\b(submit|pay|payment|purchase|buy|order|place order|checkout|check out|delete|remove|erase|send|publish|post|confirm|transfer|sign|agree|accept|book|reserve|subscribe|unsubscribe|deploy|merge|approve|cancel (?:subscription|order|account))\b/i;
+  /\b(submit|pay|payment|purchase|buy|order|place order|checkout|check out|delete|remove|erase|send|publish|post|confirm|transfer|sign|agree|accept|book|reserve|subscribe|unsubscribe|deploy|merge|approve|cancel (?:subscription|order|account)|withdraw|donate|sell|bid|revoke|deactivate|terminate|discard|wipe)\b/i;
 
 export function classifyByLabel(label: string): Risk {
   return IRREVERSIBLE_WORDS.test(label) ? "irreversible" : "write";
