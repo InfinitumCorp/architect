@@ -14,6 +14,8 @@
  * which relays the request with the person's Cumulus ID bearer to HRVST_USAGE_ENDPOINT. So the page's
  * CSP stays connect-src 'self' and no new origin is allowed in the browser.
  */
+import { readTextLimited } from "./policy.js";
+
 export type UsageEnv = Record<string, string | undefined>;
 
 /** The same-origin path the page sends to. */
@@ -86,8 +88,9 @@ export async function relayUsage(req: Request, env: UsageEnv, fetcher: typeof fe
   if (!endpoint) return json(503, { error: "HRVST usage is not configured on this server" });
   const auth = req.headers.get("authorization") ?? "";
   if (!/^Bearer \S+$/.test(auth)) return json(401, { error: "sign in with Cumulus ID" });
-  const body = await req.text();
-  if (body.length > MAX_BODY) return json(413, { error: "too large" });
+  // Read at most MAX_BODY bytes: anyone can send a bearer-shaped header, and HRVST checks it, not us.
+  const body = await readTextLimited(req, MAX_BODY);
+  if (body === null) return json(413, { error: "too large" });
   try {
     JSON.parse(body);
   } catch {
@@ -99,6 +102,8 @@ export async function relayUsage(req: Request, env: UsageEnv, fetcher: typeof fe
       headers: { authorization: auth, "content-type": "application/json", accept: "application/json" },
       body,
       redirect: "manual",
+      // A stalled HRVST must not hold the person's request (and this server's socket) open.
+      signal: AbortSignal.timeout(15_000),
     });
     const text = await res.text();
     // 204/205/304 may not carry a body: building one throws, and the page saw a 502 for a success.

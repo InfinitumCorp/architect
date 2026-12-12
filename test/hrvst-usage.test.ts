@@ -72,6 +72,8 @@ describe("HRVST usage relay", () => {
     expect((await relayUsage(post("/hrvst-usage/events", "{}", ""), env, never))?.status).toBe(401);
     expect((await relayUsage(post("/hrvst-usage/events", "{nope"), env, never))?.status).toBe(400);
     expect((await relayUsage(post("/hrvst-usage/events", JSON.stringify({ x: "a".repeat(70_000) })), env, never))?.status).toBe(413);
+    // Counted in bytes, not characters: 30,000 three-byte characters are 90 KB.
+    expect((await relayUsage(post("/hrvst-usage/events", JSON.stringify({ x: "€".repeat(30_000) })), env, never))?.status).toBe(413);
     expect((await relayUsage(post("/hrvst-usage/events", "{}"), {}, never))?.status).toBe(503);
   });
 
