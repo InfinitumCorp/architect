@@ -23,7 +23,8 @@ export interface SavedScore {
   author?: string;
 }
 
-const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+/** Windows device names ("con.json" is the console, not a file) are refused on every platform. */
+const NAME = /^(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$)[a-z0-9][a-z0-9-]{0,62}$/;
 
 export const ScoreFileSchema = z.object({
   name: z.string().regex(NAME),
@@ -71,7 +72,7 @@ export class ScoreLibrary {
   constructor(readonly dir: string, private rest?: AtRest) {}
 
   private file(name: string) {
-    if (!NAME.test(name)) throw new InputError(`Score names use lowercase letters, digits and dashes (got "${name}")`);
+    if (!NAME.test(name)) throw new InputError(`Score names use lowercase letters, digits and dashes, and are not device names like con or nul (got "${name}")`);
     return path.join(this.dir, `${name}.json`);
   }
 

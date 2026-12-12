@@ -84,6 +84,13 @@ describe("Score library", () => {
     expect(existsSync(path.join(ws.root, "report-globex.txt"))).toBe(true);
   });
 
+  it("refuses Score names that are Windows device names", async () => {
+    const lib = new ScoreLibrary(path.join(dir, "data", "scores-dev"));
+    const score = { id: "s", goal: "g", summary: "", inputs: {}, permissions: [], steps: [], successCriteria: [], createdAt: "" } as never;
+    for (const name of ["con", "nul", "aux", "prn", "com1", "lpt9"]) await expect(lib.save(name, score)).rejects.toThrow(/device names/);
+    await expect(lib.save("console", score)).resolves.toMatchObject({ name: "console" });
+  });
+
   it("rejects tampered Marketplace packages and clamps permissions when played", async () => {
     const lib = new ScoreLibrary(path.join(dir, "scores"));
     const score = {
