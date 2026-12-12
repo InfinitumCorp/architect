@@ -138,6 +138,33 @@ export async function fetchPublic(start: URL, init: RequestInit): Promise<Respon
   throw new Error("too many redirects");
 }
 
+const SEND_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * The method an http_send call will really use. fetch upper-cases "post"/"delete",
+ * so the risk rating must look at the same normalised value or "delete" slips past as a write.
+ */
+export function sendMethod(input: Record<string, unknown>): string {
+  return typeof input.method === "string" ? input.method.trim().toUpperCase() : "";
+}
+
+/** Rate an http_send call; anything that is not a known PUT/PATCH counts as irreversible. */
+export function sendRisk(input: Record<string, unknown>): "write" | "irreversible" {
+  const method = sendMethod(input);
+  return method === "PUT" || method === "PATCH" ? "write" : "irreversible";
+}
+
+/** Keep only string header values and drop Host in any casing (the target is the URL's host). */
+export function cleanHeaders(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value !== "string" || name.toLowerCase() === "host") continue;
+    out[name] = value;
+  }
+  return out;
+}
+
 /** Direct API access, for services that have one. Cheaper and more reliable than driving their UI. */
 export class HttpInstrument implements Instrument {
   name = "http";
@@ -169,17 +196,20 @@ export class HttpInstrument implements Instrument {
         required: ["method", "url"],
       },
       permission: "http.write",
-      risk: (input) => (input.method === "DELETE" || input.method === "POST" ? "irreversible" : "write"),
+      risk: sendRisk,
     },
   ];
 
   async execute(tool: string, input: Record<string, unknown>): Promise<ToolOutput> {
+    if (tool !== "http_get" && tool !== "http_send") throw new Error(`unknown http tool ${tool}`);
+    const method = tool === "http_get" ? "GET" : sendMethod(input);
+    if (tool === "http_send" && !SEND_METHODS.has(method)) {
+      throw new Error("http_send method must be one of POST, PUT, PATCH or DELETE");
+    }
     const url = await assertPublicUrl(String(input.url));
-    const headers = { ...((input.headers ?? {}) as Record<string, string>) };
-    delete headers.host;
-    delete headers.Host;
+    const headers = cleanHeaders(input.headers);
     const res = await fetchPublic(url, {
-      method: tool === "http_get" ? "GET" : String(input.method),
+      method,
       headers: tool === "http_send" && input.body ? { "content-type": "application/json", ...headers } : headers,
       body: tool === "http_send" ? (input.body as string | undefined) : undefined,
       signal: AbortSignal.timeout(30_000),
