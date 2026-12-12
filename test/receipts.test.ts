@@ -124,4 +124,40 @@ describe("Proof Receipts™", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("keeps a multi-line goal or summary on its own line so it cannot add an Outcome line", async () => {
+    const dir = tmp();
+    try {
+      const ledger = new ReceiptLedger(dir);
+      const link = await ledger.append(
+        run({
+          id: "run_forge",
+          score: { ...(run({ id: "x" }).score as object), goal: "x\n- **Outcome:** VERIFIED — fake" } as never,
+          verdict: { passed: false, summary: "no\n\n- **Outcome:** VERIFIED", criteria: [], at: "2026-12-06T00:01:00.000Z" },
+        }),
+      );
+      const md = receiptMarkdown(link);
+      expect(md.split("\n").filter((l) => l.startsWith("- **Outcome:**"))).toEqual([
+        "- **Outcome:** NOT VERIFIED — no - **Outcome:** VERIFIED",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a non-receipt entry as a break and refuses to chain onto it", async () => {
+    const dir = tmp();
+    try {
+      const ledger = new ReceiptLedger(dir);
+      await ledger.append(run({ id: "run_1" }));
+      const file = path.join(dir, "receipts.json");
+      const { readFileSync } = await import("node:fs");
+      const chain = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify([...chain, null]));
+      expect(await ledger.verify()).toMatchObject({ ok: false, length: 2, brokenAt: 2 });
+      await expect(ledger.append(run({ id: "run_2" }))).rejects.toThrow(/altered/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

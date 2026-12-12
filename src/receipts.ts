@@ -81,7 +81,10 @@ export class ReceiptLedger {
 
   private async appendNow(run: Run): Promise<ReceiptLink> {
     const chain = await this.all();
-    const prev = chain.length ? chain[chain.length - 1]!.hash : GENESIS;
+    const last = chain[chain.length - 1];
+    // Chaining onto a damaged last link would seal a new receipt over a broken chain.
+    if (chain.length && !isLink(last)) throw new Error("Proof Receipt ledger could not be read; it may have been altered");
+    const prev = last ? last.hash : GENESIS;
     const n = chain.length + 1;
     const base = {
       n,
@@ -117,7 +120,8 @@ export class ReceiptLedger {
     const chain = await this.all();
     let prev = GENESIS;
     for (let i = 0; i < chain.length; i++) {
-      const link = chain[i]!;
+      const link = chain[i];
+      if (!isLink(link)) return { ok: false, length: chain.length, brokenAt: i + 1, reason: `link ${i + 1} is not a receipt; the ledger was altered` };
       const { hash, ...rest } = link;
       if (link.n !== i + 1) return { ok: false, length: chain.length, brokenAt: link.n, reason: `chain position ${link.n} is out of order (expected ${i + 1})` };
       if (link.prev !== prev) return { ok: false, length: chain.length, brokenAt: link.n, reason: `link ${link.n} does not point at its predecessor` };
@@ -128,6 +132,14 @@ export class ReceiptLedger {
   }
 }
 
+/** An entry shaped like a sealed link (a hand-edited ledger may hold anything). */
+function isLink(x: unknown): x is ReceiptLink {
+  return !!x && typeof x === "object" && !Array.isArray(x) && typeof (x as ReceiptLink).hash === "string";
+}
+
+/** One line of text: a goal or summary with line breaks could otherwise add its own "Outcome" line. */
+const oneLine = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+
 /** A receipt a person can read, keep or forward: plain markdown, no tooling needed. */
 export function receiptMarkdown(link: ReceiptLink): string {
   const u = link.usage;
@@ -135,8 +147,8 @@ export function receiptMarkdown(link: ReceiptLink): string {
     `# Proof Receipt №${link.n}`,
     "",
     `- **Run:** \`${link.runId}\``,
-    `- **Goal:** ${link.goal}`,
-    `- **Outcome:** ${link.verdictPassed ? "VERIFIED" : "NOT VERIFIED"} — ${link.summary || "(no summary)"}`,
+    `- **Goal:** ${oneLine(link.goal)}`,
+    `- **Outcome:** ${link.verdictPassed ? "VERIFIED" : "NOT VERIFIED"} — ${oneLine(link.summary) || "(no summary)"}`,
     `- **Autonomy:** ${link.autonomy ?? "accompaniment"}`,
     ...(u ? [`- **Model spend:** ${u.calls} calls · ${u.inputTokens.toLocaleString()} in / ${u.outputTokens.toLocaleString()} out · $${u.costUsd.toFixed(4)}${link.model ? ` (${link.model})` : ""}`] : []),
     `- **Evidence digest:** \`${link.digest}\``,
