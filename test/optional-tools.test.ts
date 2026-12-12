@@ -125,6 +125,21 @@ describe("safety checks", () => {
     expect(sandbox.seen.find((s) => s.cmd.startsWith("osv-scanner --version"))!.hosts).toEqual([]);
   });
 
+  it("reports where git-secrets matched without passing the secret on", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "arch-scan-"));
+    await mkdir(path.join(root, ".git"));
+    const sandbox = fakeSandbox({
+      "git secrets --list": node(0),
+      "git secrets --scan": node(1, "config/prod.env:3:AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY\n[ERROR] Matched one or more prohibited patterns\n"),
+    });
+    const ws = new WorkspaceInstrument(root, { sandbox });
+    const [gs] = await runSafetyChecks(ws, root, { only: ["git-secrets"], env: {} });
+    expect(gs!.status).toBe("findings");
+    expect(gs!.output).toContain("config/prod.env:3: (matched text hidden)");
+    expect(gs!.output).not.toContain("wJalrXUtnFEMI");
+    expect(gs!.output).toContain("[ERROR] Matched one or more prohibited patterns");
+  });
+
   it("runs SkillSpector only on projects with agent skills or plugins", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "arch-scan-"));
     expect(await hasAgentExtensions(root)).toBe(false);

@@ -51,6 +51,8 @@ export interface SafetyCheck {
   passEnv?(env: NodeJS.ProcessEnv): string[];
   /** More hosts from configuration (e.g. the model endpoint garak probes). */
   extraHosts?(env: NodeJS.ProcessEnv): string[];
+  /** Strip what must not reach the model or the run's evidence (the secrets a scanner matched). */
+  redact?(output: string): string;
 }
 
 const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -105,6 +107,8 @@ export const CHECKS: SafetyCheck[] = [
     probe: "git secrets --list",
     notApplicable: async (root) => ((await exists(path.join(root, ".git"))) ? undefined : "not a git repository"),
     command: () => "git secrets --scan --untracked",
+    // git-secrets prints "file:line:the matching line" — the secret itself. Keep where, not what.
+    redact: (output) => output.replace(/^([^\s:][^:\n]*):(\d+):.*$/gm, "$1:$2: (matched text hidden)"),
     interpret: ({ code, stdout, stderr }) => {
       if (code === 0) return { status: "passed", summary: "no secrets matched the registered patterns" };
       if (/\[ERROR\] Matched one or more prohibited patterns/i.test(stdout + stderr) || code === 1) {
@@ -183,7 +187,8 @@ export async function runSafetyChecks(workspace: WorkspaceInstrument, root: stri
       passEnv: check.passEnv?.(env),
     });
     const verdict = check.interpret(out);
-    results.push({ ...base, ...verdict, output: tail(`${out.stdout}${out.stderr ? `\n${out.stderr}` : ""}`.trim()) });
+    const output = `${out.stdout}${out.stderr ? `\n${out.stderr}` : ""}`.trim();
+    results.push({ ...base, ...verdict, output: tail(check.redact ? check.redact(output) : output) });
   }
   return results;
 }
