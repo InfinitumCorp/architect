@@ -36,6 +36,13 @@ describe("MemoryStore", () => {
     expect(await m.recall("will")).toEqual(["A"]);
   });
 
+  it("does not repeat shared facts when the agent asked for is the shared scope itself", async () => {
+    const m = new MemoryStore(dir);
+    await m.remember({ owner: "will", scope: "user", text: "A" });
+    expect(await m.recall("will", "user")).toEqual(["A"]);
+    expect((await m.view("will", "user")).agent).toEqual([]);
+  });
+
   it("recalls only the newest facts that fit the run budget", async () => {
     const m = new MemoryStore(dir);
     for (let i = 0; i < 80; i++) await m.remember({ owner: "will", scope: i % 2 ? "coder" : "user", text: `${String(i).padStart(3, "0")} ${"x".repeat(296)}` });

@@ -106,7 +106,7 @@ export class MemoryStore {
     return {
       owner,
       shared: mine.filter((f) => f.scope === "user").reverse(),
-      agent: agent ? mine.filter((f) => f.scope === agent).reverse() : [],
+      agent: agent && agent !== "user" ? mine.filter((f) => f.scope === agent).reverse() : [],
     };
   }
 
@@ -124,7 +124,8 @@ export class MemoryStore {
     await this.load();
     const mine = this.facts.filter((f) => f.owner === owner);
     const shared = mine.filter((f) => f.scope === "user");
-    const own = agent ? mine.filter((f) => f.scope === agent) : [];
+    // "user" is the shared scope itself, not an agent: counting it twice would repeat every fact.
+    const own = agent && agent !== "user" ? mine.filter((f) => f.scope === agent) : [];
     // An owner may hold thousands of facts: recall the newest that fit the budget, never all of them,
     // or a long-lived memory would overflow every run's prompt.
     const picked = new Set<MemoryFact>();
