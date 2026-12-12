@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import type { ToolContext } from "../src/instruments/types.js";
 import { evaluateCommand, parseCommandLine, policyFrom } from "../src/sandbox/execpolicy.js";
-import { PassthroughSandbox, scrubEnv, shellQuote, type CommandSandbox } from "../src/sandbox/runtime.js";
+import { PassthroughSandbox, RuntimeSandbox, scrubEnv, shellQuote, type CommandSandbox } from "../src/sandbox/runtime.js";
 
 const ctx = { runId: "r", stepId: "s", runDir: ".", putFile: async () => {}, addEvidence: () => ({}) } as unknown as ToolContext;
 
@@ -77,6 +77,26 @@ describe("sandbox helpers", () => {
     expect(shellQuote("plain-word.txt", "linux")).toBe("plain-word.txt");
     expect(shellQuote("it's here", "linux")).toBe(`'it'\\''s here'`);
     expect(shellQuote('say "hi"', "win32")).toBe(`"say ""hi"""`);
+  });
+
+  it("quotes a backslash for a POSIX shell, where it would be an escape", () => {
+    expect(shellQuote("x\\", "linux")).toBe(`'x\\'`);
+    expect(shellQuote("a\\b", "darwin")).toBe(`'a\\b'`);
+    expect(shellQuote("C:\\work\\a.txt", "win32")).toBe("C:\\work\\a.txt");
+  });
+
+  it("keeps the sandbox's own denied paths and hosts when a command brings its own", async () => {
+    let config: { network: { deniedDomains: string[] }; filesystem: { denyRead: string[]; denyWrite: string[] } } | undefined;
+    const manager = {
+      wrapWithSandbox: async (cmd: string, _a: unknown, cfg: typeof config) => ((config = cfg), cmd),
+      cleanupAfterCommand: () => {},
+    };
+    const base = { allowWrite: [], denyRead: ["/etc/secret"], denyWrite: ["/w/.git/hooks"], allowedDomains: [], deniedDomains: ["evil.com"] };
+    const sandbox = new (RuntimeSandbox as unknown as new (m: unknown, b: unknown) => RuntimeSandbox)(manager, base);
+    await sandbox.wrap("true", { cwd: "/w", limits: { deniedDomains: ["other.com"], denyRead: ["/x"], denyWrite: ["/y"] } });
+    expect(config!.network.deniedDomains).toEqual(expect.arrayContaining(["evil.com", "other.com"]));
+    expect(config!.filesystem.denyRead).toEqual(expect.arrayContaining(["/etc/secret", "/x"]));
+    expect(config!.filesystem.denyWrite).toEqual(expect.arrayContaining(["/w/.git/hooks", "/y"]));
   });
 });
 

@@ -131,7 +131,15 @@ export class RuntimeSandbox implements CommandSandbox {
   }
 
   async wrap(command: string, opts: { cwd: string; limits?: Partial<SandboxLimits> }): Promise<WrappedCommand> {
-    const limits = merge(opts.cwd, { ...this.base, ...opts.limits, allowWrite: opts.limits?.allowWrite ?? [opts.cwd, tmpdir()] });
+    // A call may narrow what is allowed, but never drops a path or host the sandbox started out denying.
+    const limits = merge(opts.cwd, {
+      ...this.base,
+      ...opts.limits,
+      allowWrite: opts.limits?.allowWrite ?? [opts.cwd, tmpdir()],
+      denyRead: [...this.base.denyRead, ...(opts.limits?.denyRead ?? [])],
+      denyWrite: [...this.base.denyWrite, ...(opts.limits?.denyWrite ?? [])],
+      deniedDomains: [...this.base.deniedDomains, ...(opts.limits?.deniedDomains ?? [])],
+    });
     const commandId = randomBytes(16).toString("base64url");
     const wrapped = await this.manager.wrapWithSandbox(
       command,
@@ -215,7 +223,8 @@ export function scrubEnv(env: NodeJS.ProcessEnv, keep: readonly string[] = []): 
 
 /** Quote one word for a POSIX shell, or for cmd.exe on Windows. */
 export function shellQuote(word: string, platform: NodeJS.Platform = process.platform): string {
-  if (/^[A-Za-z0-9_@%+=:,./\\-]+$/.test(word)) return word;
+  // A backslash is an escape to a POSIX shell ("a\\b" is "ab"), so it is only bare on Windows.
+  if ((platform === "win32" ? /^[A-Za-z0-9_@%+=:,./\\-]+$/ : /^[A-Za-z0-9_@%+=:,./-]+$/).test(word)) return word;
   if (platform === "win32") return `"${word.replace(/"/g, '""')}"`;
   return `'${word.replace(/'/g, `'\\''`)}'`;
 }
