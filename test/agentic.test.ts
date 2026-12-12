@@ -144,6 +144,12 @@ describe("Architect agent features", () => {
     expect(done.status).toBe("succeeded");
     expect(done.comments?.[0]?.deliveredAt).toBeTruthy();
     expect((await a.knowledge("write a file please")).map((k) => k.runId)).toEqual([done.id]);
+    // Another person's plans never draw on this run.
+    expect(await a.knowledge("write a file please", "cid_someone_else")).toEqual([]);
+    const theirs = { ...done, id: "run_theirs", owner: "cid_someone_else" };
+    await a.store.save(theirs);
+    expect((await a.knowledge("write a file please", "cid_someone_else")).map((k) => k.runId)).toEqual(["run_theirs"]);
+    expect((await a.knowledge("write a file please")).map((k) => k.runId)).toEqual([done.id]);
   });
 
   it("blocks tool calls to hosts outside the run's lists", async () => {

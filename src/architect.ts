@@ -81,6 +81,8 @@ export interface ComposeOptions {
   hosts?: Score["hosts"];
   /** Use verified earlier runs of similar goals when composing. Default true. */
   knowledge?: boolean;
+  /** Whose run this is: knowledge comes only from that person's own earlier runs. */
+  owner?: string;
 }
 
 export interface PerformOptions extends ComposeOptions {
@@ -368,7 +370,7 @@ export class Architect extends EventEmitter {
     const rules = await this.projectContext();
     if (rules) prompt += `\n\nProject rules (standing instructions from the project's rule files):\n${rules}`;
     if (opts.knowledge !== false) {
-      const known = await this.knowledge(goal).catch(() => []);
+      const known = await this.knowledge(goal, opts.owner).catch(() => []);
       if (known.length) prompt += `
 
 ${knowledgePrompt(known)}`;
@@ -513,9 +515,13 @@ ${knowledgePrompt(known)}`;
     return parts.filter(Boolean).join("\n\n").slice(0, 16_000);
   }
 
-  /** Verified earlier runs that resemble a goal. */
-  async knowledge(goal: string) {
-    return relatedKnowledge(goal, await this.store.list(100));
+  /**
+   * Verified earlier runs that resemble a goal, from the same person's runs only (runs without an
+   * owner are the local operator's): one person's goals must not appear in another's plans.
+   */
+  async knowledge(goal: string, owner?: string) {
+    const runs = (await this.store.list(100)).filter((r) => (r.owner || undefined) === (owner || undefined));
+    return relatedKnowledge(goal, runs);
   }
 
   // ───────────────────────────── Perform ─────────────────────────────

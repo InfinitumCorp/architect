@@ -1003,7 +1003,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
 
       if (resource === "knowledge" && req.method === "GET") {
         const q = String(url.searchParams.get("q") ?? "").slice(0, 500);
-        return json(res, 200, q ? await architect.knowledge(q) : []);
+        return json(res, 200, q ? await architect.knowledge(q, allowed.by === "cid" ? allowed.profile?.cid : undefined) : []);
       }
 
       if (resource === "approvals") {
