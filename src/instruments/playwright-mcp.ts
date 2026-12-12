@@ -79,14 +79,21 @@ export function resolvePlaywrightMcp(): { command: string; args: string[] } {
   }
 }
 
-function hostAllowed(url: string, hosts: string[]): boolean {
-  if (!hosts.length) return true;
-  let host: string;
+/**
+ * Whether the browser may open `url`. Same rule as the built-in browser instrument: only http(s) and data: URLs,
+ * so a Score cannot read local files (file://) or browser internals (chrome://, view-source:, javascript:),
+ * and with an allowlist, http(s) hosts must be on it.
+ */
+export function hostAllowed(url: string, hosts: string[]): boolean {
+  let parsed: URL;
   try {
-    host = new URL(url).hostname.toLowerCase();
+    parsed = new URL(url);
   } catch {
     return false;
   }
+  if (!["http:", "https:", "data:"].includes(parsed.protocol)) return false;
+  if (!hosts.length || parsed.protocol === "data:") return true;
+  const host = parsed.hostname.toLowerCase();
   return hosts.some((h) => host === h.toLowerCase() || host.endsWith(`.${h.toLowerCase()}`));
 }
 
@@ -137,7 +144,7 @@ export class PlaywrightMcpInstrument implements Instrument {
     if (!this.mcpTools.has(tool)) throw new Error(`unknown browser tool ${tool}`);
     // The server's --allowed-origins also blocks requests; this refuses the navigation up front.
     if (typeof input.url === "string" && !hostAllowed(input.url, this.opts.allowedHosts ?? [])) {
-      return { text: `Navigation to ${String(input.url)} is outside the allowed hosts.`, isError: true };
+      return { text: `Navigation to ${String(input.url)} is not allowed: only http(s) or data: URLs within the allowed hosts.`, isError: true };
     }
     const result = (await this.client.callTool({ name: tool, arguments: input })) as {
       content?: { type: string; text?: string; data?: string; mimeType?: string }[];
