@@ -1437,7 +1437,10 @@ data: ${JSON.stringify(data)}
           }
           if (action === "recover") {
             if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
-            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
+            const run = await architect.store.load(id);
+            if (architect.awaitingPlanReview(run)) throw new HttpError(409, "run is waiting for plan review");
+            // recover() refuses these too, but in the background, after the caller was already told 202.
+            if (["succeeded", "rehearsed"].includes(run.status)) throw new HttpError(409, `run already finished (${run.status})`);
             const budgetUsd = budget(b.budgetUsd);
             // Answer once the run is performing again, so the caller does not read its old final status.
             await new Promise<void>((started) => background(architect.recover(id, { budgetUsd, onStarted: started }).finally(started)));

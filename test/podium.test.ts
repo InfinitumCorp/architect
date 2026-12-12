@@ -8,7 +8,16 @@ import { Architect } from '../src/architect.js';
 import { createArchitectServer } from '../src/server.js';
 import { ScriptedBrain, toolUse } from './helpers.js';
 
-let server: Server, browser: Browser, dir: string, base: string, architect: Architect;
+// Browser tests need Playwright's headless Chromium; skip them when it is not installed
+// (`npx playwright install chromium` enables them). The server checks below always run.
+let chromiumInstalled = false;
+try {
+ const probe = await chromium.launch({ headless: true });
+ await probe.close();
+ chromiumInstalled = true;
+} catch { chromiumInstalled = false; }
+
+let server: Server, browser: Browser | undefined, dir: string, base: string, architect: Architect;
 beforeAll(async () => {
  dir = await mkdtemp(path.join(tmpdir(),'conductor-podium-'));
  const brain = new ScriptedBrain({summary:'Prepare a supplier comparison',permissions:[],startUrl:null,steps:[{title:'Compare suppliers',instruction:'Compare {{supplier}} and record the result',instruments:[],checkpoint:true}],successCriteria:['Comparison recorded']},[
@@ -20,12 +29,12 @@ beforeAll(async () => {
  server = createArchitectServer({architect,token:'podium-test'});
  await new Promise<void>(r => server.listen(0,'127.0.0.1',r));
  base = `http://127.0.0.1:${(server.address() as {port:number}).port}`;
- browser = await chromium.launch({headless:true});
+ if (chromiumInstalled) browser = await chromium.launch({headless:true});
 },30000);
 afterAll(async () => { await browser?.close(); await architect?.dispose(); server?.close(); await rm(dir,{recursive:true,force:true}); });
 async function waitFor(page: Page, text: string) { await page.getByText(text,{exact:false}).first().waitFor({timeout:15000}); }
-it('composes, reviews cost, approves, verifies, saves, schedules, exports and encores through the browser', async () => {
- const page = await browser.newPage({viewport:{width:1440,height:1000}}); const errors: string[] = [];
+it.skipIf(!chromiumInstalled)('composes, reviews cost, approves, verifies, saves, schedules, exports and encores through the browser', async () => {
+ const page = await browser!.newPage({viewport:{width:1440,height:1000}}); const errors: string[] = [];
  page.on('pageerror',e => errors.push(e.message));
  await page.goto(base + '/?token=podium-test');
  await waitFor(page,'Server connected');
@@ -77,8 +86,8 @@ it('composes, reviews cost, approves, verifies, saves, schedules, exports and en
  expect(errors).toEqual([]);
  await page.close();
 },60000);
-it('recovers from an invalid API token without reloading or leaking it into the URL',async () => {
- const page = await browser.newPage();
+it.skipIf(!chromiumInstalled)('recovers from an invalid API token without reloading or leaking it into the URL',async () => {
+ const page = await browser!.newPage();
  await page.goto(base + '/?token=wrong');
  await waitFor(page,'missing or invalid bearer token');
  await page.locator('#connection').click();
@@ -91,8 +100,14 @@ it('recovers from an invalid API token without reloading or leaking it into the 
 it('serves app assets and rejects invalid lifecycle operations before accepting background work', async () => {
  for (const asset of ['app.js','app.css','manifest.webmanifest','icon.svg']) expect((await fetch(base + '/podium/' + asset)).status).toBe(200);
  const auth = {authorization:'Bearer podium-test','content-type':'application/json'};
- const runs = await (await fetch(base + '/v1/runs',{headers:auth})).json();
- expect((await fetch(base + '/v1/runs/' + runs[0].id + '/recover',{method:'POST',headers:auth,body:'{}'})).status).toBe(409);
+ // Without a browser no earlier test has finished a run, so perform one here.
+ if (!chromiumInstalled) await architect.run('Compare supplier quotes',{autonomy:'autopilot',inputs:{supplier:'Acme'}});
+ const runs = await (await fetch(base + '/v1/runs',{headers:auth})).json() as {id:string;status:string}[];
+ const finished = runs.find(r => r.status === 'succeeded' || r.status === 'rehearsed');
+ expect(finished).toBeDefined();
+ const recover = await fetch(base + '/v1/runs/' + finished!.id + '/recover',{method:'POST',headers:auth,body:'{}'});
+ expect(recover.status).toBe(409);
+ expect(JSON.stringify(await recover.json())).toContain('already finished');
  expect((await fetch(base + '/v1/runs/run_missing/cancel',{method:'POST',headers:auth,body:'{}'})).status).toBe(404);
  expect((await fetch(base + '/v1/approvals/missing',{method:'POST',headers:auth,body:'{"approved":"false"}'})).status).toBe(400);
  expect((await fetch(base + '/v1/runs/invalid')).status).toBe(401);
