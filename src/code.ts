@@ -15,7 +15,7 @@ import { Worker } from "node:worker_threads";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
 import { InputError, truncate } from "./policy.js";
-import { RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
+import { readRuleFile, RULE_FILES, toCrlf, usesCrlf } from "./instruments/workspace.js";
 import { loadRules, rulesPrompt } from "./project-rules.js";
 import { aiIgnored } from "./ignore.js";
 import { diffArgs } from "./git-diff.js";
@@ -341,7 +341,7 @@ export class CodebaseService {
   async rulesFor(paths: readonly string[]): Promise<string> {
     const parts: string[] = [];
     for (const name of RULE_FILES) {
-      const text = await readFile(path.join(this.root, name), "utf8").catch(() => "");
+      const text = await readRuleFile(this.root, name);
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 6_000)}`);
     }
     const scoped = rulesPrompt(await loadRules(this.root).catch(() => []), paths.map((p) => p.replace(/\\/g, "/")), { listOthers: false });

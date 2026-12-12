@@ -39,6 +39,19 @@ export interface WorkspaceOptions {
 
 /** Files a coding agent reads as standing project instructions (Claude Code, Cursor, Codex, Grok conventions). */
 export const RULE_FILES = ["ARCHITECT.md", "AGENTS.md", "CLAUDE.md", ".cursorrules", "GROK.md", ".github/copilot-instructions.md"];
+
+/**
+ * A rule file's text, or "" when it is missing or really lives outside the project: a cloned repo's
+ * AGENTS.md may be a link to ~/.aws/credentials, and rule text goes into every prompt. A link to
+ * another file in the project (CLAUDE.md -> AGENTS.md) still reads.
+ */
+export async function readRuleFile(root: string, name: string): Promise<string> {
+  try {
+    return await readFile(await confinedPath(root, name, "project"), "utf8");
+  } catch {
+    return "";
+  }
+}
 const SKIP_DIRS = ["node_modules", ".git", "dist", "build", ".next", ".architect", "coverage", "target", ".venv", "__pycache__"];
 const skip = (rel: string) => rel.split(/[\\/]/).some((part) => SKIP_DIRS.includes(part));
 
@@ -162,7 +175,7 @@ export class WorkspaceInstrument implements Instrument {
     const root = await this.rootFor(ctx).catch(() => this.root);
     const parts: string[] = [];
     for (const name of RULE_FILES) {
-      const text = await readFile(path.join(root, name), "utf8").catch(() => "");
+      const text = await readRuleFile(root, name);
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 8_000)}`);
     }
     // .cursor/rules and .architect/rules: always rules in full, the rest listed for the agent to read.
