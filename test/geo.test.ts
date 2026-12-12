@@ -127,6 +127,10 @@ describe("geo routing switch", () => {
       expect(readGeoSettings(file).geoRouting).toBe(true);
       await writeGeoSettings(file, false);
       expect(readGeoSettings(file).geoRouting).toBe(false);
+      // Toggles at the same moment neither collide on a temp file nor fail.
+      await Promise.all([writeGeoSettings(file, true), writeGeoSettings(file, false), writeGeoSettings(file, true)]);
+      expect(readGeoSettings(file).geoRouting).toBe(true);
+      await writeGeoSettings(file, false);
 
       const decision = gate({ autonomy: "rehearsal", risk: "write", required: "browser", granted: ["browser"] });
       expect(annotateDecision(decision)).toBe(decision);

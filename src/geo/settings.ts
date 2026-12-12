@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { atomicWrite, withFileLock } from "../fs-safe.js";
 
 /** Saved geo-routing preference. Missing or unreadable means off. */
 export interface GeoSettings {
@@ -28,7 +29,12 @@ export function readGeoSettings(file: string | undefined): GeoSettings {
 }
 
 /** Persist the toggle. Other keys in the file are kept. */
-export async function writeGeoSettings(file: string, geoRouting: boolean): Promise<void> {
+export function writeGeoSettings(file: string, geoRouting: boolean): Promise<void> {
+  // Read, change and replace as one unit: two toggles at once must not share a temp file or lose a key.
+  return withFileLock(`geo-settings:${file}`, () => writeNow(file, geoRouting));
+}
+
+async function writeNow(file: string, geoRouting: boolean): Promise<void> {
   let current: Record<string, unknown> = {};
   try {
     const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
@@ -38,7 +44,5 @@ export async function writeGeoSettings(file: string, geoRouting: boolean): Promi
   }
   current.geoRouting = geoRouting;
   await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(current, null, 2)}\n`);
-  await rename(tmp, file);
+  await atomicWrite(file, `${JSON.stringify(current, null, 2)}\n`);
 }
