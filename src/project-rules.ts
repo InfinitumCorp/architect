@@ -33,10 +33,12 @@ const unquote = (v: string) => v.trim().replace(/^["']|["']$/g, "");
 /** Parse one rule file. A file without frontmatter is an always-applied rule (Cursor's legacy behaviour). */
 export function parseRule(rel: string, text: string): ProjectRule {
   const src = text.replace(/^﻿/, "");
-  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(src);
-  if (!m) return { path: rel, description: "", globs: [], alwaysApply: true, body: src.trim() };
+  // An empty block ("---" then "---") is frontmatter too; a block with no "key:" line is a rule that
+  // merely opens with a horizontal rule, and stretching to a later "---" would drop its text.
+  const m = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n|$)/.exec(src);
+  if (!m || (m[1]?.trim() && !/^[A-Za-z][\w-]*\s*:/m.test(m[1]))) return { path: rel, description: "", globs: [], alwaysApply: true, body: src.trim() };
   const meta: Record<string, string> = {};
-  const lines = m[1]!.split(/\r?\n/);
+  const lines = (m[1] ?? "").split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const kv = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(lines[i]!);
     if (!kv) continue;

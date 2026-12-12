@@ -20,6 +20,15 @@ describe("rule frontmatter", () => {
     expect(parseRule("legacy.md", "Plain rule.")).toMatchObject({ alwaysApply: true, body: "Plain rule." });
   });
 
+  it("does not stretch an empty block or an opening horizontal rule to a later ---", () => {
+    const empty = parseRule("e.mdc", lines("---", "---", "Use tabs.", "---", "More"));
+    expect(empty.body).toBe(lines("Use tabs.", "---", "More"));
+    const rule = parseRule("hr.md", lines("---", "Use tabs.", "---", "More"));
+    expect(rule).toMatchObject({ alwaysApply: true, body: lines("---", "Use tabs.", "---", "More") });
+    const normal = parseRule("n.mdc", lines("---", "alwaysApply: true", "---", "A", "---", "B"));
+    expect(normal).toMatchObject({ alwaysApply: true, body: lines("A", "---", "B") });
+  });
+
   it("matches globs like Cursor", () => {
     const r = parseRule("r.mdc", lines("---", "globs: src/api/**, *.handler.ts", "---", "x"));
     expect(ruleMatches(r, "src/api/users.ts")).toBe(true);
