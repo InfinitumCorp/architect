@@ -338,3 +338,35 @@ describe("model configuration", () => {
     expect(hasExplicitModelConfig({ CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_AI_TOKEN: "t" })).toBe(true);
   });
 });
+
+describe("spend of unusable replies", () => {
+  it("bills a reply whose tool arguments are malformed", async () => {
+    replies["qwen3:8b"] = [chat({ content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "x", arguments: "{bad" } }] }, "length")];
+    const err = await brain("qwen3:8b").turn({ system: "s", tools: [], messages: [{ role: "user", content: "go" }] }).catch((e: unknown) => e);
+    const { spentBy } = await import("../src/usage.js");
+    expect(String(err)).toMatch(/malformed tool arguments/);
+    expect(spentBy(err)).toMatchObject({ inputTokens: 1000, outputTokens: 100 });
+  });
+
+  it("adds what a failed model spent to the next model's answer, or to the final error", async () => {
+    const { MultiModelBrain } = await import("../src/brains/providers.js");
+    const { chargeError, spentBy } = await import("../src/usage.js");
+    const spent = { inputTokens: 500, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.01 };
+    const failing: Brain = {
+      model: "a",
+      compose: async () => { throw chargeError(new Error("bad score"), spent); },
+      turn: async () => { throw chargeError(new Error("bad turn"), spent); },
+    };
+    const ok: Brain = {
+      model: "b",
+      compose: async () => { throw new Error("unused"); },
+      turn: async () => ({ content: [], stop_reason: "end_turn", usage: { ...spent, costUsd: 0.02 } }),
+    };
+    const multi = new MultiModelBrain("custom", ["a", "b"], (id) => (id === "a" ? failing : ok));
+    const out = await multi.turn({ system: "s", tools: [], messages: [{ role: "user", content: "go" }] });
+    expect(out.usage).toMatchObject({ inputTokens: 1000, outputTokens: 100, costUsd: 0.03 });
+    const allFail = new MultiModelBrain("custom", ["a", "a2"], () => failing);
+    const err = await allFail.turn({ system: "s", tools: [], messages: [{ role: "user", content: "go" }] }).catch((e: unknown) => e);
+    expect(spentBy(err)).toMatchObject({ inputTokens: 1000, costUsd: 0.02 });
+  });
+});

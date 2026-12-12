@@ -4,6 +4,7 @@ import { AnthropicCompatBrain } from "./anthropic-compat.js";
 import { GoogleBrain, googlePoolFromEnv } from "./google.js";
 import { ModelCallError, OpenAICompatBrain } from "./openai.js";
 import { loadProviders, type ProviderEntry } from "./providers-schema.js";
+import { chargeError, pricedUsage, spentBy, sumUsage, type TurnUsage } from "../usage.js";
 import type { Candidate, Tier } from "./router.js";
 
 export const DEFAULT_CUSTOM_PRIORITY = 50;
@@ -38,8 +39,10 @@ export class MultiModelBrain implements Brain {
     return this.found!.ids;
   }
 
-  private async run<T>(call: (b: Brain) => Promise<T>): Promise<T> {
+  private async run<T extends { model?: string; usage?: TurnUsage }>(call: (b: Brain) => Promise<T>): Promise<T> {
     const failures: string[] = [];
+    // What models that then failed had already spent: billed with the answer, or with the final error.
+    let lost: TurnUsage | undefined;
     const ids = await this.order();
     const ready = ids.filter((m) => (this.down.get(m) ?? 0) <= this.now());
     // With every model cooling down, try the one due back first: otherwise the router's retry after
@@ -47,14 +50,19 @@ export class MultiModelBrain implements Brain {
     const due = [...ids].sort((a, b) => (this.down.get(a) ?? 0) - (this.down.get(b) ?? 0)).slice(0, 1);
     for (const id of ready.length ? ready : due) {
       try {
-        return await call(this.make(id));
+        const out = await call(this.make(id));
+        if (!lost) return out;
+        const model = out.model ?? id;
+        return { ...out, model, usage: out.usage ? sumUsage(lost, pricedUsage(out.usage, model)) : lost };
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") throw err;
+        if (err instanceof Error && err.name === "AbortError") throw chargeError(err, lost);
+        const spent = spentBy(err);
+        if (spent) lost = sumUsage(lost, pricedUsage(spent, id));
         failures.push(err instanceof Error ? err.message : String(err));
         this.down.set(id, this.now() + COOLDOWN_MS);
       }
     }
-    throw new ModelCallError(`${this.label}: every model failed (${failures.join("; ").slice(0, 400) || "all cooling down"})`);
+    throw chargeError(new ModelCallError(`${this.label}: every model failed (${failures.join("; ").slice(0, 400) || "all cooling down"})`), lost);
   }
 
   compose(system: string, prompt: string): Promise<ComposeResult> {

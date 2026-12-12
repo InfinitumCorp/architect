@@ -354,8 +354,10 @@ export class OpenAICompatBrain implements Brain {
       }
     }
     const { res, usage, model } = reply;
+    // The reply was paid for even when it cannot be used: the error carries its spend for billing.
+    const charged = (err: ModelCallError) => chargeError(err, pricedUsage(usage, model ?? this.model));
     const choice = res.choices?.[0];
-    if (!choice?.message) throw new ModelCallError(`${this.model}: empty response`);
+    if (!choice?.message) throw charged(new ModelCallError(`${this.model}: empty response`));
     const content: ContentBlock[] = [];
     const msg = choice.message;
     if (msg.refusal) return { content: [], stop_reason: "refusal", usage, model };
@@ -365,7 +367,7 @@ export class OpenAICompatBrain implements Brain {
       try {
         input = call.function.arguments ? JSON.parse(call.function.arguments) : {};
       } catch {
-        throw new ModelCallError(`${this.model}: malformed tool arguments for ${call.function.name}`);
+        throw charged(new ModelCallError(`${this.model}: malformed tool arguments for ${call.function.name}`));
       }
       content.push({ type: "tool_use", id: call.id || `call_${content.length}`, name: call.function.name, input } as unknown as ContentBlock);
     }
