@@ -5,7 +5,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { Architect } from "../src/architect.js";
-import { encodeGeoIpList, encodeGeoSiteList, loadGeoIpList, loadGeoSiteList, type GeoIpEntry, type GeoSiteEntry } from "../src/geo/dat.js";
+import { encodeGeoIpList, encodeGeoSiteList, loadGeoIpList, loadGeoSiteList, parseIp, type GeoIpEntry, type GeoSiteEntry } from "../src/geo/dat.js";
 import { GeoHook } from "../src/geo/hook.js";
 import { geoRoutingEnabled, readGeoSettings, writeGeoSettings } from "../src/geo/settings.js";
 import { annotateDecision, gate } from "../src/policy.js";
@@ -81,6 +81,21 @@ describe("geo datasets", () => {
     expect(site.categoriesFor("re.test")).toEqual([]);
     expect(site.categoriesFor("cyber.test")).toEqual(["cyber"]);
     expect(site.categoriesFor("https://cyber.test/docs")).toEqual(["cyber"]);
+  });
+  it("reads IPv6 with a dotted IPv4 tail, and either form of an IPv4-mapped address", () => {
+    expect(parseIp("::ffff:203.0.113.10")).toEqual({ family: 4, bytes: v4("203.0.113.10") });
+    expect(parseIp("::ffff:cb00:710a")).toEqual({ family: 4, bytes: v4("203.0.113.10") });
+    expect(Array.from(parseIp("64:ff9b::1.2.3.4")!.bytes.slice(12))).toEqual([1, 2, 3, 4]);
+    expect(Array.from(parseIp("64:ff9b::1.2.3.4")!.bytes.slice(0, 4))).toEqual([0, 0x64, 0xff, 0x9b]);
+    expect(parseIp("::1.2.3.4")?.family).toBe(6);
+    expect(Array.from(parseIp("fe80::1%eth0")!.bytes.slice(14))).toEqual([0, 1]);
+  });
+
+  it("keeps a regex rule's case, where \\D and \\d mean opposite things", () => {
+    const list = loadGeoSiteList(encodeGeoSiteList([{ category: "letters", domains: [{ type: 1, value: "^\\D+\\.example\\.com$" }] }]));
+    expect(list.categoriesFor("ab.example.com")).toEqual(["letters"]);
+    expect(list.categoriesFor("42.example.com")).toEqual([]);
+    expect(list.categoriesFor(`${"a.".repeat(200)}example.com`)).toEqual([]);
   });
 });
 

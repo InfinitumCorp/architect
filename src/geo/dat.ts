@@ -101,18 +101,28 @@ export function decodeGeoSiteList(buf: Uint8Array): GeoSiteEntry[] {
 export function parseIp(input: string): { family: 4 | 6; bytes: Uint8Array } | null {
   let host = input.trim().toLowerCase();
   if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
-  const mapped = host.startsWith("::ffff:") ? host.slice("::ffff:".length) : "";
-  if (mapped && isIP(mapped) === 4) return { family: 4, bytes: ipv4Bytes(mapped) };
   if (isIP(host) === 4) return { family: 4, bytes: ipv4Bytes(host) };
-  if (isIP(host) === 6) return { family: 6, bytes: ipv6Bytes(host) };
-  return null;
+  if (isIP(host) !== 6) return null;
+  const bytes = ipv6Bytes(host);
+  // An IPv4-mapped address (::ffff:1.2.3.4, or its hex form ::ffff:102:304) is that IPv4 address.
+  if (bytes.subarray(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
+    return { family: 4, bytes: bytes.slice(12) };
+  }
+  return { family: 6, bytes };
 }
 
 function ipv4Bytes(ip: string): Uint8Array {
   return Uint8Array.from(ip.split(".").map((p) => Number(p)));
 }
 
-function ipv6Bytes(ip: string): Uint8Array {
+function ipv6Bytes(address: string): Uint8Array {
+  // A dotted IPv4 tail ("64:ff9b::1.2.3.4") is the last two groups.
+  let ip = address.replace(/%.*$/, "");
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(1).map(Number) as [number, number, number, number];
+    ip = `${ip.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
   const [head, tail] = ip.split("::");
   const left = head ? head.split(":").filter(Boolean) : [];
   const right = tail ? tail.split(":").filter(Boolean) : [];
@@ -225,7 +235,9 @@ export class GeoSiteList {
       if (!entry.category) return;
       const hit = { category: entry.category, order };
       for (const domain of entry.domains) {
-        const value = domain.value.trim().toLowerCase();
+        // A regex keeps its case: lowercasing would turn \D, \S, \W and \B into their opposites.
+        const raw = domain.value.trim();
+        const value = domain.type === REGEX ? raw : raw.toLowerCase();
         if (!value) continue;
         if (domain.type === FULL) addHit(this.full, value, hit);
         else if (domain.type === ROOT) addHit(this.root, value, hit);
@@ -243,7 +255,8 @@ export class GeoSiteList {
 
   categoriesFor(domain: string): string[] {
     const host = normalizeDomain(domain);
-    if (!host) return [];
+    // No real host name is longer; a longer one would only give regex rules more to backtrack on.
+    if (!host || host.length > 253) return [];
     const matched = new Map<string, number>();
     const take = (hits?: SiteHit[]) => {
       if (!hits) return;
