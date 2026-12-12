@@ -23,8 +23,19 @@ const PRICES: Record<string, [number, number, number, number]> = {
   "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
 };
 
+/**
+ * Prices a model id. Exact ids first; then the known id inside a decorated one ("anthropic/…",
+ * a dated snapshot, a "[1m]" suffix, "us.anthropic.…-v1:0") so a cheaper model is not billed — and
+ * a budget not exhausted — at the default rate. Unknown models are priced at the default.
+ */
 export function priceFor(model: string): [number, number, number, number] {
-  return PRICES[model] ?? PRICES["claude-opus-5-5"]!;
+  const exact = PRICES[model];
+  if (exact) return exact;
+  const id = String(model ?? "").toLowerCase();
+  const known = Object.keys(PRICES)
+    .filter((k) => new RegExp(`(?:^|[^a-z0-9])${k.replace(/-/g, "\\-")}(?![0-9])`).test(id))
+    .sort((a, b) => b.length - a.length)[0];
+  return PRICES[known ?? "claude-opus-5-5"]!;
 }
 
 export function emptyUsage(): RunUsage {
