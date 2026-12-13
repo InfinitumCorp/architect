@@ -1,3 +1,5 @@
+import { ScoreLibrary } from "../library.js";
+import { InputError } from "../policy.js";
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
 
@@ -61,5 +63,37 @@ export class DurableRunStore implements RunStoreLike {
     const data = await this.storage.get<Uint8Array>(`file:${runId}:${safeRel(rel)}`);
     if (!data) throw new Error(`file ${rel} not found for ${runId}`);
     return data;
+  }
+}
+
+/** Under the 2 MB a Durable Object value may hold. */
+const MAX_SCORE_BYTES = 1_000_000;
+
+/** Saved Scores of the hosted Worker, kept in the Conductor Durable Object's own storage. */
+export class DurableScoreLibrary extends ScoreLibrary {
+  constructor(private storage: KvStorage & { delete(key: string): Promise<unknown> }) {
+    super("durable-object/scores");
+  }
+
+  private key(name: string) {
+    this.checkName(name);
+    return `score:${name}`;
+  }
+
+  protected override async write(name: string, text: string) {
+    if (new TextEncoder().encode(text).byteLength > MAX_SCORE_BYTES) throw new InputError("this Score is too large to save here (1 MB at most)");
+    await this.storage.put(this.key(name), text);
+  }
+
+  protected override async read(name: string) {
+    return (await this.storage.get<string>(this.key(name))) ?? null;
+  }
+
+  protected override async names() {
+    return [...(await this.storage.list<string>({ prefix: "score:" })).keys()].map((k) => k.slice("score:".length));
+  }
+
+  protected override async erase(name: string) {
+    await this.storage.delete(this.key(name));
   }
 }

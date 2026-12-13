@@ -22,7 +22,7 @@ import { OpenAICompatBrain } from "./brains/openai.js";
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_BASE_URL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
 import { budgetedAI } from "./brains/ai-budget.mjs";
 import { langfuseFromEnv, tracedAI } from "./brains/ai-langfuse.mjs";
-import { DurableRunStore } from "./stores/durable.js";
+import { DurableRunStore, DurableScoreLibrary } from "./stores/durable.js";
 import { conjureRoutesFromEnv } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv } from "./search/search.mjs";
@@ -38,7 +38,7 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
-import { listLimit } from "./policy.js";
+import { InputError, listLimit, NotFoundError } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -246,6 +246,7 @@ export default {
 export class Conductor extends DurableObject<Env> {
   private architect?: Architect;
   private running = new Set<Promise<unknown>>();
+  private library?: DurableScoreLibrary;
 
   private get arch(): Architect {
     if (this.architect) return this.architect;
@@ -445,15 +446,51 @@ export class Conductor extends DurableObject<Env> {
         }
       }
 
-      if (["scores", "schedules", "signals"].includes(resource ?? "")) {
+      if (resource === "scores") {
+        // Saved Scores are shared by the people who were let in; never open to guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        const library = (this.library ??= new DurableScoreLibrary(this.ctx.storage));
+        if (req.method === "GET" && !id) return json(200, await library.list());
+        if (req.method === "GET" && !action) return json(200, await library.get(id!));
+        if (req.method === "POST" && id === "import" && !action) return json(201, await library.import(await body()));
+        if (req.method === "POST" && !id) {
+          const b = await body();
+          if (typeof b.runId !== "string" || !b.runId) throw new HttpError(400, "runId is required");
+          const run = await a.store.load(b.runId);
+          const saved = await library.save(String(b.name ?? ""), run.score, {
+            description: b.description ? String(b.description) : undefined,
+            author: b.author ? String(b.author) : undefined,
+          });
+          return json(201, saved);
+        }
+        if (req.method === "POST" && id && action === "play") {
+          const b = await body();
+          const saved = await library.get(id);
+          const run = await a.prepare(saved.score, {
+            owner: req.headers.get(CID_HEADER) || undefined,
+            inputs: stringMap(b.inputs),
+            autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
+            budgetUsd: budget(b.budgetUsd),
+            source: `score:${id}`,
+          });
+          this.background(a.perform(run));
+          return json(202, run);
+        }
+        if (req.method === "DELETE" && id && !action) {
+          await library.remove(id);
+          return json(200, { ok: true });
+        }
+      }
+
+      if (["schedules", "signals"].includes(resource ?? "")) {
         throw new HttpError(501, `/v1/${resource} is not in the hosted edition yet; use \`architect serve\``);
       }
       throw new HttpError(404, "not found");
     } catch (err) {
       const status =
         err instanceof HttpError ? err.status
-        : err instanceof SyntaxError || (err as Error)?.name === "ZodError" ? 400
-        : /not found/i.test((err as Error)?.message ?? "") ? 404
+        : err instanceof SyntaxError || err instanceof InputError || (err as Error)?.name === "ZodError" ? 400
+        : err instanceof NotFoundError || /not found/i.test((err as Error)?.message ?? "") ? 404
         : 500;
       if (status === 500) console.error("[architect]", err);
       let message = err instanceof Error ? err.message : String(err);

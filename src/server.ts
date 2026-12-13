@@ -1504,7 +1504,7 @@ data: ${JSON.stringify(data)}
       if (resource === "scores") {
         if (req.method === "GET" && !id) return json(res, 200, await library.list());
         if (req.method === "GET" && id && !action) return json(res, 200, await library.get(id));
-        if (req.method === "POST" && id === "import") return json(res, 201, await library.import(await body(req)));
+        if (req.method === "POST" && id === "import" && !action) return json(res, 201, await library.import(await body(req)));
         if (req.method === "POST" && !id) {
           const b = await body(req);
           const run = await architect.store.load(String(b.runId ?? ""));
@@ -1518,6 +1518,8 @@ data: ${JSON.stringify(data)}
           const b = await body(req);
           const saved = await library.get(id);
           const run = await architect.prepare(saved.score, {
+            // As with any run, the signed-in person owns it.
+            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
             budgetUsd: budget(b.budgetUsd),
