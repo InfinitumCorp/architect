@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import type { Autonomy, Permission, Signal } from "./types.js";
+import { now } from "./policy.js";
+import { PERMISSIONS, type Autonomy, type Permission, type Signal } from "./types.js";
 
 /**
  * "Triggered by the ecosystem": a signal from Spectre, [HRVST], Cumulus://Cloud or METATRON¹⁰⁰
@@ -61,12 +62,54 @@ function fill(template: string, signal: Signal): string {
   });
 }
 
+/** The signal a `POST /v1/signals/:product` body describes. */
+export function signalFrom(product: string, body: Record<string, unknown>): Signal {
+  const { payload } = body;
+  return {
+    product,
+    type: String(body.type ?? "event"),
+    payload: (typeof payload === "object" && payload && !Array.isArray(payload) ? payload : {}) as Record<string, unknown>,
+    receivedAt: now(),
+  };
+}
+
+const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
+
+function isRule(r: unknown): r is TriggerRule {
+  if (!r || typeof r !== "object") return false;
+  const { product, type, goal, autonomy, permissions, startUrl } = r as Record<string, unknown>;
+  return (
+    typeof product === "string" && typeof type === "string" && typeof goal === "string" && Boolean(product && type && goal) &&
+    (autonomy === undefined || AUTONOMY.includes(autonomy as Autonomy)) &&
+    (permissions === undefined || (Array.isArray(permissions) && permissions.every((p) => PERMISSIONS.includes(p as Permission)))) &&
+    (startUrl === undefined || typeof startUrl === "string")
+  );
+}
+
 export class TriggerRouter {
   constructor(public rules: TriggerRule[] = DEFAULT_TRIGGERS) {}
 
   static async fromFile(file: string): Promise<TriggerRouter> {
     if (!existsSync(file)) return new TriggerRouter();
     return new TriggerRouter(JSON.parse(await readFile(file, "utf8")) as TriggerRule[]);
+  }
+
+  /**
+   * Rules from a JSON setting (the hosted Worker has no rules file); unset keeps the defaults.
+   * A rule that cannot be read is an error: it must not fall back to rules the owner replaced.
+   */
+  static fromJson(json: string | undefined): TriggerRouter {
+    if (!json?.trim()) return new TriggerRouter();
+    let rules: unknown;
+    try {
+      rules = JSON.parse(json);
+    } catch {
+      rules = undefined;
+    }
+    if (!Array.isArray(rules) || !rules.every(isRule)) {
+      throw new Error("ARCHITECT_TRIGGERS must be a JSON array of rules: { product, type, goal, autonomy?, permissions?, startUrl? }");
+    }
+    return new TriggerRouter(rules);
   }
 
   match(signal: Signal): (Omit<TriggerRule, "goal" | "product" | "type"> & { goal: string }) | undefined {

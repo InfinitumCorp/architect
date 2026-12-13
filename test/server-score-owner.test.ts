@@ -1,4 +1,4 @@
-/** `architect serve`: a run played from a saved Score belongs to the signed-in person who played it. */
+/** `architect serve`: a run played from a Score or started by a signal belongs to the signed-in person. */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -46,5 +46,13 @@ describe("architect serve: Score playback", () => {
     const played = await post("/v1/scores/look/play", {});
     expect(played.status).toBe(202);
     expect(played.body.owner).toBe("owner");
+  });
+});
+
+describe("architect serve: signals", () => {
+  it("records the signed-in person as the owner of the run a signal starts", async () => {
+    const out = (await post("/v1/signals/spectre", { type: "renewal_risk", payload: { account: "Acme" } })).body as unknown as { runId: string };
+    const run = (await (await fetch(`${base}/v1/runs/${out.runId}`, { headers: { authorization: "Bearer owner-token" } })).json()) as { owner?: string };
+    expect(run.owner).toBe("owner");
   });
 });

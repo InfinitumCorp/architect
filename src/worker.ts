@@ -44,6 +44,7 @@ import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js"
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { actorName, guestCookie, guestFromCookie } from "./guest-access.js";
+import { signalFrom, TriggerRouter } from "./triggers.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
@@ -75,6 +76,8 @@ export interface Env {
   ARCHITECT_GITHUB_REPOS?: string;
   /** Signs GitHub's pull_request webhook (Bugbot-style review). Unset: /github/webhook answers 404. */
   GITHUB_WEBHOOK_SECRET?: string;
+  /** Rules for /v1/signals as a JSON array (as in architect.triggers.json). Unset: the built-in ones. */
+  ARCHITECT_TRIGGERS?: string;
   /** R2 bucket architect-downloads: Architect Desktop builds served at /download. */
   DOWNLOADS?: DownloadBucket;
   /** Per-address limit on the free model at /free/v1 (src/free.ts). */
@@ -482,7 +485,24 @@ export class Conductor extends DurableObject<Env> {
         }
       }
 
-      if (["schedules", "signals"].includes(resource ?? "")) {
+      if (resource === "signals" && id && !action && req.method === "POST") {
+        // A signal starts a run with the permissions of its rule; never for guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        const signal = signalFrom(id, await body());
+        const match = TriggerRouter.fromJson(this.env.ARCHITECT_TRIGGERS).match(signal);
+        if (!match) return json(202, { accepted: true, started: false, reason: "no trigger rule matches" });
+        const run = await a.start(match.goal, {
+          autonomy: match.autonomy ?? "accompaniment",
+          permissions: match.permissions,
+          startUrl: match.startUrl,
+          trigger: signal,
+          owner: req.headers.get(CID_HEADER) || undefined,
+        });
+        this.background(a.perform(run));
+        return json(202, { accepted: true, started: true, runId: run.id });
+      }
+
+      if (resource === "schedules") {
         throw new HttpError(501, `/v1/${resource} is not in the hosted edition yet; use \`architect serve\``);
       }
       throw new HttpError(404, "not found");

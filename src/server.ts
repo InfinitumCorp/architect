@@ -8,7 +8,7 @@ import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Architect, PerformOptions } from "./architect.js";
-import { TriggerRouter } from "./triggers.js";
+import { signalFrom, TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { ScheduleStore, validateSchedule } from "./schedules.js";
 import { isLoopbackAddress, openRequestProblem } from "./open-guard.js";
@@ -25,7 +25,7 @@ import { withConnections } from "./connections.js";
 import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
-import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
+import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 import { actorName, GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
@@ -1606,13 +1606,7 @@ data: ${JSON.stringify(data)}
       }
 
       if (resource === "signals" && id && req.method === "POST") {
-        const b = await body(req);
-        const signal: Signal = {
-          product: id,
-          type: String(b.type ?? "event"),
-          payload: (typeof b.payload === "object" && b.payload ? b.payload : {}) as Record<string, unknown>,
-          receivedAt: now(),
-        };
+        const signal = signalFrom(id, await body(req));
         const match = triggers.match(signal);
         if (!match) return json(res, 202, { accepted: true, started: false, reason: "no trigger rule matches" });
         const run = await architect.start(match.goal, {
@@ -1620,6 +1614,8 @@ data: ${JSON.stringify(data)}
           permissions: match.permissions,
           startUrl: match.startUrl,
           trigger: signal,
+          // As with any run, a signed-in person owns what they start.
+          owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
         });
         background(architect.perform(run));
         return json(res, 202, { accepted: true, started: true, runId: run.id });
