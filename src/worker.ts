@@ -47,6 +47,7 @@ import { actorName, guestCookie, guestFromCookie } from "./guest-access.js";
 import { Scheduler, scheduleFromRequest } from "./schedules.js";
 import { signalFrom, TriggerRouter } from "./triggers.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
+import { requestText } from "./read-capped.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
@@ -109,6 +110,10 @@ function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | unde
 const GUEST_HEADER = "x-architect-caller-guest";
 /** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `architect serve`). */
 const CID_HEADER = "x-architect-caller-cid";
+
+// Request body caps, the same as `architect serve`.
+const MAX_BODY = 1_000_000;
+const MAX_RUN_BODY = 25_000_000;
 
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -213,25 +218,32 @@ export default {
       if (guest && /^\/v1\/(downloads|openclaw)(\/|$)/.test(url.pathname)) return json(401, { error: "Sign in with Cumulus ID." });
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
+      // The add-on routes below read a JSON body whole, so it is capped before they see it.
+      let addOn: Request = req;
+      if (req.method === "POST" && /^\/v1\/(conjure|openclaw|search)(\/|$)/.test(url.pathname)) {
+        const text = await requestText(req, MAX_BODY);
+        if (text === null) return json(413, { error: "body too large" });
+        addOn = new Request(req.url, { method: "POST", headers: req.headers, body: text });
+      }
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
       conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" });
-      const forecast = await conjureRoute(req, { user: "operator" });
+      const forecast = await conjureRoute(addOn, { user: "operator" });
       if (forecast) return forecast;
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
       clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" });
-      const claw = await clawRoute(req, { user: "operator" });
+      const claw = await clawRoute(addOn, { user: "operator" });
       if (claw) return claw;
       // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
       if (url.pathname === "/v1/search/deep") {
         deepRoute ??= deepSearchRoute(env as unknown as Record<string, string | undefined>);
-        const deep = await deepRoute(req);
+        const deep = await deepRoute(addOn);
         if (deep) return deep;
       }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
       searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
-      const found = await searchRoute(req, { user: "operator" });
+      const found = await searchRoute(addOn, { user: "operator" });
       if (found) return found;
-      const forward = new Request(req);
+      const forward = new Request(addOn);
       forward.headers.delete(GUEST_HEADER);
       if (guest) forward.headers.set(GUEST_HEADER, guest);
       forward.headers.delete(CID_HEADER);
@@ -343,8 +355,9 @@ export class Conductor extends DurableObject<Env> {
         if (!(await mine(runId))) throw new HttpError(404, "run not found");
       };
       const actor = (claimed: unknown) => actorName({ cid: req.headers.get(CID_HEADER) || undefined, guest: Boolean(guest) }, claimed);
-      const body = async (): Promise<Record<string, unknown>> => {
-        const text = await req.text();
+      const body = async (limit = MAX_BODY): Promise<Record<string, unknown>> => {
+        const text = await requestText(req, limit);
+        if (text === null) throw new HttpError(413, "body too large");
         if (!text) return {};
         const parsed = JSON.parse(text) as unknown;
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
@@ -369,7 +382,8 @@ export class Conductor extends DurableObject<Env> {
           return json(200, (await a.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
         }
         if (req.method === "POST") {
-          const b = await body();
+          // Room for attached images.
+          const b = await body(MAX_RUN_BODY);
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
           const parsed = parseGoal(String(b.goal ?? ""));
           const goal = parsed.goal;
@@ -485,7 +499,8 @@ export class Conductor extends DurableObject<Env> {
         const library = this.scores;
         if (req.method === "GET" && !id) return json(200, await library.list());
         if (req.method === "GET" && !action) return json(200, await library.get(id!));
-        if (req.method === "POST" && id === "import" && !action) return json(201, await library.import(await body()));
+        // Above the store's 1 MB, so a package near that limit imports and a larger one gets the store's message.
+        if (req.method === "POST" && id === "import" && !action) return json(201, await library.import(await body(2 * MAX_BODY)));
         if (req.method === "POST" && !id) {
           const b = await body();
           if (typeof b.runId !== "string" || !b.runId) throw new HttpError(400, "runId is required");

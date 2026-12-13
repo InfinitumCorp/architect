@@ -13,6 +13,7 @@
 import { budgetedAI } from "./brains/ai-budget.mjs";
 import { langfuseFromEnv, tracedAI } from "./brains/ai-langfuse.mjs";
 import { DEFAULT_WORKERS_AI_MODEL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
+import { requestText } from "./read-capped.js";
 
 export const FREE_PREFIX = "/free/v1";
 /** Where local builds reach the free model. Override with ARCHITECT_FREE_URL, or turn it off with ARCHITECT_FREE=off. */
@@ -64,8 +65,8 @@ export async function freeModel(
   if (env.FREE_RATE && !(await env.FREE_RATE.limit({ key: who })).success) {
     return error(429, "Too many requests to the free model. Wait a minute, or add your own model key.", { "retry-after": "60" });
   }
-  const text = await req.text();
-  if (text.length > MAX_BODY) return error(413, "The request is too large for the free model.");
+  const text = await requestText(req, MAX_BODY);
+  if (text === null) return error(413, "The request is too large for the free model.");
   let body: Record<string, unknown>;
   try {
     body = JSON.parse(text) as Record<string, unknown>;
