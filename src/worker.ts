@@ -43,6 +43,7 @@ import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/p
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
+import { guestCookie, guestFromCookie } from "./guest-access.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
@@ -99,6 +100,11 @@ function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | unde
   if (!apiLimiterState || apiLimiterState.limit !== limit) apiLimiterState = { limit, hits: new FixedWindowRateLimiter({ limit }) };
   return apiLimiterState.hits;
 }
+
+/** Set by the Worker (never taken from the client) to tell the Conductor a request is a guest's. */
+const GUEST_HEADER = "x-architect-caller-guest";
+/** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `architect serve`). */
+const CID_HEADER = "x-architect-caller-cid";
 
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -175,13 +181,16 @@ export default {
     if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
       // People: a Cumulus ID listed in ARCHITECT_CID_OWNERS. Machines: ARCHITECT_API_TOKEN.
       // The hosted edition never runs open: neither configured means no API.
+      const sentId = req.headers.get("x-architect-guest") ?? "";
+      // The cookie only counts for reads: EventSource and <img> cannot send the header.
+      const guestId = sentId || (req.method === "GET" ? guestFromCookie(req.headers.get("cookie")) : "");
       const access = await checkAccess(presentedToken(req.headers.get("authorization"), url), {
         apiToken: env.ARCHITECT_API_TOKEN,
         owners: cidOwners(env.ARCHITECT_CID_OWNERS),
         verify: cidVerifier(env),
         tokenMatches: sameToken,
         // Signing in is optional; ARCHITECT_REQUIRE_SIGNIN=1 brings the gate back. Guests share the per-address rate limit below.
-        guest: (env as unknown as Record<string, string | undefined>).ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: req.headers.get("x-architect-guest") ?? "" },
+        guest: (env as unknown as Record<string, string | undefined>).ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: guestId },
       });
       if (!access.ok) return json(access.status, { error: access.error });
       const limiter = apiLimiterFor(env.ARCHITECT_RATE_LIMIT_PER_MIN);
@@ -195,6 +204,9 @@ export default {
           });
         }
       }
+      const guest = access.by === "guest" ? access.guestId : undefined;
+      // Publishing a public download and tasking the owner's OpenClaw agent are never for guests.
+      if (guest && /^\/v1\/(downloads|openclaw)(\/|$)/.test(url.pathname)) return json(401, { error: "Sign in with Cumulus ID." });
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
@@ -215,7 +227,16 @@ export default {
       searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
       const found = await searchRoute(req, { user: "operator" });
       if (found) return found;
-      return env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(req);
+      const forward = new Request(req);
+      forward.headers.delete(GUEST_HEADER);
+      if (guest) forward.headers.set(GUEST_HEADER, guest);
+      forward.headers.delete(CID_HEADER);
+      if (access.by === "cid" && access.profile?.cid) forward.headers.set(CID_HEADER, access.profile.cid);
+      const answer = await env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(forward);
+      if (!guest || !sentId || guest !== `guest:${sentId.toLowerCase()}`) return answer;
+      const withCookie = new Response(answer.body, answer);
+      withCookie.headers.append("set-cookie", guestCookie(sentId.toLowerCase()));
+      return withCookie;
     }
     return env.ASSETS.fetch(req);
   },
@@ -284,6 +305,12 @@ export class Conductor extends DurableObject<Env> {
     const [, resource, id, action, file] = url.pathname.split("/").filter(Boolean);
     try {
       const a = this.arch;
+      // A guest sees and changes only their own runs; another run answers like one that does not exist.
+      const guest = req.headers.get(GUEST_HEADER) || undefined;
+      const mine = async (runId: string): Promise<boolean> => !guest || (await a.store.load(runId)).owner === guest;
+      const requireMine = async (runId: string) => {
+        if (!(await mine(runId))) throw new HttpError(404, "run not found");
+      };
       const body = async (): Promise<Record<string, unknown>> => {
         const text = await req.text();
         if (!text) return {};
@@ -301,7 +328,11 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "models" && req.method === "GET") return json(200, { ...a.models(), files: false, shell: false, labyrinth: Boolean(this.env.LBRNTH_ENDPOINT), revenueUrl: this.env.REVENUE_URL || undefined });
 
       if (resource === "runs" && !id) {
-        if (req.method === "GET") return json(200, await a.store.list(listLimit(url.searchParams.get("limit"))));
+        if (req.method === "GET") {
+          const limit = listLimit(url.searchParams.get("limit"));
+          if (!guest) return json(200, await a.store.list(limit));
+          return json(200, (await a.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+        }
         if (req.method === "POST") {
           const b = await body();
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
@@ -314,6 +345,8 @@ export class Conductor extends DurableObject<Env> {
           const hosts = { allow: hostList(hostsIn.allow), block: hostList(hostsIn.block) };
           const startOpts = {
             autonomy,
+            // The owner keys the run's browser session and records; the operator's token leaves it unset.
+            owner: guest ?? (req.headers.get(CID_HEADER) || undefined),
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
             permissions: permissions(b.permissions),
@@ -325,6 +358,7 @@ export class Conductor extends DurableObject<Env> {
             images: b.images as PerformOptions["images"],
           };
           // A follow-up continues an earlier run in the same session, carrying its outcome as context.
+          if (typeof b.followUp === "string" && b.followUp) await requireMine(b.followUp);
           const run = await (typeof b.followUp === "string" && b.followUp
             ? a.followUp(b.followUp, goal, startOpts)
             : a.start(goal, startOpts)
@@ -338,6 +372,7 @@ export class Conductor extends DurableObject<Env> {
       }
 
       if (resource === "runs" && id) {
+        await requireMine(id);
         if (req.method === "GET" && !action) return json(200, await a.store.load(id));
         if (req.method === "GET" && action === "walkthrough") {
           const md = walkthrough(await a.store.load(id));
@@ -389,13 +424,20 @@ export class Conductor extends DurableObject<Env> {
 
       if (resource === "knowledge" && req.method === "GET") {
         const q = String(url.searchParams.get("q") ?? "").slice(0, 500);
-        return json(200, q ? await a.knowledge(q) : []);
+        // Earlier runs' knowledge spans everyone's work.
+        return json(200, q && !guest ? await a.knowledge(q) : []);
       }
 
       if (resource === "approvals") {
-        if (req.method === "GET" && !id) return json(200, a.pendingApprovals);
+        if (req.method === "GET" && !id) {
+          const pending = a.pendingApprovals;
+          const visible = await Promise.all(pending.map((p) => mine(p.runId)));
+          return json(200, pending.filter((_, i) => visible[i]));
+        }
         if (req.method === "POST" && id) {
           const b = await body();
+          const target = a.pendingApprovals.find((p) => p.id === id);
+          if (guest && !(target && (await mine(target.runId)))) throw new HttpError(404, "no pending approval with that id");
           const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: b.by ? String(b.by) : "api" });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(200, { ok: true });

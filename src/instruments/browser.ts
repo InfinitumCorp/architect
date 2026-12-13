@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { isGuestOwner } from "../guest-access.js";
 import { classifyByLabel, truncate } from "../policy.js";
 import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
@@ -59,6 +60,16 @@ const SNAPSHOT_SCRIPT = () => {
   return { elements: lines, text };
 };
 
+/** Which session a call belongs to. */
+type Caller = Pick<ToolContext, "runId" | "owner">;
+
+/** One owner's cookies, storage and tab. Nothing here is visible to another owner's runs. */
+interface Session {
+  context?: Promise<BrowserContext>;
+  page?: Page;
+  runs: Set<string>;
+}
+
 /**
  * Visual control of any web interface through Playwright.
  * Elements are addressed by refs from `browser_snapshot`, never by guessed coordinates.
@@ -67,9 +78,9 @@ export class BrowserInstrument implements Instrument {
   name = "browser";
   description =
     "A real Chromium browser. Navigate, read pages, click, type, select and take screenshots. Use when a task needs a website or web app that has no direct integration.";
-  private browser?: Browser;
-  private context?: BrowserContext;
-  private page?: Page;
+  private browser?: Promise<Browser>;
+  /** By run owner ("" is the operator of a single-user install). */
+  private sessions = new Map<string, Session>();
 
   constructor(private opts: BrowserInstrumentOptions = {}) {}
 
@@ -98,7 +109,7 @@ export class BrowserInstrument implements Instrument {
         required: ["ref"],
       },
       permission: "browser",
-      risk: (input) => this.classifyRef(String(input.ref)),
+      risk: (input, ctx) => this.classifyRef(String(input.ref), ctx),
     },
     {
       name: "browser_type",
@@ -168,29 +179,45 @@ export class BrowserInstrument implements Instrument {
     },
   ];
 
-  private async ensurePage(): Promise<Page> {
-    if (this.page && !this.page.isClosed()) return this.page;
+  private async ensurePage(caller?: Caller): Promise<Page> {
+    const owner = caller?.owner ?? "";
+    let session = this.sessions.get(owner);
+    if (!session) this.sessions.set(owner, (session = { runs: new Set() }));
+    if (caller) session.runs.add(caller.runId);
+    if (session.page && !session.page.isClosed()) return session.page;
+    const used = this.launched();
     try {
-      return await this.openPage();
+      return await this.openPage(owner, session);
     } catch {
       // The browser or its session died (crash, idle timeout on a hosted browser): start a fresh one.
-      await this.browser?.close().catch(() => {});
-      this.browser = undefined;
-      this.context = undefined;
-      return await this.openPage();
+      // Unless another owner's call already did, in which case use that one.
+      if (this.browser === used) await this.closeBrowser();
+      return await this.openPage(owner, session);
     }
   }
 
-  private async openPage(): Promise<Page> {
-    this.browser ??= this.opts.launch ? await this.opts.launch() : await chromium.launch({ headless: this.opts.headless ?? true });
-    const storageState =
-      this.opts.storageStatePath && existsSync(this.opts.storageStatePath) ? this.opts.storageStatePath : undefined;
-    this.context ??= await this.browser.newContext({
+  private async openPage(owner: string, session: Session): Promise<Page> {
+    const browser = await this.launched();
+    // The prepared signed-in session belongs to the person who runs this server, never to a guest.
+    const path = isGuestOwner(owner) ? undefined : this.opts.storageStatePath;
+    session.context ??= browser.newContext({
       viewport: this.opts.viewport ?? { width: 1280, height: 860 },
-      storageState,
+      storageState: path && existsSync(path) ? path : undefined,
     });
-    this.page = await this.context.newPage();
-    return this.page;
+    session.page = await (await session.context).newPage();
+    return session.page;
+  }
+
+  /** One shared browser process, started once however many calls arrive together. */
+  private launched(): Promise<Browser> {
+    return (this.browser ??= this.opts.launch ? this.opts.launch() : chromium.launch({ headless: this.opts.headless ?? true }));
+  }
+
+  private async closeBrowser() {
+    const browser = this.browser;
+    this.browser = undefined;
+    for (const session of this.sessions.values()) session.context = session.page = undefined;
+    await browser?.then((b) => b.close()).catch(() => {});
   }
 
   private locator(page: Page, ref: string) {
@@ -198,9 +225,9 @@ export class BrowserInstrument implements Instrument {
     return page.locator(`[data-architect-ref="${ref}"]`).first();
   }
 
-  private async classifyRef(ref: string) {
+  private async classifyRef(ref: string, caller?: Caller) {
     try {
-      const page = await this.ensurePage();
+      const page = await this.ensurePage(caller);
       const el = this.locator(page, ref);
       const label = await el.evaluate((node) => {
         const h = node as HTMLInputElement;
@@ -224,7 +251,7 @@ export class BrowserInstrument implements Instrument {
   }
 
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
-    const page = await this.ensurePage();
+    const page = await this.ensurePage(ctx);
     switch (tool) {
       case "browser_navigate": {
         const url = String(input.url);
@@ -314,14 +341,25 @@ export class BrowserInstrument implements Instrument {
   }
 
   async handoff(ctx: ToolContext): Promise<Record<string, string>> {
-    if (!this.context || !this.page) return {};
-    await ctx.putFile("handoff/browser-state.json", JSON.stringify(await this.context.storageState(), null, 2));
-    await ctx.putFile("handoff/last-screen.png", await this.page.screenshot());
-    return { url: this.page.url(), storageState: "handoff/browser-state.json", screenshot: "handoff/last-screen.png" };
+    const session = this.sessions.get(ctx.owner ?? "");
+    if (!session?.context || !session.page) return {};
+    const context = await session.context;
+    await ctx.putFile("handoff/browser-state.json", JSON.stringify(await context.storageState(), null, 2));
+    await ctx.putFile("handoff/last-screen.png", await session.page.screenshot());
+    return { url: session.page.url(), storageState: "handoff/browser-state.json", screenshot: "handoff/last-screen.png" };
+  }
+
+  /** A guest's session ends with their last run, so a shared browser does not collect contexts. */
+  async endRun(runId: string) {
+    for (const [owner, session] of this.sessions) {
+      if (!session.runs.delete(runId) || session.runs.size || !isGuestOwner(owner)) continue;
+      this.sessions.delete(owner);
+      await session.context?.then((c) => c.close()).catch(() => {});
+    }
   }
 
   async dispose() {
-    await this.browser?.close().catch(() => {});
-    this.browser = this.context = this.page = undefined;
+    await this.closeBrowser();
+    this.sessions.clear();
   }
 }
