@@ -22,7 +22,7 @@ import { OpenAICompatBrain } from "./brains/openai.js";
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_BASE_URL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
 import { budgetedAI } from "./brains/ai-budget.mjs";
 import { langfuseFromEnv, tracedAI } from "./brains/ai-langfuse.mjs";
-import { DurableRunStore, DurableScoreLibrary } from "./stores/durable.js";
+import { DurableRunStore, DurableScheduleStore, DurableScoreLibrary } from "./stores/durable.js";
 import { conjureRoutesFromEnv } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv } from "./search/search.mjs";
@@ -44,6 +44,7 @@ import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js"
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { actorName, guestCookie, guestFromCookie } from "./guest-access.js";
+import { Scheduler, scheduleFromRequest } from "./schedules.js";
 import { signalFrom, TriggerRouter } from "./triggers.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
@@ -250,6 +251,16 @@ export class Conductor extends DurableObject<Env> {
   private architect?: Architect;
   private running = new Set<Promise<unknown>>();
   private library?: DurableScoreLibrary;
+  private scheduleStore?: DurableScheduleStore;
+  private scheduler?: Scheduler;
+
+  private get scores(): DurableScoreLibrary {
+    return (this.library ??= new DurableScoreLibrary(this.ctx.storage));
+  }
+
+  private get schedules(): DurableScheduleStore {
+    return (this.scheduleStore ??= new DurableScheduleStore(this.ctx.storage));
+  }
 
   private get arch(): Architect {
     if (this.architect) return this.architect;
@@ -300,8 +311,24 @@ export class Conductor extends DurableObject<Env> {
     void this.ctx.storage.setAlarm(Date.now() + 20_000);
   }
 
+  /**
+   * The object's one alarm also drives Autopilot schedules: while any is enabled it wakes once a
+   * minute, starts those that are due and sets itself again. Times are UTC on Workers.
+   */
   async alarm() {
-    if (this.running.size) await this.ctx.storage.setAlarm(Date.now() + 20_000);
+    let scheduled = true; // if the schedules cannot be read now, look again later
+    try {
+      const enabled = async () => (await this.schedules.list()).some((s) => s.enabled);
+      if (await enabled()) {
+        this.scheduler ??= new Scheduler(this.arch, this.scores, this.schedules, undefined, (run) => this.background(this.arch.perform(run)));
+        await this.scheduler.tick();
+      }
+      scheduled = await enabled();
+    } catch (err) {
+      console.error("[architect schedule]", err);
+    }
+    const next = this.running.size ? 20_000 : scheduled ? 60_000 : undefined;
+    if (next) await this.ctx.storage.setAlarm(Date.now() + next);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -327,6 +354,9 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "account" && id === "delete" && !action) {
         if (req.method !== "POST") throw new HttpError(405, "POST");
         if ((await body()).confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
+        // Schedules hold the person's inputs and would keep running in their name.
+        const cid = req.headers.get(CID_HEADER);
+        if (cid) await this.schedules.update((all) => all.filter((s) => s.owner !== cid));
         return json(200, accountDeletionNotice());
       }
 
@@ -452,7 +482,7 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "scores") {
         // Saved Scores are shared by the people who were let in; never open to guests.
         if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
-        const library = (this.library ??= new DurableScoreLibrary(this.ctx.storage));
+        const library = this.scores;
         if (req.method === "GET" && !id) return json(200, await library.list());
         if (req.method === "GET" && !action) return json(200, await library.get(id!));
         if (req.method === "POST" && id === "import" && !action) return json(201, await library.import(await body()));
@@ -503,7 +533,21 @@ export class Conductor extends DurableObject<Env> {
       }
 
       if (resource === "schedules") {
-        throw new HttpError(501, `/v1/${resource} is not in the hosted edition yet; use \`architect serve\``);
+        // Schedules start runs unattended; never for guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        if (req.method === "GET" && !id) return json(200, await this.schedules.list());
+        if (req.method === "POST" && !id) {
+          const b = await body();
+          const s = scheduleFromRequest(b, { owner: req.headers.get(CID_HEADER) || undefined, budgetUsd: budget(b.budgetUsd) });
+          await this.scores.get(s.score); // must exist
+          await this.schedules.upsert(s);
+          await this.ctx.storage.setAlarm(Date.now() + 1_000);
+          return json(201, s);
+        }
+        if (req.method === "DELETE" && id && !action) {
+          await this.schedules.remove(id);
+          return json(200, { ok: true });
+        }
       }
       throw new HttpError(404, "not found");
     } catch (err) {

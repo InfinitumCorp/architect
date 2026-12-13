@@ -56,3 +56,18 @@ describe("architect serve: signals", () => {
     expect(run.owner).toBe("owner");
   });
 });
+
+describe("architect serve: schedules", () => {
+  const list = async () => (await (await fetch(`${base}/v1/schedules`, { headers: { authorization: "Bearer owner-token" } })).json()) as { name: string; owner?: string }[];
+
+  it("records the signed-in person as the owner and erases the schedule with their account", async () => {
+    const run = await post("/v1/runs", { goal: "look", composeOnly: true });
+    await post("/v1/scores", { runId: run.body.id, name: "scheduled-look" });
+    const schedule = { name: "daily-look", score: "scheduled-look", dailyAt: "09:00", owner: "someone-else" };
+    expect((await post("/v1/schedules", { ...schedule, window: { days: ["mon"] } })).status).toBe(400);
+    expect((await post("/v1/schedules", schedule)).status).toBe(201);
+    expect(await list()).toMatchObject([{ name: "daily-look", owner: "owner" }]);
+    expect((await post("/v1/account/delete", { confirm: "DELETE" })).status).toBe(200);
+    expect(await list()).toEqual([]);
+  });
+});

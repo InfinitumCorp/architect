@@ -6,7 +6,7 @@ import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js
 import type { ScoreLibrary } from "./library.js";
 import { withFileLock } from "./fs-safe.js";
 import { InputError, now } from "./policy.js";
-import type { Autonomy } from "./types.js";
+import type { Autonomy, Run } from "./types.js";
 
 /**
  * Autopilot schedules: recurring work run from a saved Score, within standing permissions
@@ -36,6 +36,8 @@ export interface Schedule {
   autonomy: Autonomy;
   budgetUsd?: number;
   enabled: boolean;
+  /** Cumulus ID of the signed-in person who saved it; its runs are theirs. Set by the server, never by the client. */
+  owner?: string;
   lastRunAt?: string;
   lastRunId?: string;
 }
@@ -120,9 +122,48 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     autonomy: s.autonomy ?? "autopilot",
     budgetUsd: s.budgetUsd,
     enabled: s.enabled ?? true,
+    owner: s.owner,
     lastRunAt: s.lastRunAt,
     lastRunId: s.lastRunId,
   };
+}
+
+/**
+ * The schedule in a `POST /v1/schedules` body. Office hours that cannot be read are an error:
+ * dropping them would leave the schedule with no limit, so it would run at any time.
+ */
+export function scheduleFromRequest(b: Record<string, unknown>, server: { owner?: string; budgetUsd?: number }): Schedule {
+  const object = (v: unknown, name: string): Record<string, unknown> | undefined => {
+    if (v === undefined || v === null) return undefined;
+    if (typeof v !== "object" || Array.isArray(v)) throw new InputError(`${name} must be an object`);
+    return v as Record<string, unknown>;
+  };
+  const w = object(b.window, "window");
+  let window: ScheduleWindow | undefined;
+  if (w) {
+    if (w.days !== undefined && !Array.isArray(w.days)) throw new InputError("window.days must be a list of weekday numbers 0=Sunday…6=Saturday");
+    for (const key of ["from", "to"]) {
+      if (w[key] !== undefined && typeof w[key] !== "string") throw new InputError(`window.${key} must be HH:MM`);
+    }
+    window = {
+      days: (w.days as unknown[] | undefined)?.map((d) => (typeof d === "number" || (typeof d === "string" && d.trim()) ? Number(d) : NaN)),
+      from: w.from as string | undefined,
+      to: w.to as string | undefined,
+    };
+  }
+  const inputs = object(b.inputs, "inputs");
+  return validateSchedule({
+    name: String(b.name ?? ""),
+    score: String(b.score ?? ""),
+    everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined,
+    dailyAt: b.dailyAt ? String(b.dailyAt) : undefined,
+    window,
+    inputs: inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, String(v)])),
+    autonomy: (["rehearsal", "accompaniment", "autopilot"] as unknown[]).includes(b.autonomy) ? (b.autonomy as Autonomy) : undefined,
+    budgetUsd: server.budgetUsd,
+    enabled: b.enabled === undefined ? true : b.enabled === true,
+    owner: server.owner,
+  });
 }
 
 export class ScheduleStore {
@@ -156,7 +197,7 @@ export class ScheduleStore {
   }
 }
 
-/** Ticks inside `architect serve` and starts due schedules. Never overlaps runs of the same schedule. */
+/** Ticks inside `architect serve` (or the hosted Worker's alarm) and starts due schedules. Never overlaps runs of the same schedule. */
 export class Scheduler {
   private timer?: NodeJS.Timeout;
   private ticking = false;
@@ -166,6 +207,8 @@ export class Scheduler {
     private library: ScoreLibrary,
     private store: ScheduleStore,
     private log: (msg: string) => void = (m) => console.log(`[architect schedule] ${m}`),
+    /** How a due run is performed; it must not block the tick. */
+    private launch: (run: Run) => void = (run) => void architect.perform(run).catch((err) => this.log(`${run.id} failed: ${err}`)),
   ) {}
 
   start(intervalMs = 30_000) {
@@ -196,11 +239,12 @@ export class Scheduler {
             autonomy: s.autonomy,
             budgetUsd: s.budgetUsd,
             source: `schedule:${s.name}`,
+            owner: s.owner,
           });
           fired.set(s.name, { lastRunAt: now(), lastRunId: run.id });
           started.push(run.id);
           this.log(`${s.name} → ${run.id}`);
-          void this.architect.perform(run).catch((err) => this.log(`${s.name} failed: ${err}`));
+          this.launch(run);
         } catch (err) {
           fired.set(s.name, { lastRunAt: now(), lastRunId: s.lastRunId }); // do not retry a broken schedule every tick
           this.log(`${s.name} could not start: ${err instanceof Error ? err.message : err}`);

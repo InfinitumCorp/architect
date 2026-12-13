@@ -1,4 +1,5 @@
 import { ScoreLibrary } from "../library.js";
+import { ScheduleStore, type Schedule } from "../schedules.js";
 import { InputError } from "../policy.js";
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
@@ -95,5 +96,25 @@ export class DurableScoreLibrary extends ScoreLibrary {
 
   protected override async erase(name: string) {
     await this.storage.delete(this.key(name));
+  }
+}
+
+const MAX_SCHEDULES = 50;
+
+/** Autopilot schedules of the hosted Worker, kept in the Conductor Durable Object's own storage. */
+export class DurableScheduleStore extends ScheduleStore {
+  constructor(private storage: KvStorage) {
+    super("durable-object");
+  }
+
+  override async list(): Promise<Schedule[]> {
+    return (await this.storage.get<Schedule[]>("schedules")) ?? [];
+  }
+
+  override async saveAll(all: Schedule[]) {
+    if (all.length > MAX_SCHEDULES) throw new InputError(`at most ${MAX_SCHEDULES} schedules; remove one first`);
+    const plain = JSON.stringify(all);
+    if (new TextEncoder().encode(plain).byteLength > MAX_SCORE_BYTES) throw new InputError("the schedules are too large to save here (1 MB at most)");
+    await this.storage.put("schedules", JSON.parse(plain));
   }
 }

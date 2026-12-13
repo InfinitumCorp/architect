@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { Architect, PerformOptions } from "./architect.js";
 import { signalFrom, TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
-import { ScheduleStore, validateSchedule } from "./schedules.js";
+import { scheduleFromRequest, ScheduleStore } from "./schedules.js";
 import { isLoopbackAddress, openRequestProblem } from "./open-guard.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { expandMentions, findFiles, runShell, webLookupFromEnv } from "./mentions.js";
@@ -1307,7 +1307,10 @@ data: ${JSON.stringify(data)}
         if (req.method !== "POST") throw new HttpError(405, "POST");
         const b = await body(req, 10_000);
         if (b.confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
-        return json(res, 200, await deleteAccountData(architect, ownerOf(allowed)));
+        const owner = ownerOf(allowed);
+        // Schedules hold the person's inputs and would keep running in their name.
+        await schedules.update((all) => all.filter((x) => x.owner !== owner));
+        return json(res, 200, await deleteAccountData(architect, owner));
       }
 
       if (resource === "conjure") {
@@ -1538,23 +1541,9 @@ data: ${JSON.stringify(data)}
         if (req.method === "GET") return json(res, 200, await schedules.list());
         if (req.method === "POST" && !id) {
           const b = await body(req);
-          const s = validateSchedule({
-            name: String(b.name ?? ""),
-            score: String(b.score ?? ""),
-            everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined,
-            dailyAt: b.dailyAt ? String(b.dailyAt) : undefined,
-            window:
-              b.window && typeof b.window === "object"
-                ? {
-                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6) } : {}),
-                    ...(typeof (b.window as { from?: unknown }).from === "string" ? { from: (b.window as { from: string }).from } : {}),
-                    ...(typeof (b.window as { to?: unknown }).to === "string" ? { to: (b.window as { to: string }).to } : {}),
-                  }
-                : undefined,
-            inputs: stringMap(b.inputs),
-            autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined,
+          const s = scheduleFromRequest(b, {
+            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             budgetUsd: budget(b.budgetUsd),
-            enabled: b.enabled === undefined ? true : b.enabled === true,
           });
           await library.get(s.score); // must exist
           await schedules.upsert(s);
