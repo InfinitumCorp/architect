@@ -198,7 +198,13 @@ export class BrowserInstrument implements Instrument {
     return page.locator(`[data-architect-ref="${ref}"]`).first();
   }
 
-  private async classifyRef(ref: string) {
+  /**
+   * Risk of clicking `ref`, from the label the person sees. A malformed ref is "write": the click itself is
+   * refused. If the element's label cannot be read (gone, page still loading, browser restarting), the click
+   * may still land on a "Pay now" button once it appears, so it fails closed and needs approval.
+   */
+  private async classifyRef(ref: string): Promise<"write" | "irreversible"> {
+    if (!/^e\d+$/.test(ref)) return "write";
     try {
       const page = await this.ensurePage();
       const el = this.locator(page, ref);
@@ -207,9 +213,9 @@ export class BrowserInstrument implements Instrument {
         // Classify by what the person sees. (Every plain <button> defaults to type=submit, so the type says little.)
         return [h.getAttribute("aria-label"), h.innerText, h.tagName === "INPUT" ? h.value : ""].filter(Boolean).join(" ");
       }, undefined, { timeout: 2000 });
-      return classifyByLabel(label);
+      return classifyByLabel(typeof label === "string" ? label : "") === "irreversible" ? "irreversible" : "write";
     } catch {
-      return "write" as const;
+      return "irreversible";
     }
   }
 
