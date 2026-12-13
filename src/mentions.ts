@@ -5,6 +5,7 @@
  * Node only: the cloud Worker has no project folder (it works on GitHub repositories).
  */
 import { execFile } from "node:child_process";
+import { readCapped } from "./read-capped.js";
 import { readdir, readFile, stat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { searchCodebase } from "./codebase-search.js";
@@ -202,19 +203,8 @@ export const fetchLink: LinkFetch = async (raw) => {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const contentType = res.headers.get("content-type") ?? "";
-  const reader = res.body?.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  if (reader) {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done || !value) break;
-      chunks.push(value);
-      size += value.byteLength;
-      if (size >= LINK_MAX_BYTES) { await reader.cancel().catch(() => {}); break; }
-    }
-  }
-  return { contentType, body: Buffer.concat(chunks).subarray(0, LINK_MAX_BYTES).toString("utf8") };
+  const { bytes } = await readCapped(res, LINK_MAX_BYTES);
+  return { contentType, body: new TextDecoder().decode(bytes) };
 };
 
 /** `@https://…` (Cursor's @Link): the page's text, marked untrusted. Failures say why instead of throwing. */

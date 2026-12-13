@@ -12,6 +12,7 @@
  * over https, with a timeout and a size cap, and only its bytes are kept. Files are written under
  * the project's `.architect/videos/` folder with a generated name, so a prompt never chooses a path.
  */
+import { readCapped } from "./read-capped.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageError } from "./code-images.js";
@@ -72,9 +73,10 @@ async function fetchVideoUrl(doFetch: typeof fetch, raw: string): Promise<Buffer
   if (!res.ok) throw new ImageError(502, `video download answered HTTP ${res.status}`);
   const declared = Number(res.headers.get("content-length") ?? "0");
   if (declared > MAX_VIDEO_BYTES) throw new ImageError(502, "video file is larger than 100 MB");
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_VIDEO_BYTES) throw new ImageError(502, "video file is larger than 100 MB");
-  return buf;
+  // The declared length can be missing or wrong: stop downloading at the limit.
+  const { bytes, truncated } = await readCapped(res, MAX_VIDEO_BYTES);
+  if (truncated) throw new ImageError(502, "video file is larger than 100 MB");
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 /** Generates one video through the configured endpoint and saves it under `<root>/.architect/videos/`. */

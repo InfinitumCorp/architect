@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { truncate } from "../policy.js";
+import { readCapped } from "../read-capped.js";
 import type { Instrument, ToolOutput, ToolSpec } from "./types.js";
 
 const BLOCKED_V4: Array<[string, number]> = [
@@ -138,6 +139,9 @@ export async function fetchPublic(start: URL, init: RequestInit): Promise<Respon
   throw new Error("too many redirects");
 }
 
+/** The most of a response that is read; far more than the 20,000 characters shown. */
+const MAX_RESPONSE_BYTES = 2_000_000;
+
 /** Direct API access, for services that have one. Cheaper and more reliable than driving their UI. */
 export class HttpInstrument implements Instrument {
   name = "http";
@@ -184,7 +188,8 @@ export class HttpInstrument implements Instrument {
       body: tool === "http_send" ? (input.body as string | undefined) : undefined,
       signal: AbortSignal.timeout(30_000),
     });
-    const body = await res.text();
-    return { text: `HTTP ${res.status} ${res.statusText}\n${truncate(body, 20_000)}`, isError: !res.ok };
+    const { bytes, truncated } = await readCapped(res, MAX_RESPONSE_BYTES);
+    const note = truncated ? "\n…[response is larger than 2 MB; the rest was not downloaded]" : "";
+    return { text: `HTTP ${res.status} ${res.statusText}\n${truncate(new TextDecoder().decode(bytes), 20_000)}${note}`, isError: !res.ok };
   }
 }
