@@ -26,7 +26,7 @@ import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
-import { GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
+import { actorName, GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
@@ -193,7 +193,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   POST /v1/runs/:id/encore            rerun with new inputs  { inputs, autonomy? }
  *   POST /v1/runs/:id/cancel            cancel
  *   GET  /v1/approvals                  decisions waiting for a person
- *   POST /v1/approvals/:id              decide                 { approved, note?, by? }
+ *   POST /v1/approvals/:id              decide                 { approved, note?, by? } (by: kept for the operator only)
  *   POST /v1/signals/:product           ecosystem trigger      { type, payload }
  *   GET  /v1/settings                   geo routing preference { geoRouting, effective }
  *   PUT  /v1/settings                   save the preference    { geoRouting }
@@ -469,6 +469,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
         const sent = String(req.headers["x-architect-guest"] ?? "").toLowerCase();
         if (sent && guest === `guest:${sent}`) res.setHeader("set-cookie", guestCookie(sent, req.headers["x-forwarded-proto"] === "https"));
       }
+
+      const actor = (claimed: unknown) => actorName({ cid: allowed.by === "cid" ? allowed.profile?.cid : undefined, guest: Boolean(guest) }, claimed);
 
       const project = opts.workspace ?? architect.workspaceRoot;
 
@@ -1457,7 +1459,7 @@ data: ${JSON.stringify(data)}
             let run = await architect.store.load(id);
             if (architect.isActive(id)) throw new HttpError(409, "run is already performing");
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, actor(b.by));
             background(architect.perform(run));
             return json(res, 202, { ok: true });
           }
@@ -1484,7 +1486,7 @@ data: ${JSON.stringify(data)}
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(res, 201, await architect.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(res, 201, await architect.comment(id, target, text, actor(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -1582,7 +1584,7 @@ data: ${JSON.stringify(data)}
           const ok = architect.decide(id, {
             approved: b.approved === true,
             note: b.note ? String(b.note) : undefined,
-            by: b.by ? String(b.by) : "api",
+            by: actor(b.by) ?? "api",
           });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(res, 200, { ok: true });

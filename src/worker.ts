@@ -43,7 +43,7 @@ import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/p
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
-import { guestCookie, guestFromCookie } from "./guest-access.js";
+import { actorName, guestCookie, guestFromCookie } from "./guest-access.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
@@ -311,6 +311,7 @@ export class Conductor extends DurableObject<Env> {
       const requireMine = async (runId: string) => {
         if (!(await mine(runId))) throw new HttpError(404, "run not found");
       };
+      const actor = (claimed: unknown) => actorName({ cid: req.headers.get(CID_HEADER) || undefined, guest: Boolean(guest) }, claimed);
       const body = async (): Promise<Record<string, unknown>> => {
         const text = await req.text();
         if (!text) return {};
@@ -388,7 +389,7 @@ export class Conductor extends DurableObject<Env> {
           if (action === "perform") {
             let run = await a.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, actor(b.by));
             this.background(a.perform(run));
             return json(202, { ok: true });
           }
@@ -409,7 +410,7 @@ export class Conductor extends DurableObject<Env> {
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(201, await a.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(201, await a.comment(id, target, text, actor(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -438,7 +439,7 @@ export class Conductor extends DurableObject<Env> {
           const b = await body();
           const target = a.pendingApprovals.find((p) => p.id === id);
           if (guest && !(target && (await mine(target.runId)))) throw new HttpError(404, "no pending approval with that id");
-          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: b.by ? String(b.by) : "api" });
+          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: actor(b.by) ?? "api" });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(200, { ok: true });
         }

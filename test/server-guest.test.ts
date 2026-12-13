@@ -101,6 +101,13 @@ describe("architect serve: guest isolation", () => {
     pending.mockRestore();
   });
 
+  it("records a guest as \"guest\" whatever \"by\" the client sends", async () => {
+    const run = await start(ALICE, "alice notes");
+    const res = await call(`/v1/runs/${run.id}/comments`, ALICE, { target: "score", text: "note", by: "william" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ by: "guest" });
+  });
+
   it("keeps the guest id in a cookie for reads that cannot send headers", async () => {
     const res = await call("/v1/runs", ALICE, { goal: "alice again", composeOnly: true });
     const run = (await res.json()) as { id: string };

@@ -27,3 +27,14 @@ export const GUEST_SERVER_ROUTES: ReadonlySet<string> = new Set([
 export function guestFromCookie(header: string | null | undefined): string {
   return new RegExp(`(?:^|;)\\s*${GUEST_COOKIE}=([a-z0-9-]{16,64})(?:;|$)`, "i").exec(header ?? "")?.[1] ?? "";
 }
+
+/**
+ * The name recorded on a plan approval, comment or decision. A verified identity wins over the
+ * client-sent "by": a signed-in person is their Cumulus ID and a guest is "guest". Only the
+ * operator (machine token or local use) may name itself.
+ */
+export function actorName(who: { cid?: string; guest?: boolean }, claimed: unknown): string | undefined {
+  if (who.cid) return who.cid;
+  if (who.guest) return "guest";
+  return claimed ? String(claimed).slice(0, 80) : undefined;
+}
