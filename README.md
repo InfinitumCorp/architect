@@ -169,7 +169,7 @@ Configure with `ARCHITECT_PRODUCT_<KEY>_URL` / `ARCHITECT_PRODUCT_<KEY>_TOKEN` f
 | #THRONE | local / on-prem runs: point `Brain` at a local model, run `serve` on the box |
 | CONJURE | pre-flight rehearsal of a plan's stakeholder reactions (planned) |
 
-`:\ARCHITECT\ MIL` (ODIN° Decide layer) is a separate product on accredited infrastructure and is **not** built from this repository.
+`:\ARCHITECT\ MIL` (ODIN° Decide layer) is a separate package in [`mil/`](mil/README.md). It is not part of this commercial build. On accredited infrastructure it turns an approved plan into tasks for people, aircraft and systems, and it requires commander approval at every step.
 
 ## Web app and Android app
 
