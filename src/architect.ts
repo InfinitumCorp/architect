@@ -897,7 +897,7 @@ ${knowledgePrompt(known)}`;
       repeatable && name === RUN_TOOL
         ? "read"
         : typeof entry.spec.risk === "function"
-          ? await entry.spec.risk(input)
+          ? await entry.spec.risk(input, { runId: run.id, owner: run.owner })
           : entry.spec.risk;
     const decision = annotateDecision(
       gate({ autonomy: run.autonomy, risk, required: entry.spec.permission, granted: this.granted(run) }),
@@ -947,6 +947,7 @@ ${knowledgePrompt(known)}`;
   private toolContext(run: Run, stepId: string): ToolContext {
     return {
       runId: run.id,
+      owner: run.owner,
       stepId,
       runDir: this.store.runDir(run.id),
       putFile: (rel, data) => this.store.putFile(run.id, rel, data),

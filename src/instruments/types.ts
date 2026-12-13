@@ -14,11 +14,13 @@ export interface ToolSpec {
   /** Permission the Score must hold for this tool to run. */
   permission: Permission;
   /** Static risk, or a classifier that inspects the input (and may look at live state). */
-  risk: Risk | ((input: Record<string, unknown>) => Risk | Promise<Risk>);
+  risk: Risk | ((input: Record<string, unknown>, ctx?: Pick<ToolContext, "runId" | "owner">) => Risk | Promise<Risk>);
 }
 
 export interface ToolContext {
   runId: string;
+  /** Whose run it is; instruments that hold state between calls keep it apart by this. */
+  owner?: string;
   stepId: string;
   runDir: string;
   /** Save a file with the run (evidence, handoff state), by path relative to the run. */
