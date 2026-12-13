@@ -26,6 +26,7 @@ import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
+import { GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
@@ -318,8 +319,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
     return a.length === b.length && timingSafeEqual(a, b);
   };
   // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
-  const access = (req: IncomingMessage, url: URL) =>
-    checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true, guest: opts.token || process.env.ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: String(req.headers["x-architect-guest"] ?? "") } });
+  const guestsAllowed = !opts.token && owners.length > 0 && process.env.ARCHITECT_REQUIRE_SIGNIN !== "1";
+  // Guests share this computer's browser session (the operator's saved logins) and network, so none for them.
+  if (guestsAllowed) architect.denyGuests("browser");
+  const access = (req: IncomingMessage, url: URL) => {
+    // The cookie only counts for reads: EventSource and <img> cannot send the header.
+    const id = String(req.headers["x-architect-guest"] ?? "") || (req.method === "GET" ? guestFromCookie(req.headers.cookie) : "");
+    return checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true, guest: opts.token || process.env.ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id } });
+  };
   type Allowed = Extract<Awaited<ReturnType<typeof access>>, { ok: true }>;
   /** The Cumulus://ID owner of a request, or "local" when signed out / single-user. */
   const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : allowed.by === "guest" ? (allowed.guestId ?? "guest:anon") : "local");
@@ -450,6 +457,19 @@ export function createArchitectServer(opts: ServerOptions): Server {
       const [, resource, id, action, file] = parts;
       if (resource === "runs" && id && !/^run_[a-z0-9]+$/i.test(id)) throw new HttpError(400, "invalid run id");
 
+      // A signed-out guest reaches only the routes scoped to them, and only their own runs.
+      const guest = allowed.by === "guest" ? ownerOf(allowed) : undefined;
+      const mine = async (runId: string): Promise<boolean> => !guest || (await architect.store.load(runId)).owner === guest;
+      const requireMine = async (runId: string) => {
+        if (!(await mine(runId))) throw new HttpError(404, "run not found");
+      };
+      if (guest) {
+        if (!GUEST_SERVER_ROUTES.has(resource ?? "")) throw new HttpError(401, "Sign in with Cumulus ID.");
+        if (resource === "runs" && id) await requireMine(id);
+        const sent = String(req.headers["x-architect-guest"] ?? "").toLowerCase();
+        if (sent && guest === `guest:${sent}`) res.setHeader("set-cookie", guestCookie(sent, req.headers["x-forwarded-proto"] === "https"));
+      }
+
       const project = opts.workspace ?? architect.workspaceRoot;
 
       // Who is signed in (from the server's point of view) and whether they are a forever admin.
@@ -469,10 +489,10 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (resource === "models" && req.method === "GET") {
         return json(res, 200, {
           ...architect.models(),
-          files: Boolean(project),
-          shell: Boolean(project) && loopback(req),
+          files: Boolean(project) && !guest,
+          shell: Boolean(project) && !guest && loopback(req),
           // The coding IDE (file tree, editor, inline edit, composer) needs the project folder and this computer.
-          code: Boolean(codebase) && loopback(req),
+          code: Boolean(codebase) && !guest && loopback(req),
           // SCALVS agents and the always-on [HRVST] collector.
           scalvs: true,
           hrvst: Boolean(architect.hrvst),
@@ -1306,7 +1326,11 @@ data: ${JSON.stringify(data)}
       }
 
       if (resource === "runs" && !id) {
-        if (req.method === "GET") return json(res, 200, await architect.store.list(listLimit(url.searchParams.get("limit"))));
+        if (req.method === "GET") {
+          const limit = listLimit(url.searchParams.get("limit"));
+          if (!guest) return json(res, 200, await architect.store.list(limit));
+          return json(res, 200, (await architect.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+        }
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
@@ -1334,7 +1358,7 @@ data: ${JSON.stringify(data)}
             }
           }
           // Otherwise a project command (.architect/commands or .cursor/commands, Cursor-style) by that name.
-          task = await withProjectCommand(task, project);
+          if (!guest) task = await withProjectCommand(task, project);
           // A SCALVS persona prepends its standing instructions; a Bot adds its name, job and instructions.
           // Persistent memory is recalled too: the owner's shared facts plus the agent's own facts.
           const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
@@ -1353,7 +1377,8 @@ data: ${JSON.stringify(data)}
             const admin = allowed.by === "cid" && Boolean(allowed.admin);
             return r && (admin || (r.owner ?? "local") === memOwner) ? r : undefined;
           };
-          const goal = project ? await expandMentions(shapedWithConns, project, { web: webLookup, webText: task, runs }) : shapedWithConns;
+          // Mentions read the operator's files, notes and docs, so a guest's stay plain text.
+          const goal = project && !guest ? await expandMentions(shapedWithConns, project, { web: webLookup, webText: task, runs }) : shapedWithConns;
           const autonomy = (AUTONOMY.includes(b.autonomy as Autonomy) ? b.autonomy : parsed.autonomy ?? bot?.autonomy ?? agent?.autonomy ?? "accompaniment") as Autonomy;
           const review = (REVIEW_POLICIES.includes(b.review as ReviewPolicy) ? b.review : parsed.review) as ReviewPolicy | undefined;
           const hostsIn = (b.hosts ?? {}) as Record<string, unknown>;
@@ -1363,7 +1388,7 @@ data: ${JSON.stringify(data)}
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
             // The signed-in person owns the run, so their [HRVST] observations are keyed to their cid.
-            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
+            owner: allowed.by === "cid" ? allowed.profile?.cid : guest,
             permissions: permissions(b.permissions) ?? agent?.permissions,
             budgetUsd: budget(b.budgetUsd),
             review,
@@ -1373,6 +1398,7 @@ data: ${JSON.stringify(data)}
             images: b.images as PerformOptions["images"],
           };
           // A follow-up continues an earlier run in the same session, carrying its outcome as context.
+          if (typeof b.followUp === "string" && b.followUp) await requireMine(b.followUp);
           const run = await (typeof b.followUp === "string" && b.followUp
             ? architect.followUp(b.followUp, goal, startOpts)
             : architect.start(goal, startOpts)
@@ -1538,14 +1564,21 @@ data: ${JSON.stringify(data)}
 
       if (resource === "knowledge" && req.method === "GET") {
         const q = String(url.searchParams.get("q") ?? "").slice(0, 500);
-        return json(res, 200, q ? await architect.knowledge(q) : []);
+        // Earlier runs' knowledge spans everyone's work.
+        return json(res, 200, q && !guest ? await architect.knowledge(q) : []);
       }
 
       if (resource === "approvals") {
-        if (req.method === "GET" && !id) return json(res, 200, architect.pendingApprovals);
+        if (req.method === "GET" && !id) {
+          const pending = architect.pendingApprovals;
+          const visible = await Promise.all(pending.map((p) => mine(p.runId)));
+          return json(res, 200, pending.filter((_, i) => visible[i]));
+        }
         if (req.method === "POST" && id) {
           const b = await body(req);
           if (typeof b.approved !== "boolean") throw new HttpError(400, "approved must be a boolean");
+          const target = architect.pendingApprovals.find((p) => p.id === id);
+          if (guest && !(target && (await mine(target.runId)))) throw new HttpError(404, "no pending approval with that id");
           const ok = architect.decide(id, {
             approved: b.approved === true,
             note: b.note ? String(b.note) : undefined,

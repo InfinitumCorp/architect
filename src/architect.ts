@@ -264,14 +264,19 @@ export class Architect extends EventEmitter {
   private instruments: Instrument[];
   private toolIndex = new Map<string, { instrument: Instrument; spec: ToolSpec }>();
   private ceiling: Permission[];
+  private guestPermissions: readonly Permission[] = GUEST_PERMISSIONS;
   /** What a run may use: its plan's permissions and the ones they imply, within the ceiling. */
   private granted(run: Run): Permission[] {
     const ceiling = this.ceilingFor(run.owner);
     return withImplied(run.score.permissions).filter((p) => ceiling.includes(p));
   }
+  /** A host where a permission is not safe for guests takes it away from every guest run. */
+  denyGuests(permission: Permission): void {
+    this.guestPermissions = this.guestPermissions.filter((p) => p !== permission);
+  }
   /** The account ceiling; a signed-out guest gets only the part that needs none of the owner's credentials. */
   private ceilingFor(owner: string | undefined): Permission[] {
-    return isGuestOwner(owner) ? this.ceiling.filter((p) => GUEST_PERMISSIONS.includes(p)) : this.ceiling;
+    return isGuestOwner(owner) ? this.ceiling.filter((p) => this.guestPermissions.includes(p)) : this.ceiling;
   }
   private pending = new Map<string, { req: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>();
   private cancelled = new Set<string>();
