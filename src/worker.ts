@@ -103,6 +103,8 @@ function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | unde
 
 /** Set by the Worker (never taken from the client) to tell the Conductor a request is a guest's. */
 const GUEST_HEADER = "x-architect-caller-guest";
+/** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `architect serve`). */
+const CID_HEADER = "x-architect-caller-cid";
 
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -228,6 +230,8 @@ export default {
       const forward = new Request(req);
       forward.headers.delete(GUEST_HEADER);
       if (guest) forward.headers.set(GUEST_HEADER, guest);
+      forward.headers.delete(CID_HEADER);
+      if (access.by === "cid" && access.profile?.cid) forward.headers.set(CID_HEADER, access.profile.cid);
       const answer = await env.CONDUCTOR.get(env.CONDUCTOR.idFromName("main")).fetch(forward);
       if (!guest || !sentId || guest !== `guest:${sentId.toLowerCase()}`) return answer;
       const withCookie = new Response(answer.body, answer);
@@ -341,7 +345,8 @@ export class Conductor extends DurableObject<Env> {
           const hosts = { allow: hostList(hostsIn.allow), block: hostList(hostsIn.block) };
           const startOpts = {
             autonomy,
-            owner: guest,
+            // The owner keys the run's browser session and records; the operator's token leaves it unset.
+            owner: guest ?? (req.headers.get(CID_HEADER) || undefined),
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
             permissions: permissions(b.permissions),

@@ -165,3 +165,67 @@ describe("hosted Worker: guest isolation", () => {
     expect(guestFromCookie("a=1; architect_guest=short")).toBe("");
   });
 });
+
+/** A Cumulus ID issuer in memory: signs ES256 access tokens and answers JWKS and userinfo. */
+async function issuer(url: string) {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1", use: "sig" };
+  const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const sign = async (sub: string) => {
+    const claims = { iss: url, aud: "architect", sub, exp: Math.floor(Date.now() / 1000) + 600 };
+    const input = `${enc({ alg: "ES256", typ: "at+jwt", kid: "k1" })}.${enc(claims)}`;
+    const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(input));
+    return `${input}.${Buffer.from(sig).toString("base64url")}`;
+  };
+  const answer = async (input: unknown, init?: RequestInit) => {
+    if (String(input).endsWith("/certs")) return Response.json({ keys: [jwk] });
+    const token = new Headers(init?.headers).get("authorization")?.split(" ")[1] ?? "";
+    return Response.json(JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as object);
+  };
+  return { sign, answer };
+}
+
+describe("hosted Worker: signed-in run ownership", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const signedIn = async () => {
+    // The Worker keeps one verifier (and its keys) per issuer, so each test needs its own.
+    const url = `https://id.test/realms/${path.basename(dir)}`;
+    const id = await issuer(url);
+    vi.stubGlobal("fetch", id.answer);
+    Object.assign(env, { CID_ISSUER: url, ARCHITECT_CID_OWNERS: "cid_ann,cid_ben" });
+    const as = async (cid: string, headers: Record<string, string> = {}): Promise<Who> => ({
+      headers: { authorization: `Bearer ${await id.sign(cid)}`, ...headers },
+    });
+    return as;
+  };
+
+  it("gives each signed-in person's runs their own owner, apart from the operator's", async () => {
+    const as = await signedIn();
+    const operators = await start({ token: true }, "operator work");
+    const ann = await start(await as("cid_ann"), "ann work");
+    const ben = await start(await as("cid_ben"), "ben work");
+
+    expect(operators.owner).toBeUndefined();
+    expect(ann.owner).toBe("cid_ann");
+    expect(ben.owner).toBe("cid_ben");
+    // The people admitted to a server still share its run list, and they are not limited like guests.
+    expect(await ids(await as("cid_ann"))).toEqual([operators.id, ann.id, ben.id].sort());
+    expect(ann.score.permissions).toContain("workspace.write");
+  });
+
+  it("makes a follow-up the property of whoever asked for it", async () => {
+    const as = await signedIn();
+    const operators = await start({ token: true }, "operator work");
+    const res = await call("/v1/runs", await as("cid_ann"), { goal: "more", followUp: operators.id, composeOnly: true });
+    expect(((await res.json()) as { owner?: string }).owner).toBe("cid_ann");
+  });
+
+  it("ignores a client-sent internal cid header", async () => {
+    const as = await signedIn();
+    const spoof = { "x-architect-caller-cid": "cid_ben" };
+    expect((await start({ token: true, headers: spoof }, "operator work")).owner).toBeUndefined();
+    expect((await start({ guest: ALICE, headers: spoof }, "guest work")).owner).toBe(`guest:${ALICE}`);
+    expect((await start(await as("cid_ann", spoof), "ann work")).owner).toBe("cid_ann");
+  });
+});
