@@ -1,0 +1,9 @@
+{
+  "commanders": [
+    {
+      "id": "cdr.example",
+      "name": "Example Commander",
+      "roles": ["command"]
+    }
+  ]
+}
