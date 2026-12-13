@@ -1,3 +1,5 @@
+// Must stay first: stops git discovery at os.tmpdir() so "no repo" cases are machine-independent.
+import "./setup/git-ceiling.js";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
