@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Brain, ContentBlockParam, MessageParam, ToolDef, ToolResultBlockParam } from "./brain.js";
 import { EffortBrain } from "./brain.js";
 import { commentsMessage, followUpGoal, hostRefusal, knowledgePrompt, planReview, relatedKnowledge, validTarget } from "./agentic.js";
+import { GUEST_PERMISSIONS, isGuestOwner } from "./guest-access.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { ToolInputError, validateInput, type Instrument, type ToolContext, type ToolSpec } from "./instruments/types.js";
 import { GeoHook } from "./geo/hook.js";
@@ -265,7 +266,12 @@ export class Architect extends EventEmitter {
   private ceiling: Permission[];
   /** What a run may use: its plan's permissions and the ones they imply, within the ceiling. */
   private granted(run: Run): Permission[] {
-    return withImplied(run.score.permissions).filter((p) => this.ceiling.includes(p));
+    const ceiling = this.ceilingFor(run.owner);
+    return withImplied(run.score.permissions).filter((p) => ceiling.includes(p));
+  }
+  /** The account ceiling; a signed-out guest gets only the part that needs none of the owner's credentials. */
+  private ceilingFor(owner: string | undefined): Permission[] {
+    return isGuestOwner(owner) ? this.ceiling.filter((p) => GUEST_PERMISSIONS.includes(p)) : this.ceiling;
   }
   private pending = new Map<string, { req: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>();
   private cancelled = new Set<string>();
@@ -377,16 +383,19 @@ export class Architect extends EventEmitter {
 
   private async composeWithUsage(
     goal: string,
-    opts: ComposeOptions & { model?: string; images?: ImageAttachment[] },
+    opts: ComposeOptions & { model?: string; images?: ImageAttachment[]; owner?: string },
   ): Promise<{ score: Score; usage?: TurnUsage; model?: string }> {
-    const ceiling = opts.permissions ? this.ceiling.filter((p) => opts.permissions!.includes(p)) : this.ceiling;
+    const account = this.ceilingFor(opts.owner);
+    const ceiling = opts.permissions ? account.filter((p) => opts.permissions!.includes(p)) : account;
+    // Rule files and earlier runs belong to the owner (and to other people): a guest's plan sees neither.
+    const guest = isGuestOwner(opts.owner);
     let prompt = composePrompt(goal, opts.inputs ?? {}, opts.startUrl);
     if (opts.images?.length) {
       prompt += `\n\nThe person attached ${opts.images.length} image(s) (screenshots, designs or diagrams). The performer sees them at the start of the first step, so make the first step study them.`;
     }
-    const rules = await this.projectContext();
+    const rules = guest ? "" : await this.projectContext();
     if (rules) prompt += `\n\nProject rules (standing instructions from the project's rule files):\n${rules}`;
-    if (opts.knowledge !== false) {
+    if (!guest && opts.knowledge !== false) {
       const known = await this.knowledge(goal).catch(() => []);
       if (known.length) prompt += `
 
@@ -634,7 +643,7 @@ ${knowledgePrompt(known)}`;
       interpolate(step.instruction, run.score.inputs),
     ];
     if (run.score.startUrl && step.id === run.score.steps[0]?.id) intro.push(`Start URL: ${run.score.startUrl}`);
-    const rules = await this.projectContext(instruments, run.id);
+    const rules = isGuestOwner(run.owner) ? "" : await this.projectContext(instruments, run.id);
     if (rules) intro.push(`Project rules (standing instructions from the project's rule files; follow them):\n${rules}`);
     if (instruments.some((i) => i.tools.some((t) => t.name === "workspace_edit"))) {
       intro.push(
