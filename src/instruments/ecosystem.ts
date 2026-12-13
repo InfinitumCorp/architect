@@ -78,10 +78,15 @@ export class EcosystemInstrument implements Instrument {
       },
       permission: "ecosystem",
       // The product's own declaration counts, whatever the model says about the call.
+      // If the product's action list cannot be read (unreachable, error status, malformed body), the
+      // declaration is unknown, so the call fails closed to "irreversible" and needs approval.
+      // A product that is not connected stays "write": execute() refuses the call anyway.
       risk: async (input) => {
-        if (input.irreversible) return "irreversible";
+        if (input.irreversible === true || String(input.irreversible).toLowerCase() === "true") return "irreversible";
         const product = String(input.product);
+        if (!this.endpoints.has(product)) return "write";
         if (!this.listed.has(product)) await this.listActions(product).catch(() => {});
+        if (!this.listed.has(product)) return "irreversible";
         return this.irreversible.has(`${product}/${String(input.action)}`) ? "irreversible" : "write";
       },
     },
@@ -116,9 +121,15 @@ export class EcosystemInstrument implements Instrument {
     const body = await res.text();
     if (res.ok) {
       try {
-        const list = JSON.parse(body) as Array<{ name?: unknown; risk?: unknown }>;
-        for (const a of list) if (a.risk === "irreversible") this.irreversible.add(`${product}/${String(a.name)}`);
-        this.listed.add(product);
+        const list = JSON.parse(body) as unknown;
+        if (Array.isArray(list)) {
+          for (const a of list as Array<{ name?: unknown; risk?: unknown } | null>) {
+            if (a && typeof a.risk === "string" && a.risk.trim().toLowerCase() === "irreversible") {
+              this.irreversible.add(`${product}/${String(a.name)}`);
+            }
+          }
+          this.listed.add(product);
+        }
       } catch {
         /* not the standard list: the model's own flag is all there is */
       }
