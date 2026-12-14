@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import path from "node:path";
 import { now } from "./policy.js";
 import { PERMISSIONS, type Autonomy, type Permission, type Signal } from "./types.js";
 
@@ -89,17 +90,20 @@ function isRule(r: unknown): r is TriggerRule {
 export class TriggerRouter {
   constructor(public rules: TriggerRule[] = DEFAULT_TRIGGERS) {}
 
+  /** Rules from `architect.triggers.json`; no file keeps the defaults. */
   static async fromFile(file: string): Promise<TriggerRouter> {
     if (!existsSync(file)) return new TriggerRouter();
-    return new TriggerRouter(JSON.parse(await readFile(file, "utf8")) as TriggerRule[]);
+    return TriggerRouter.parse(await readFile(file, "utf8"), path.basename(file));
   }
 
-  /**
-   * Rules from a JSON setting (the hosted Worker has no rules file); unset keeps the defaults.
-   * A rule that cannot be read is an error: it must not fall back to rules the owner replaced.
-   */
+  /** Rules from a JSON setting (the hosted Worker has no rules file); unset keeps the defaults. */
   static fromJson(json: string | undefined): TriggerRouter {
     if (!json?.trim()) return new TriggerRouter();
+    return TriggerRouter.parse(json, "ARCHITECT_TRIGGERS");
+  }
+
+  /** A rule that cannot be read is an error: it must not fall back to rules the owner replaced. */
+  private static parse(json: string, source: string): TriggerRouter {
     let rules: unknown;
     try {
       rules = JSON.parse(json);
@@ -107,7 +111,7 @@ export class TriggerRouter {
       rules = undefined;
     }
     if (!Array.isArray(rules) || !rules.every(isRule)) {
-      throw new Error("ARCHITECT_TRIGGERS must be a JSON array of rules: { product, type, goal, autonomy?, permissions?, startUrl? }");
+      throw new Error(`${source} must be a JSON array of rules: { product, type, goal, autonomy?, permissions?, startUrl? }`);
     }
     return new TriggerRouter(rules);
   }

@@ -132,7 +132,7 @@ for await (const ev of architect.events(run.id)) console.log(ev.type, ev.data);
 await architect.signal("spectre", "renewal_risk", { account: "Acme", owner: "dana@acme.example", reason: "usage down 40%" });
 ```
 
-Rules live in `architect.triggers.json` (see `architect.triggers.example.json`). Built-in defaults cover Spectre `renewal_risk`, [HRVST] `fault`, METATRON¹⁰⁰ `event` and Cumulus://Cloud `alert`. Signal payloads are flattened into the goal as data.
+Rules live in `architect.triggers.json` (see `architect.triggers.example.json`). Built-in defaults cover Spectre `renewal_risk`, [HRVST] `fault`, METATRON¹⁰⁰ `event` and Cumulus://Cloud `alert`. Signal payloads are flattened into the goal as data. `architect serve` does not start with a rules file it cannot read (a misspelled autonomy or permission, broken JSON).
 
 **3. Be played by it (Architect action contract).** A product exposes actions Architect can call as an Instrument. `architect/adapter` implements the contract in a few lines (see [examples/spectre-adapter.ts](examples/spectre-adapter.ts)):
 

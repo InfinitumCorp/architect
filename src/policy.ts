@@ -38,7 +38,8 @@ export function gate(opts: {
     return { kind: "block", reason: `permission "${required}" was not granted to this Score` };
   }
   if (risk === "read") return { kind: "execute" };
-  if (autonomy === "rehearsal") {
+  // An autonomy that is not one of the two acting levels (a typo from a caller) changes nothing either.
+  if (autonomy !== "accompaniment" && autonomy !== "autopilot") {
     return { kind: "simulate", reason: "Rehearsal prepares drafts and never changes anything" };
   }
   if (risk === "write") return { kind: "execute" };
