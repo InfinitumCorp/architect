@@ -69,7 +69,7 @@ architect import quote.json                          # install one; tampered pac
 architect schedule add weekly-quotes --score supplier-quote --daily 09:00 -i supplier=Acme --budget 3
 ```
 
-A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves.
+A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves. A `--daily` schedule first runs at the next time it names (saving a 09:00 schedule in the evening waits for the morning); if `serve` was down at that time, it runs once later the same day.
 
 **Office hours** — schedules may fire only inside a weekly window you define (server-local time; spans may wrap past midnight):
 

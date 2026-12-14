@@ -40,6 +40,8 @@ export interface Schedule {
   owner?: string;
   lastRunAt?: string;
   lastRunId?: string;
+  /** When the daily time was last set: an earlier time that day is not owed. Set by the store. */
+  dailySetAt?: string;
 }
 
 /** True when `at` falls inside the schedule's window (or the schedule has none). */
@@ -88,6 +90,11 @@ export function isDue(s: Schedule, at: Date): boolean {
     const slot = new Date(at);
     slot.setHours(h!, m!, 0, 0);
     if (at < slot) return false;
+    if (s.dailySetAt) {
+      const set = new Date(s.dailySetAt);
+      set.setSeconds(0, 0); // saved during the minute itself still counts
+      if (slot < set) return false;
+    }
     return !last || last < slot;
   }
   return false;
@@ -125,6 +132,7 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     owner: s.owner,
     lastRunAt: s.lastRunAt,
     lastRunId: s.lastRunId,
+    dailySetAt: s.dailySetAt,
   };
 }
 
@@ -184,11 +192,16 @@ export class ScheduleStore {
   update(change: (all: Schedule[]) => Schedule[]): Promise<void> {
     return withFileLock(`schedules:${this.file}`, async () => this.saveAll(change(await this.list())));
   }
-  /** Editing a schedule keeps its run history, so it does not fire again or overlap its own run. */
+  /**
+   * Editing a schedule keeps its run history, so it does not fire again or overlap its own run.
+   * A new daily time, or switching a schedule back on, waits for the next such time.
+   */
   async upsert(s: Schedule) {
     await this.update((all) => {
       const old = all.find((x) => x.name === s.name);
       const kept = { ...s, lastRunAt: s.lastRunAt ?? old?.lastRunAt, lastRunId: s.lastRunId ?? old?.lastRunId };
+      const unchanged = old && old.dailyAt === s.dailyAt && (old.enabled || !s.enabled);
+      kept.dailySetAt = s.dailyAt ? (unchanged ? old.dailySetAt : now()) : undefined;
       return [...all.filter((x) => x.name !== s.name), kept];
     });
   }
