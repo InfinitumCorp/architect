@@ -1,6 +1,7 @@
 import { rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isGuestOwner } from "./guest-access.js";
 
 const queues = new Map<string, Promise<unknown>>();
 
@@ -18,14 +19,18 @@ export function withFileLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 /**
  * Keep the newest `max` records of each owner, in their original order. A shared cap would let one
  * person's writes delete everyone else's records.
+ *
+ * Signed-out guests are the exception: they pick their own id, so all of them together count as one
+ * owner. Changing ids neither grows a store without end nor pushes anyone else's records out.
  */
 export function capPerOwner<T extends { owner: string }>(list: T[], max: number): T[] {
   const count = new Map<string, number>();
   const keep: T[] = [];
   for (let i = list.length - 1; i >= 0; i--) {
     const item = list[i]!;
-    const n = (count.get(item.owner) ?? 0) + 1;
-    count.set(item.owner, n);
+    const bucket = isGuestOwner(item.owner) ? "guest:" : item.owner;
+    const n = (count.get(bucket) ?? 0) + 1;
+    count.set(bucket, n);
     if (n <= max) keep.push(item);
   }
   return keep.reverse();
