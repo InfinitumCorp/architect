@@ -56,7 +56,8 @@ it('composes, reviews cost, approves, verifies, saves, schedules, exports and en
  await page.getByRole('button',{name:'Save schedule',exact:true}).click();
  await waitFor(page,'daily-compare');
  await page.getByRole('button',{name:'Pause',exact:true}).click();
- await waitFor(page,'paused');
+ // Not waitFor('paused'): the card's buttons read "EditPauseDelete", which matches before the save lands.
+ await page.locator('.status.paused').waitFor({timeout:15000});
  const schedules = await page.request.get(base + '/v1/schedules',{headers:{authorization:'Bearer podium-test'}});
  expect((await schedules.json())[0].enabled).toBe(false);
  await page.getByRole('link',{name:/Performances/}).click();
