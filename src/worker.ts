@@ -43,7 +43,7 @@ import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/p
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
-import { actorName, guestCookie, guestFromCookie } from "./guest-access.js";
+import { actorName, GUEST_TASK_LIMIT_MESSAGE, guestCookie, guestFromCookie, guestTaskLimitFromEnv, startsPaidWork } from "./guest-access.js";
 import { Scheduler, scheduleFromRequest } from "./schedules.js";
 import { signalFrom, TriggerRouter } from "./triggers.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
@@ -69,6 +69,8 @@ export interface Env {
   ARCHITECT_API_TOKEN?: string;
   /** Requests per minute per caller on /v1 (default 600; "off" or 0 disables). Per isolate. */
   ARCHITECT_RATE_LIMIT_PER_MIN?: string;
+  /** Paid work (runs, searches) a guest address may start per hour (default 60, `off` disables). */
+  ARCHITECT_GUEST_TASKS_PER_HOUR?: string;
   /** Who may use the hosted server: Cumulus IDs, usernames, handles or emails, comma separated. */
   ARCHITECT_CID_OWNERS?: string;
   /** Cumulus://ID issuer (default https://id.cumuluscloud.app/realms/cumulus); a mirror can go here. */
@@ -104,6 +106,17 @@ function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | unde
   if (!limit) return undefined;
   if (!apiLimiterState || apiLimiterState.limit !== limit) apiLimiterState = { limit, hits: new FixedWindowRateLimiter({ limit }) };
   return apiLimiterState.hits;
+}
+
+/** The same, per hour, for the paid work a guest starts. */
+let guestLimiterState: { limit: number; hits: FixedWindowRateLimiter } | undefined;
+function guestLimiterFor(value: string | undefined): FixedWindowRateLimiter | undefined {
+  const limit = guestTaskLimitFromEnv(value);
+  if (!limit) return undefined;
+  if (!guestLimiterState || guestLimiterState.limit !== limit) {
+    guestLimiterState = { limit, hits: new FixedWindowRateLimiter({ limit, windowMs: 3_600_000 }) };
+  }
+  return guestLimiterState.hits;
 }
 
 /** Set by the Worker (never taken from the client) to tell the Conductor a request is a guest's. */
@@ -216,6 +229,15 @@ export default {
       const guest = access.by === "guest" ? access.guestId : undefined;
       // Publishing a public download and tasking the owner's OpenClaw agent are never for guests.
       if (guest && /^\/v1\/(downloads|openclaw)(\/|$)/.test(url.pathname)) return json(401, { error: "Sign in with Cumulus ID." });
+      const tasks = guest && startsPaidWork(req.method, url.pathname.split("/").filter(Boolean)) ? guestLimiterFor(env.ARCHITECT_GUEST_TASKS_PER_HOUR) : undefined;
+      // Keyed by address: a guest picks their own id, so a per-id limit would not hold.
+      const task = tasks?.hit(req.headers.get("cf-connecting-ip") ?? "unknown");
+      if (task && !task.allowed) {
+        return new Response(JSON.stringify({ error: { message: GUEST_TASK_LIMIT_MESSAGE } }), {
+          status: 429,
+          headers: { "content-type": "application/json; charset=utf-8", "retry-after": String(task.retryAfterSec) },
+        });
+      }
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
       // The add-on routes below read a JSON body whole, so it is capped before they see it.

@@ -38,3 +38,28 @@ export function actorName(who: { cid?: string; guest?: boolean }, claimed: unkno
   if (who.guest) return "guest";
   return claimed ? String(claimed).slice(0, 80) : undefined;
 }
+
+/**
+ * True for the requests that spend the operator's model or search budget (and, for runs, leave a new
+ * record or more work behind): a new run, recover, encore, search and forecasts. `parts` is the path
+ * split on "/" without empty pieces, starting with "v1".
+ */
+export function startsPaidWork(method: string | undefined, parts: readonly string[]): boolean {
+  if (method !== "POST") return false;
+  const [, resource, id, action] = parts;
+  if (resource === "runs") return !id || action === "recover" || action === "encore";
+  return resource === "search" || resource === "conjure";
+}
+
+/**
+ * How many such requests one address may make as a guest in an hour:
+ * `ARCHITECT_GUEST_TASKS_PER_HOUR` when it is a positive integer, otherwise 60. `off` or `0` disables it.
+ */
+export function guestTaskLimitFromEnv(value: string | undefined): number | undefined {
+  const raw = value?.trim().toLowerCase();
+  if (raw === "off" || raw === "0") return undefined;
+  const n = raw ? Number(raw) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : 60;
+}
+
+export const GUEST_TASK_LIMIT_MESSAGE = "guest limit reached; sign in with Cumulus ID or try again later";

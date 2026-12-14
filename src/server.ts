@@ -26,7 +26,7 @@ import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
-import { actorName, GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
+import { actorName, GUEST_SERVER_ROUTES, GUEST_TASK_LIMIT_MESSAGE, guestCookie, guestFromCookie, guestTaskLimitFromEnv, startsPaidWork } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
@@ -95,6 +95,8 @@ export interface ServerOptions {
   architect: Architect;
   /** Requests per minute per caller on /v1; 0 turns the limit off. Defaults to ARCHITECT_RATE_LIMIT_PER_MIN (600). */
   apiRateLimitPerMin?: number;
+  /** Paid work (runs, searches) a guest address may start per hour; default `ARCHITECT_GUEST_TASKS_PER_HOUR`, then 60. */
+  guestTasksPerHour?: number;
   /** The project folder for @-mentions and ! commands. Defaults to the workspace instrument's folder. */
   workspace?: string;
   /** CID repository service; independent of the legacy product API bearer. */
@@ -207,6 +209,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // Per-caller request limit on /v1 (429 + Retry-After). `apiRateLimitPerMin` wins; otherwise the env default.
   const perMinute = opts.apiRateLimitPerMin ?? apiRateLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT_PER_MIN);
   const apiLimiter = perMinute ? new FixedWindowRateLimiter({ limit: perMinute }) : undefined;
+  const guestTasks = opts.guestTasksPerHour ?? guestTaskLimitFromEnv(process.env.ARCHITECT_GUEST_TASKS_PER_HOUR);
+  const guestTaskLimiter = guestTasks ? new FixedWindowRateLimiter({ limit: guestTasks, windowMs: 3_600_000 }) : undefined;
   const triggers = opts.triggers ?? new TriggerRouter();
   // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
   const atRest = new AtRest();
@@ -466,6 +470,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (guest) {
         if (!GUEST_SERVER_ROUTES.has(resource ?? "")) throw new HttpError(401, "Sign in with Cumulus ID.");
         if (resource === "runs" && id) await requireMine(id);
+        // Keyed by address: a guest picks their own id, so a per-id limit would not hold.
+        if (guestTaskLimiter && startsPaidWork(req.method, parts)) {
+          const decision = guestTaskLimiter.hit(req.socket.remoteAddress ?? "unknown");
+          if (!decision.allowed) {
+            res.setHeader("retry-after", String(decision.retryAfterSec));
+            throw new HttpError(429, GUEST_TASK_LIMIT_MESSAGE);
+          }
+        }
         const sent = String(req.headers["x-architect-guest"] ?? "").toLowerCase();
         if (sent && guest === `guest:${sent}`) res.setHeader("set-cookie", guestCookie(sent, req.headers["x-forwarded-proto"] === "https"));
       }
