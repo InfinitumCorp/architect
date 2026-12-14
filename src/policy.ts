@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { evaluateCommand, riskOf } from "./sandbox/execpolicy.js";
-import type { Autonomy, Permission, Risk } from "./types.js";
+import { PERMISSIONS, type Autonomy, type Permission, type Risk } from "./types.js";
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 export const now = () => new Date().toISOString();
@@ -78,6 +78,19 @@ export function classifyCommand(command: string): Risk {
 export class InputError extends Error {}
 /** A named thing that does not exist. Maps to HTTP 404. */
 export class NotFoundError extends Error {}
+
+/**
+ * The permission limit a person put on a run. Undefined or null means none was given. Anything else
+ * must be a list of known names: dropping a typo, or a bare string, would run with other limits
+ * than the ones asked for.
+ */
+export function permissionLimit(v: unknown): Permission[] | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v)) throw new InputError("permissions must be a list");
+  const bad = v.filter((p) => !(PERMISSIONS as readonly unknown[]).includes(p));
+  if (bad.length) throw new InputError(`unknown permissions: ${bad.join(", ")} (use ${PERMISSIONS.join(", ")})`);
+  return v as Permission[];
+}
 
 /**
  * The page size for GET /runs. "abc" parses to NaN which JSON-encodes as null, and the SQL

@@ -38,7 +38,7 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
-import { InputError, listLimit, NotFoundError } from "./policy.js";
+import { InputError, listLimit, NotFoundError, permissionLimit } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
@@ -419,7 +419,7 @@ export class Conductor extends DurableObject<Env> {
             owner: guest ?? (req.headers.get(CID_HEADER) || undefined),
             inputs: stringMap(b.inputs),
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
-            permissions: permissions(b.permissions),
+            permissions: permissionLimit(b.permissions),
             budgetUsd: budget(b.budgetUsd),
             review,
             hosts: hosts.allow || hosts.block ? hosts : undefined,
@@ -472,7 +472,8 @@ export class Conductor extends DurableObject<Env> {
           }
           if (action === "encore") {
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            this.background(a.encore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd)));
+            const limit = permissionLimit(b.permissions);
+            this.background(a.encore(id, stringMap(b.inputs) ?? {}, autonomy, budget(b.budgetUsd), limit));
             return json(202, { ok: true });
           }
           if (action === "comments") {
@@ -540,6 +541,7 @@ export class Conductor extends DurableObject<Env> {
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
             budgetUsd: budget(b.budgetUsd),
+            permissions: permissionLimit(b.permissions),
             source: `score:${id}`,
           });
           this.background(a.perform(run));
@@ -661,13 +663,6 @@ function eventKey(ev: RunEvent): string {
 function stringMap(v: unknown): Record<string, string> | undefined {
   if (!v || typeof v !== "object") return undefined;
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x)]));
-}
-
-function permissions(v: unknown): Permission[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const bad = v.filter((p) => !PERMISSIONS.includes(p as Permission));
-  if (bad.length) throw new HttpError(400, `unknown permissions: ${bad.join(", ")}`);
-  return v as Permission[];
 }
 
 function budget(v: unknown): number | undefined {
