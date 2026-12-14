@@ -1,5 +1,6 @@
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
+import { InputError, NotFoundError } from "../policy.js";
 
 /** Calls one of the architect_* functions with named arguments and returns its result. */
 export type RpcCaller = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -67,7 +68,7 @@ export class SupabaseRunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return `${this.root}/${runId}`;
   }
 
@@ -104,7 +105,7 @@ export class SupabaseRunStore implements RunStoreLike {
   async load(runId: string): Promise<Run> {
     this.runDir(runId);
     const run = await this.rpc<Run | null>("architect_get_run", { p_id: runId });
-    if (!run || !("score" in run)) throw new Error(`run ${runId} not found`);
+    if (!run || !("score" in run)) throw new NotFoundError(`run ${runId} not found`);
     return run;
   }
 

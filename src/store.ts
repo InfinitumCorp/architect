@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { AtRest } from "./crypto/atrest.js";
+import { InputError, NotFoundError } from "./policy.js";
 import type { Run, RunEvent } from "./types.js";
 
 /**
@@ -69,7 +70,7 @@ export class RunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return path.join(this.root, "runs", runId);
   }
 
@@ -110,7 +111,13 @@ export class RunStore implements RunStoreLike {
   }
 
   async load(runId: string): Promise<Run> {
-    const raw = new Uint8Array(await readFile(path.join(this.runDir(runId), "run.json")));
+    const raw = new Uint8Array(
+      await readFile(path.join(this.runDir(runId), "run.json")).catch((err: NodeJS.ErrnoException) => {
+        // The file system's own message names the data folder on this computer.
+        if (err.code === "ENOENT") throw new NotFoundError(`run ${runId} not found`);
+        throw err;
+      }),
+    );
     return JSON.parse(new TextDecoder().decode(this.unsealBytes("run", runId, raw))) as Run;
   }
 

@@ -1430,7 +1430,11 @@ data: ${JSON.stringify(data)}
         if (req.method === "GET" && !action) return json(res, 200, await architect.store.load(id));
         if (req.method === "GET" && action === "handoff") {
           await architect.store.load(id);
-          return json(res, 200, { markdown: await readFile(path.join(architect.store.runDir(id), "handoff", "HANDOFF.md"), "utf8") });
+          const markdown = await readFile(path.join(architect.store.runDir(id), "handoff", "HANDOFF.md"), "utf8").catch((err: NodeJS.ErrnoException) => {
+            if (err.code === "ENOENT") throw new HttpError(404, "no handoff notes for this run");
+            throw err;
+          });
+          return json(res, 200, { markdown });
         }
         if (req.method === "GET" && action === "estimate") {
           const run = await architect.store.load(id);
@@ -1619,6 +1623,8 @@ data: ${JSON.stringify(data)}
         : 500;
       if (status === 500) console.error("[architect]", err);
       let message = err instanceof Error ? err.message : String(err);
+      // A file system error names folders on this computer: not something to send to a caller.
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") message = "not found";
       // The model client has no credentials: say how to fix it instead of passing the SDK's wording on.
       if (/authentication method|api[_ ]?key|401/i.test(message) && status === 500) {
         message = "No AI model is configured on the server. Start OmniRoute (or set OMNIROUTE_URL and OMNIROUTE_API_KEY) in its .env and restart `architect serve`.";

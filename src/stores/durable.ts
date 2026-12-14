@@ -1,6 +1,6 @@
 import { ScoreLibrary } from "../library.js";
 import { ScheduleStore, type Schedule } from "../schedules.js";
-import { InputError } from "../policy.js";
+import { InputError, NotFoundError } from "../policy.js";
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
 
@@ -22,7 +22,7 @@ export class DurableRunStore implements RunStoreLike {
   constructor(private storage: KvStorage) {}
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return `${this.root}/${runId}`;
   }
 
@@ -33,7 +33,7 @@ export class DurableRunStore implements RunStoreLike {
 
   async load(runId: string): Promise<Run> {
     const run = await this.storage.get<Run>(`run:${this.runDir(runId).split("/")[1]}`);
-    if (!run) throw new Error(`run ${runId} not found`);
+    if (!run) throw new NotFoundError(`run ${runId} not found`);
     return run;
   }
 
