@@ -11,7 +11,7 @@ if (location.search.includes('token=')) { const u = new URL(location.href); u.se
 try { if (!token && localStorage.getItem('architect.token')) { token = localStorage.getItem('architect.token'); store.set('conductor.token', token); } localStorage.removeItem('architect.token'); } catch {}
 const sharedIntent = new URLSearchParams(location.search).get('intent');
 if (sharedIntent) { const u = new URL(location.href); u.searchParams.delete('intent'); history.replaceState(null,'',u); }
-let runs = [], approvals = [], scores = [], schedules = [], current = null, view = '', search = '', detailSignature = '', refreshBusy = false;
+let runs = [], approvals = [], scores = [], schedules = [], current = null, view = '', search = '', detailSignature = '', refreshing = null, queuedRefresh = null;
 let eventAbort, eventRetry, eventLog = [], eventKeys = new Set(), imageUrls = [];
 const modal = $('#modal');
 function notice(message, error = false) { const el = $('#notice'); el.textContent = message; el.className = error ? 'error' : ''; el.hidden = !message; }
@@ -174,8 +174,17 @@ async function route() {
   else if (view === 'runs') home();
   else { $('#page').innerHTML = empty('Loading…'); await refresh(true); }
 }
-async function refresh(force = false) {
-  if (refreshBusy) return; refreshBusy = true;
+// One load at a time. A call made during a load may follow a change that load missed,
+// so one more pass is queued and every caller waits for it.
+function refresh(force = false) {
+  queuedRefresh = force || queuedRefresh === true;
+  refreshing ??= (async () => {
+    while (queuedRefresh !== null) { const next = queuedRefresh; queuedRefresh = null; await load(next); }
+    refreshing = null;
+  })();
+  return refreshing;
+}
+async function load(force) {
   try {
     [runs,approvals] = await Promise.all([api('/v1/runs'),api('/v1/approvals')]); connected(true);
     $('#run-count').textContent = runs.length; $('#approval-count').textContent = approvals.length;
@@ -185,13 +194,12 @@ async function refresh(force = false) {
     if (view === 'scores' || view === 'schedules') {
       scores = await api('/v1/scores');
       if (view === 'scores') libraryPage();
-      else { schedules = await api('/v1/schedules'); schedulesPage(); }
+      else if (view === 'schedules') { schedules = await api('/v1/schedules'); if (view === 'schedules') schedulesPage(); }
     }
   } catch(e) { connected(false); notice(e.message,true); }
-  finally { refreshBusy = false; }
 }
 window.addEventListener('hashchange',route);
 window.addEventListener('online',() => refresh(true));
 window.addEventListener('pagehide',stopEvents);
 void route().then(() => refresh());
-setInterval(() => { if (!document.hidden && !modal.open) void refresh(); },5000);
+setInterval(() => { if (!document.hidden && !modal.open && !refreshing) void refresh(); },5000);
