@@ -141,6 +141,16 @@ export class BotStore {
     return { removed };
   }
 
+  /** Erase every bot the owner holds, hidden ones included. */
+  async erase(owner: string): Promise<{ erased: number }> {
+    await this.load();
+    const before = this.bots.length;
+    this.bots = this.bots.filter((x) => x.owner !== owner);
+    const erased = before - this.bots.length;
+    if (erased) await this.persist();
+    return { erased };
+  }
+
   async get(owner: string, id: string): Promise<Bot | undefined> {
     await this.load();
     return this.find(owner, id);

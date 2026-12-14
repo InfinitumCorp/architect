@@ -112,6 +112,16 @@ export class ConnectionStore {
     return { removed };
   }
 
+  /** Erase every connection the owner holds. */
+  async erase(owner: string): Promise<{ erased: number }> {
+    await this.load();
+    const before = this.connections.length;
+    this.connections = this.connections.filter((x) => x.owner !== owner);
+    const erased = before - this.connections.length;
+    if (erased) await this.persist();
+    return { erased };
+  }
+
   async list(owner: string): Promise<Connection[]> {
     await this.load();
     return this.connections.filter((c) => c.owner === owner).reverse();

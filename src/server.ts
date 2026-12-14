@@ -8,9 +8,9 @@ import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Architect, PerformOptions } from "./architect.js";
-import { TriggerRouter } from "./triggers.js";
+import { signalFrom, TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
-import { ScheduleStore, validateSchedule } from "./schedules.js";
+import { scheduleFromRequest, ScheduleStore } from "./schedules.js";
 import { isLoopbackAddress, openRequestProblem } from "./open-guard.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { expandMentions, findFiles, runShell, webLookupFromEnv } from "./mentions.js";
@@ -25,8 +25,8 @@ import { withConnections } from "./connections.js";
 import { USER_RULES_MAX, UserRulesError, withUserRules } from "./user-rules.js";
 import { HrvstRuleError } from "./hrvst/collector.js";
 import { AtRest } from "./crypto/atrest.js";
-import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent, type Signal } from "./types.js";
-import { GUEST_SERVER_ROUTES, guestCookie, guestFromCookie } from "./guest-access.js";
+import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
+import { actorName, GUEST_SERVER_ROUTES, GUEST_TASK_LIMIT_MESSAGE, guestCookie, guestFromCookie, guestTaskLimitFromEnv, startsPaidWork } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { InputError, NotFoundError, listLimit, now } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
@@ -95,6 +95,8 @@ export interface ServerOptions {
   architect: Architect;
   /** Requests per minute per caller on /v1; 0 turns the limit off. Defaults to ARCHITECT_RATE_LIMIT_PER_MIN (600). */
   apiRateLimitPerMin?: number;
+  /** Paid work (runs, searches) a guest address may start per hour; default `ARCHITECT_GUEST_TASKS_PER_HOUR`, then 60. */
+  guestTasksPerHour?: number;
   /** The project folder for @-mentions and ! commands. Defaults to the workspace instrument's folder. */
   workspace?: string;
   /** CID repository service; independent of the legacy product API bearer. */
@@ -193,7 +195,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   POST /v1/runs/:id/encore            rerun with new inputs  { inputs, autonomy? }
  *   POST /v1/runs/:id/cancel            cancel
  *   GET  /v1/approvals                  decisions waiting for a person
- *   POST /v1/approvals/:id              decide                 { approved, note?, by? }
+ *   POST /v1/approvals/:id              decide                 { approved, note?, by? } (by: kept for the operator only)
  *   POST /v1/signals/:product           ecosystem trigger      { type, payload }
  *   GET  /v1/settings                   geo routing preference { geoRouting, effective }
  *   PUT  /v1/settings                   save the preference    { geoRouting }
@@ -207,6 +209,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // Per-caller request limit on /v1 (429 + Retry-After). `apiRateLimitPerMin` wins; otherwise the env default.
   const perMinute = opts.apiRateLimitPerMin ?? apiRateLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT_PER_MIN);
   const apiLimiter = perMinute ? new FixedWindowRateLimiter({ limit: perMinute }) : undefined;
+  const guestTasks = opts.guestTasksPerHour ?? guestTaskLimitFromEnv(process.env.ARCHITECT_GUEST_TASKS_PER_HOUR);
+  const guestTaskLimiter = guestTasks ? new FixedWindowRateLimiter({ limit: guestTasks, windowMs: 3_600_000 }) : undefined;
   const triggers = opts.triggers ?? new TriggerRouter();
   // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
   const atRest = new AtRest();
@@ -321,7 +325,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
   const guestsAllowed = !opts.token && owners.length > 0 && process.env.ARCHITECT_REQUIRE_SIGNIN !== "1";
   // Guests share this computer's browser session (the operator's saved logins) and network, so none for them.
-  if (guestsAllowed) architect.denyGuests("browser");
+  // Also when guests are now turned off: a run one of them left behind can still be recovered or approved.
+  architect.denyGuests("browser");
   const access = (req: IncomingMessage, url: URL) => {
     // The cookie only counts for reads: EventSource and <img> cannot send the header.
     const id = String(req.headers["x-architect-guest"] ?? "") || (req.method === "GET" ? guestFromCookie(req.headers.cookie) : "");
@@ -466,9 +471,19 @@ export function createArchitectServer(opts: ServerOptions): Server {
       if (guest) {
         if (!GUEST_SERVER_ROUTES.has(resource ?? "")) throw new HttpError(401, "Sign in with Cumulus ID.");
         if (resource === "runs" && id) await requireMine(id);
+        // Keyed by address: a guest picks their own id, so a per-id limit would not hold.
+        if (guestTaskLimiter && startsPaidWork(req.method, parts)) {
+          const decision = guestTaskLimiter.hit(req.socket.remoteAddress ?? "unknown");
+          if (!decision.allowed) {
+            res.setHeader("retry-after", String(decision.retryAfterSec));
+            throw new HttpError(429, GUEST_TASK_LIMIT_MESSAGE);
+          }
+        }
         const sent = String(req.headers["x-architect-guest"] ?? "").toLowerCase();
         if (sent && guest === `guest:${sent}`) res.setHeader("set-cookie", guestCookie(sent, req.headers["x-forwarded-proto"] === "https"));
       }
+
+      const actor = (claimed: unknown) => actorName({ cid: allowed.by === "cid" ? allowed.profile?.cid : undefined, guest: Boolean(guest) }, claimed);
 
       const project = opts.workspace ?? architect.workspaceRoot;
 
@@ -1305,7 +1320,10 @@ data: ${JSON.stringify(data)}
         if (req.method !== "POST") throw new HttpError(405, "POST");
         const b = await body(req, 10_000);
         if (b.confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
-        return json(res, 200, await deleteAccountData(architect, ownerOf(allowed)));
+        const owner = ownerOf(allowed);
+        // Schedules hold the person's inputs and would keep running in their name.
+        await schedules.update((all) => all.filter((x) => x.owner !== owner));
+        return json(res, 200, await deleteAccountData(architect, owner));
       }
 
       if (resource === "conjure") {
@@ -1328,8 +1346,7 @@ data: ${JSON.stringify(data)}
       if (resource === "runs" && !id) {
         if (req.method === "GET") {
           const limit = listLimit(url.searchParams.get("limit"));
-          if (!guest) return json(res, 200, await architect.store.list(limit));
-          return json(res, 200, (await architect.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+          return json(res, 200, await architect.store.list(limit, guest));
         }
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
@@ -1425,7 +1442,11 @@ data: ${JSON.stringify(data)}
         if (req.method === "GET" && !action) return json(res, 200, await architect.store.load(id));
         if (req.method === "GET" && action === "handoff") {
           await architect.store.load(id);
-          return json(res, 200, { markdown: await readFile(path.join(architect.store.runDir(id), "handoff", "HANDOFF.md"), "utf8") });
+          const markdown = await readFile(path.join(architect.store.runDir(id), "handoff", "HANDOFF.md"), "utf8").catch((err: NodeJS.ErrnoException) => {
+            if (err.code === "ENOENT") throw new HttpError(404, "no handoff notes for this run");
+            throw err;
+          });
+          return json(res, 200, { markdown });
         }
         if (req.method === "GET" && action === "estimate") {
           const run = await architect.store.load(id);
@@ -1457,7 +1478,7 @@ data: ${JSON.stringify(data)}
             let run = await architect.store.load(id);
             if (architect.isActive(id)) throw new HttpError(409, "run is already performing");
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, actor(b.by));
             background(architect.perform(run));
             return json(res, 202, { ok: true });
           }
@@ -1484,7 +1505,7 @@ data: ${JSON.stringify(data)}
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(res, 201, await architect.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(res, 201, await architect.comment(id, target, text, actor(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -1502,7 +1523,7 @@ data: ${JSON.stringify(data)}
       if (resource === "scores") {
         if (req.method === "GET" && !id) return json(res, 200, await library.list());
         if (req.method === "GET" && id && !action) return json(res, 200, await library.get(id));
-        if (req.method === "POST" && id === "import") return json(res, 201, await library.import(await body(req)));
+        if (req.method === "POST" && id === "import" && !action) return json(res, 201, await library.import(await body(req)));
         if (req.method === "POST" && !id) {
           const b = await body(req);
           const run = await architect.store.load(String(b.runId ?? ""));
@@ -1516,6 +1537,8 @@ data: ${JSON.stringify(data)}
           const b = await body(req);
           const saved = await library.get(id);
           const run = await architect.prepare(saved.score, {
+            // As with any run, the signed-in person owns it.
+            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
             budgetUsd: budget(b.budgetUsd),
@@ -1534,23 +1557,9 @@ data: ${JSON.stringify(data)}
         if (req.method === "GET") return json(res, 200, await schedules.list());
         if (req.method === "POST" && !id) {
           const b = await body(req);
-          const s = validateSchedule({
-            name: String(b.name ?? ""),
-            score: String(b.score ?? ""),
-            everyMinutes: b.everyMinutes !== undefined ? Number(b.everyMinutes) : undefined,
-            dailyAt: b.dailyAt ? String(b.dailyAt) : undefined,
-            window:
-              b.window && typeof b.window === "object"
-                ? {
-                    ...(Array.isArray((b.window as { days?: unknown }).days) ? { days: ((b.window as { days: unknown[] }).days).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6) } : {}),
-                    ...(typeof (b.window as { from?: unknown }).from === "string" ? { from: (b.window as { from: string }).from } : {}),
-                    ...(typeof (b.window as { to?: unknown }).to === "string" ? { to: (b.window as { to: string }).to } : {}),
-                  }
-                : undefined,
-            inputs: stringMap(b.inputs),
-            autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined,
+          const s = scheduleFromRequest(b, {
+            owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             budgetUsd: budget(b.budgetUsd),
-            enabled: b.enabled === undefined ? true : b.enabled === true,
           });
           await library.get(s.score); // must exist
           await schedules.upsert(s);
@@ -1582,7 +1591,7 @@ data: ${JSON.stringify(data)}
           const ok = architect.decide(id, {
             approved: b.approved === true,
             note: b.note ? String(b.note) : undefined,
-            by: b.by ? String(b.by) : "api",
+            by: actor(b.by) ?? "api",
           });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(res, 200, { ok: true });
@@ -1602,13 +1611,7 @@ data: ${JSON.stringify(data)}
       }
 
       if (resource === "signals" && id && req.method === "POST") {
-        const b = await body(req);
-        const signal: Signal = {
-          product: id,
-          type: String(b.type ?? "event"),
-          payload: (typeof b.payload === "object" && b.payload ? b.payload : {}) as Record<string, unknown>,
-          receivedAt: now(),
-        };
+        const signal = signalFrom(id, await body(req));
         const match = triggers.match(signal);
         if (!match) return json(res, 202, { accepted: true, started: false, reason: "no trigger rule matches" });
         const run = await architect.start(match.goal, {
@@ -1616,6 +1619,8 @@ data: ${JSON.stringify(data)}
           permissions: match.permissions,
           startUrl: match.startUrl,
           trigger: signal,
+          // As with any run, a signed-in person owns what they start.
+          owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
         });
         background(architect.perform(run));
         return json(res, 202, { accepted: true, started: true, runId: run.id });
@@ -1630,6 +1635,8 @@ data: ${JSON.stringify(data)}
         : 500;
       if (status === 500) console.error("[architect]", err);
       let message = err instanceof Error ? err.message : String(err);
+      // A file system error names folders on this computer: not something to send to a caller.
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") message = "not found";
       // The model client has no credentials: say how to fix it instead of passing the SDK's wording on.
       if (/authentication method|api[_ ]?key|401/i.test(message) && status === 500) {
         message = "No AI model is configured on the server. Start OmniRoute (or set OMNIROUTE_URL and OMNIROUTE_API_KEY) in its .env and restart `architect serve`.";

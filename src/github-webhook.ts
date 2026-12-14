@@ -6,6 +6,8 @@
  * Works in the Cloudflare Worker (Web Crypto only).
  */
 
+import { requestText } from "./read-capped.js";
+
 export const WEBHOOK_PATH = "/github/webhook";
 const MAX_BODY = 1_000_000;
 const REVIEW_ACTIONS = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
@@ -68,8 +70,9 @@ export async function handleGitHubWebhook(
   if (req.method !== "POST") return reply(405, { error: "POST only" });
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BODY) return reply(413, { error: "payload too large" });
-  const body = await req.text();
-  if (body.length > MAX_BODY) return reply(413, { error: "payload too large" });
+  // The signature is checked after reading, so the cap applies to anyone who calls this.
+  const body = await requestText(req, MAX_BODY);
+  if (body === null) return reply(413, { error: "payload too large" });
   if (!(await verifySignature(env.GITHUB_WEBHOOK_SECRET, body, req.headers.get("x-hub-signature-256")))) return reply(401, { error: "bad signature" });
   const event = req.headers.get("x-github-event");
   if (event === "ping") return reply(200, { ok: true, pong: true });

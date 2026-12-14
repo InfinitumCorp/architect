@@ -101,6 +101,13 @@ describe("architect serve: guest isolation", () => {
     pending.mockRestore();
   });
 
+  it("records a guest as \"guest\" whatever \"by\" the client sends", async () => {
+    const run = await start(ALICE, "alice notes");
+    const res = await call(`/v1/runs/${run.id}/comments`, ALICE, { target: "score", text: "note", by: "william" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ by: "guest" });
+  });
+
   it("keeps the guest id in a cookie for reads that cannot send headers", async () => {
     const res = await call("/v1/runs", ALICE, { goal: "alice again", composeOnly: true });
     const run = (await res.json()) as { id: string };
@@ -109,5 +116,15 @@ describe("architect serve: guest isolation", () => {
     const sent = { cookie: cookie.split(";")[0]! };
     expect((await call(`/v1/runs/${run.id}`, "", undefined, sent)).status).toBe(200);
     expect((await call(`/v1/runs/${run.id}/comments`, "", { text: "x" }, sent)).status).toBe(404);
+  });
+});
+
+describe("architect serve restarted with guests turned off", () => {
+  it("still gives a guest's stored run no browser", async () => {
+    const restarted = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+    createArchitectServer({ architect: restarted, token: "machine-token" });
+    const run = await restarted.start("left over from a guest", { owner: `guest:${ALICE}` });
+    expect(run.score.permissions).not.toContain("browser");
+    expect((await restarted.start("operator work")).score.permissions).toContain("browser");
   });
 });

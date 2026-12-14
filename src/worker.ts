@@ -22,7 +22,7 @@ import { OpenAICompatBrain } from "./brains/openai.js";
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_BASE_URL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
 import { budgetedAI } from "./brains/ai-budget.mjs";
 import { langfuseFromEnv, tracedAI } from "./brains/ai-langfuse.mjs";
-import { DurableRunStore } from "./stores/durable.js";
+import { DurableRunStore, DurableScheduleStore, DurableScoreLibrary } from "./stores/durable.js";
 import { conjureRoutesFromEnv } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv } from "./search/search.mjs";
@@ -38,13 +38,16 @@ import { publicDownload, uploadDownload, type DownloadBucket } from "./downloads
 import { freeModel, type RateLimiter } from "./free.js";
 import { mixpanelBootResponse } from "./mixpanel-boot.js";
 import { hrvstBoot, relayUsage, USAGE_RELAY } from "./hrvst-usage.js";
-import { listLimit } from "./policy.js";
+import { InputError, listLimit, NotFoundError } from "./policy.js";
 import { proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./labyrinth/proxy.js";
 import { hostList, parseGoal, REVIEW_POLICIES, walkthrough } from "./agentic.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
-import { guestCookie, guestFromCookie } from "./guest-access.js";
+import { actorName, GUEST_TASK_LIMIT_MESSAGE, guestCookie, guestFromCookie, guestTaskLimitFromEnv, startsPaidWork } from "./guest-access.js";
+import { Scheduler, scheduleFromRequest } from "./schedules.js";
+import { signalFrom, TriggerRouter } from "./triggers.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
+import { requestText } from "./read-capped.js";
 
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
@@ -66,6 +69,8 @@ export interface Env {
   ARCHITECT_API_TOKEN?: string;
   /** Requests per minute per caller on /v1 (default 600; "off" or 0 disables). Per isolate. */
   ARCHITECT_RATE_LIMIT_PER_MIN?: string;
+  /** Paid work (runs, searches) a guest address may start per hour (default 60, `off` disables). */
+  ARCHITECT_GUEST_TASKS_PER_HOUR?: string;
   /** Who may use the hosted server: Cumulus IDs, usernames, handles or emails, comma separated. */
   ARCHITECT_CID_OWNERS?: string;
   /** Cumulus://ID issuer (default https://id.cumuluscloud.app/realms/cumulus); a mirror can go here. */
@@ -75,6 +80,8 @@ export interface Env {
   ARCHITECT_GITHUB_REPOS?: string;
   /** Signs GitHub's pull_request webhook (Bugbot-style review). Unset: /github/webhook answers 404. */
   GITHUB_WEBHOOK_SECRET?: string;
+  /** Rules for /v1/signals as a JSON array (as in architect.triggers.json). Unset: the built-in ones. */
+  ARCHITECT_TRIGGERS?: string;
   /** R2 bucket architect-downloads: Architect Desktop builds served at /download. */
   DOWNLOADS?: DownloadBucket;
   /** Per-address limit on the free model at /free/v1 (src/free.ts). */
@@ -101,10 +108,25 @@ function apiLimiterFor(value: string | undefined): FixedWindowRateLimiter | unde
   return apiLimiterState.hits;
 }
 
+/** The same, per hour, for the paid work a guest starts. */
+let guestLimiterState: { limit: number; hits: FixedWindowRateLimiter } | undefined;
+function guestLimiterFor(value: string | undefined): FixedWindowRateLimiter | undefined {
+  const limit = guestTaskLimitFromEnv(value);
+  if (!limit) return undefined;
+  if (!guestLimiterState || guestLimiterState.limit !== limit) {
+    guestLimiterState = { limit, hits: new FixedWindowRateLimiter({ limit, windowMs: 3_600_000 }) };
+  }
+  return guestLimiterState.hits;
+}
+
 /** Set by the Worker (never taken from the client) to tell the Conductor a request is a guest's. */
 const GUEST_HEADER = "x-architect-caller-guest";
 /** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `architect serve`). */
 const CID_HEADER = "x-architect-caller-cid";
+
+// Request body caps, the same as `architect serve`.
+const MAX_BODY = 1_000_000;
+const MAX_RUN_BODY = 25_000_000;
 
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -207,27 +229,43 @@ export default {
       const guest = access.by === "guest" ? access.guestId : undefined;
       // Publishing a public download and tasking the owner's OpenClaw agent are never for guests.
       if (guest && /^\/v1\/(downloads|openclaw)(\/|$)/.test(url.pathname)) return json(401, { error: "Sign in with Cumulus ID." });
+      const tasks = guest && startsPaidWork(req.method, url.pathname.split("/").filter(Boolean)) ? guestLimiterFor(env.ARCHITECT_GUEST_TASKS_PER_HOUR) : undefined;
+      // Keyed by address: a guest picks their own id, so a per-id limit would not hold.
+      const task = tasks?.hit(req.headers.get("cf-connecting-ip") ?? "unknown");
+      if (task && !task.allowed) {
+        return new Response(JSON.stringify({ error: { message: GUEST_TASK_LIMIT_MESSAGE } }), {
+          status: 429,
+          headers: { "content-type": "application/json; charset=utf-8", "retry-after": String(task.retryAfterSec) },
+        });
+      }
       const upload = await uploadDownload(req, env.DOWNLOADS);
       if (upload) return upload;
+      // The add-on routes below read a JSON body whole, so it is capped before they see it.
+      let addOn: Request = req;
+      if (req.method === "POST" && /^\/v1\/(conjure|openclaw|search)(\/|$)/.test(url.pathname)) {
+        const text = await requestText(req, MAX_BODY);
+        if (text === null) return json(413, { error: "body too large" });
+        addOn = new Request(req.url, { method: "POST", headers: req.headers, body: text });
+      }
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
       conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" });
-      const forecast = await conjureRoute(req, { user: "operator" });
+      const forecast = await conjureRoute(addOn, { user: "operator" });
       if (forecast) return forecast;
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
       clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" });
-      const claw = await clawRoute(req, { user: "operator" });
+      const claw = await clawRoute(addOn, { user: "operator" });
       if (claw) return claw;
       // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
       if (url.pathname === "/v1/search/deep") {
         deepRoute ??= deepSearchRoute(env as unknown as Record<string, string | undefined>);
-        const deep = await deepRoute(req);
+        const deep = await deepRoute(addOn);
         if (deep) return deep;
       }
       // @search: POST /v1/search { text | query } searches the web and answers with cited sources (off until configured).
       searchRoute ??= searchRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/search" });
-      const found = await searchRoute(req, { user: "operator" });
+      const found = await searchRoute(addOn, { user: "operator" });
       if (found) return found;
-      const forward = new Request(req);
+      const forward = new Request(addOn);
       forward.headers.delete(GUEST_HEADER);
       if (guest) forward.headers.set(GUEST_HEADER, guest);
       forward.headers.delete(CID_HEADER);
@@ -246,6 +284,17 @@ export default {
 export class Conductor extends DurableObject<Env> {
   private architect?: Architect;
   private running = new Set<Promise<unknown>>();
+  private library?: DurableScoreLibrary;
+  private scheduleStore?: DurableScheduleStore;
+  private scheduler?: Scheduler;
+
+  private get scores(): DurableScoreLibrary {
+    return (this.library ??= new DurableScoreLibrary(this.ctx.storage));
+  }
+
+  private get schedules(): DurableScheduleStore {
+    return (this.scheduleStore ??= new DurableScheduleStore(this.ctx.storage));
+  }
 
   private get arch(): Architect {
     if (this.architect) return this.architect;
@@ -296,8 +345,24 @@ export class Conductor extends DurableObject<Env> {
     void this.ctx.storage.setAlarm(Date.now() + 20_000);
   }
 
+  /**
+   * The object's one alarm also drives Autopilot schedules: while any is enabled it wakes once a
+   * minute, starts those that are due and sets itself again. Times are UTC on Workers.
+   */
   async alarm() {
-    if (this.running.size) await this.ctx.storage.setAlarm(Date.now() + 20_000);
+    let scheduled = true; // if the schedules cannot be read now, look again later
+    try {
+      const enabled = async () => (await this.schedules.list()).some((s) => s.enabled);
+      if (await enabled()) {
+        this.scheduler ??= new Scheduler(this.arch, this.scores, this.schedules, undefined, (run) => this.background(this.arch.perform(run)));
+        await this.scheduler.tick();
+      }
+      scheduled = await enabled();
+    } catch (err) {
+      console.error("[architect schedule]", err);
+    }
+    const next = this.running.size ? 20_000 : scheduled ? 60_000 : undefined;
+    if (next) await this.ctx.storage.setAlarm(Date.now() + next);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -311,8 +376,10 @@ export class Conductor extends DurableObject<Env> {
       const requireMine = async (runId: string) => {
         if (!(await mine(runId))) throw new HttpError(404, "run not found");
       };
-      const body = async (): Promise<Record<string, unknown>> => {
-        const text = await req.text();
+      const actor = (claimed: unknown) => actorName({ cid: req.headers.get(CID_HEADER) || undefined, guest: Boolean(guest) }, claimed);
+      const body = async (limit = MAX_BODY): Promise<Record<string, unknown>> => {
+        const text = await requestText(req, limit);
+        if (text === null) throw new HttpError(413, "body too large");
         if (!text) return {};
         const parsed = JSON.parse(text) as unknown;
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
@@ -322,6 +389,9 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "account" && id === "delete" && !action) {
         if (req.method !== "POST") throw new HttpError(405, "POST");
         if ((await body()).confirm !== DELETE_CONFIRMATION) throw new HttpError(400, `confirm must be "${DELETE_CONFIRMATION}"`);
+        // Schedules hold the person's inputs and would keep running in their name.
+        const cid = req.headers.get(CID_HEADER);
+        if (cid) await this.schedules.update((all) => all.filter((s) => s.owner !== cid));
         return json(200, accountDeletionNotice());
       }
 
@@ -330,11 +400,11 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "runs" && !id) {
         if (req.method === "GET") {
           const limit = listLimit(url.searchParams.get("limit"));
-          if (!guest) return json(200, await a.store.list(limit));
-          return json(200, (await a.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+          return json(200, await a.store.list(limit, guest));
         }
         if (req.method === "POST") {
-          const b = await body();
+          // Room for attached images.
+          const b = await body(MAX_RUN_BODY);
           // Slash commands at the start of the goal (/plan, /fast, /rehearse, /autopilot) set options.
           const parsed = parseGoal(String(b.goal ?? ""));
           const goal = parsed.goal;
@@ -388,7 +458,7 @@ export class Conductor extends DurableObject<Env> {
           if (action === "perform") {
             let run = await a.store.load(id);
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, b.by ? String(b.by) : undefined);
+            if (a.awaitingPlanReview(run)) run = await a.approvePlan(id, actor(b.by));
             this.background(a.perform(run));
             return json(202, { ok: true });
           }
@@ -409,7 +479,7 @@ export class Conductor extends DurableObject<Env> {
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(201, await a.comment(id, target, text, b.by ? String(b.by).slice(0, 80) : undefined));
+              return json(201, await a.comment(id, target, text, actor(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
@@ -438,21 +508,89 @@ export class Conductor extends DurableObject<Env> {
           const b = await body();
           const target = a.pendingApprovals.find((p) => p.id === id);
           if (guest && !(target && (await mine(target.runId)))) throw new HttpError(404, "no pending approval with that id");
-          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: b.by ? String(b.by) : "api" });
+          const ok = a.decide(id, { approved: b.approved === true, note: b.note ? String(b.note) : undefined, by: actor(b.by) ?? "api" });
           if (!ok) throw new HttpError(404, "no pending approval with that id");
           return json(200, { ok: true });
         }
       }
 
-      if (["scores", "schedules", "signals"].includes(resource ?? "")) {
-        throw new HttpError(501, `/v1/${resource} is not in the hosted edition yet; use \`architect serve\``);
+      if (resource === "scores") {
+        // Saved Scores are shared by the people who were let in; never open to guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        const library = this.scores;
+        if (req.method === "GET" && !id) return json(200, await library.list());
+        if (req.method === "GET" && !action) return json(200, await library.get(id!));
+        // Above the store's 1 MB, so a package near that limit imports and a larger one gets the store's message.
+        if (req.method === "POST" && id === "import" && !action) return json(201, await library.import(await body(2 * MAX_BODY)));
+        if (req.method === "POST" && !id) {
+          const b = await body();
+          if (typeof b.runId !== "string" || !b.runId) throw new HttpError(400, "runId is required");
+          const run = await a.store.load(b.runId);
+          const saved = await library.save(String(b.name ?? ""), run.score, {
+            description: b.description ? String(b.description) : undefined,
+            author: b.author ? String(b.author) : undefined,
+          });
+          return json(201, saved);
+        }
+        if (req.method === "POST" && id && action === "play") {
+          const b = await body();
+          const saved = await library.get(id);
+          const run = await a.prepare(saved.score, {
+            owner: req.headers.get(CID_HEADER) || undefined,
+            inputs: stringMap(b.inputs),
+            autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
+            budgetUsd: budget(b.budgetUsd),
+            source: `score:${id}`,
+          });
+          this.background(a.perform(run));
+          return json(202, run);
+        }
+        if (req.method === "DELETE" && id && !action) {
+          await library.remove(id);
+          return json(200, { ok: true });
+        }
+      }
+
+      if (resource === "signals" && id && !action && req.method === "POST") {
+        // A signal starts a run with the permissions of its rule; never for guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        const signal = signalFrom(id, await body());
+        const match = TriggerRouter.fromJson(this.env.ARCHITECT_TRIGGERS).match(signal);
+        if (!match) return json(202, { accepted: true, started: false, reason: "no trigger rule matches" });
+        const run = await a.start(match.goal, {
+          autonomy: match.autonomy ?? "accompaniment",
+          permissions: match.permissions,
+          startUrl: match.startUrl,
+          trigger: signal,
+          owner: req.headers.get(CID_HEADER) || undefined,
+        });
+        this.background(a.perform(run));
+        return json(202, { accepted: true, started: true, runId: run.id });
+      }
+
+      if (resource === "schedules") {
+        // Schedules start runs unattended; never for guests.
+        if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
+        if (req.method === "GET" && !id) return json(200, await this.schedules.list());
+        if (req.method === "POST" && !id) {
+          const b = await body();
+          const s = scheduleFromRequest(b, { owner: req.headers.get(CID_HEADER) || undefined, budgetUsd: budget(b.budgetUsd) });
+          await this.scores.get(s.score); // must exist
+          await this.schedules.upsert(s);
+          await this.ctx.storage.setAlarm(Date.now() + 1_000);
+          return json(201, s);
+        }
+        if (req.method === "DELETE" && id && !action) {
+          await this.schedules.remove(id);
+          return json(200, { ok: true });
+        }
       }
       throw new HttpError(404, "not found");
     } catch (err) {
       const status =
         err instanceof HttpError ? err.status
-        : err instanceof SyntaxError || (err as Error)?.name === "ZodError" ? 400
-        : /not found/i.test((err as Error)?.message ?? "") ? 404
+        : err instanceof SyntaxError || err instanceof InputError || (err as Error)?.name === "ZodError" ? 400
+        : err instanceof NotFoundError || /not found/i.test((err as Error)?.message ?? "") ? 404
         : 500;
       if (status === 500) console.error("[architect]", err);
       let message = err instanceof Error ? err.message : String(err);

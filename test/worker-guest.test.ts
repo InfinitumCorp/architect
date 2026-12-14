@@ -144,6 +144,23 @@ describe("hosted Worker: guest isolation", () => {
     expect(decide).toHaveBeenCalledOnce();
   });
 
+  it("records who commented and decided from the verified identity, not the client's \"by\"", async () => {
+    const alice = await start({ guest: ALICE }, "alice work");
+    const comment = async (who: Who, by?: string) =>
+      (await (await call(`/v1/runs/${alice.id}/comments`, who, { target: "score", text: "note", by })).json()) as { by?: string };
+    expect((await comment({ guest: ALICE }, "william")).by).toBe("guest");
+    expect((await comment({ token: true }, "chrome-extension")).by).toBe("chrome-extension");
+
+    const decide = vi.spyOn(arch, "decide").mockReturnValue(true);
+    vi.spyOn(arch, "pendingApprovals", "get").mockReturnValue([
+      { id: "apr_1", runId: alice.id, stepId: "s1", kind: "action", reason: "irreversible", createdAt: new Date().toISOString() },
+    ]);
+    await call("/v1/approvals/apr_1", { guest: ALICE }, { approved: true, by: "william" });
+    expect(decide).toHaveBeenLastCalledWith("apr_1", expect.objectContaining({ by: "guest" }));
+    await call("/v1/approvals/apr_1", { token: true }, { approved: true });
+    expect(decide).toHaveBeenLastCalledWith("apr_1", expect.objectContaining({ by: "api" }));
+  });
+
   it("refuses guests the public download uploads and the owner's OpenClaw agent", async () => {
     const createMultipartUpload = vi.fn(async () => ({ uploadId: "u1" }));
     env.DOWNLOADS = { createMultipartUpload } as unknown as Env["DOWNLOADS"];
@@ -227,5 +244,12 @@ describe("hosted Worker: signed-in run ownership", () => {
     expect((await start({ token: true, headers: spoof }, "operator work")).owner).toBeUndefined();
     expect((await start({ guest: ALICE, headers: spoof }, "guest work")).owner).toBe(`guest:${ALICE}`);
     expect((await start(await as("cid_ann", spoof), "ann work")).owner).toBe("cid_ann");
+  });
+
+  it("records a signed-in person under their own Cumulus ID, not the name the client sends", async () => {
+    const as = await signedIn();
+    const run = await start(await as("cid_ann"), "ann work");
+    const res = await call(`/v1/runs/${run.id}/comments`, await as("cid_ann"), { target: "score", text: "note", by: "cid_ben" });
+    expect(await res.json()).toMatchObject({ by: "cid_ann" });
   });
 });

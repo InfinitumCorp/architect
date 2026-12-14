@@ -11,6 +11,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { capPerOwner } from "./fs-safe.js";
 
 export const USER_RULES_MAX = 4_000;
 const MAX_OWNERS = 10_000;
@@ -50,7 +51,9 @@ export class UserRulesStore {
 
   private async persist(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    const all = [...this.rules.values()].slice(-MAX_OWNERS);
+    // One record per owner, so the limit only ever trims guests: they share it (capPerOwner).
+    const all = capPerOwner([...this.rules.values()], MAX_OWNERS);
+    if (all.length < this.rules.size) this.rules = new Map(all.map((r) => [r.owner, r]));
     await writeFile(this.file, JSON.stringify({ version: 1, rules: all }, null, 2), "utf8");
   }
 

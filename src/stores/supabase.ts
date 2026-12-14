@@ -1,5 +1,6 @@
 import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
+import { InputError, NotFoundError } from "../policy.js";
 
 /** Calls one of the architect_* functions with named arguments and returns its result. */
 export type RpcCaller = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -19,7 +20,7 @@ export type SupabaseStoreOptions =
     };
 
 const ARCHITECT_FNS = new Set([
-  "architect_save_run", "architect_get_run", "architect_list_runs", "architect_append_event",
+  "architect_save_run", "architect_get_run", "architect_list_runs", "architect_list_owner_runs", "architect_append_event",
   "architect_events", "architect_put_file", "architect_get_file",
 ]);
 
@@ -49,7 +50,7 @@ export function postgresCaller(sql: UnsafeSql): RpcCaller {
     });
     const rows = await sql.unsafe(`select public.${fn}(${list.join(", ")}) as r`, params);
     const r = rows[0]?.r;
-    return typeof r === "string" && (fn === "architect_get_run" || fn === "architect_list_runs" || fn === "architect_events") ? JSON.parse(r) : (r ?? null);
+    return typeof r === "string" && (fn === "architect_get_run" || fn === "architect_list_runs" || fn === "architect_list_owner_runs" || fn === "architect_events") ? JSON.parse(r) : (r ?? null);
   };
 }
 
@@ -67,7 +68,7 @@ export class SupabaseRunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return `${this.root}/${runId}`;
   }
 
@@ -104,7 +105,7 @@ export class SupabaseRunStore implements RunStoreLike {
   async load(runId: string): Promise<Run> {
     this.runDir(runId);
     const run = await this.rpc<Run | null>("architect_get_run", { p_id: runId });
-    if (!run || !("score" in run)) throw new Error(`run ${runId} not found`);
+    if (!run || !("score" in run)) throw new NotFoundError(`run ${runId} not found`);
     return run;
   }
 
@@ -123,8 +124,15 @@ export class SupabaseRunStore implements RunStoreLike {
     return (await this.rpc<RunEvent[] | null>("architect_events", { p_run_id: runId })) ?? [];
   }
 
-  async list(limit = 50): Promise<Run[]> {
-    return (await this.rpc<Run[] | null>("architect_list_runs", { p_limit: limit })) ?? [];
+  async list(limit = 50, owner?: string): Promise<Run[]> {
+    if (owner === undefined) return (await this.rpc<Run[] | null>("architect_list_runs", { p_limit: limit })) ?? [];
+    try {
+      return (await this.rpc<Run[] | null>("architect_list_owner_runs", { p_owner: owner, p_limit: limit })) ?? [];
+    } catch (err) {
+      // Until supabase/migrations/20261214_architect_owner_runs.sql is applied: the newest runs, filtered here.
+      if (!/PGRST202|architect_list_owner_runs\(.*does not exist/.test(String(err))) throw err;
+      return (await this.list(500)).filter((r) => r.owner === owner).slice(0, limit);
+    }
   }
 
   async putFile(runId: string, rel: string, data: Uint8Array | string) {

@@ -1,3 +1,5 @@
+import { requestText } from "./read-capped.js";
+
 /**
  * [HRVST] usage collection for :\ARCHITECT\ (app id "architect"), with the official HRVST client
  * (web/hrvst-usage.js, a verbatim copy of HRVST's src/collector/hrvst-usage.js).
@@ -90,8 +92,8 @@ export async function relayUsage(req: Request, env: UsageEnv, fetcher: typeof fe
   if (!endpoint) return json(503, { error: "HRVST usage is not configured on this server" });
   const auth = req.headers.get("authorization") ?? "";
   if (!/^Bearer \S+$/.test(auth)) return json(401, { error: "sign in with Cumulus ID" });
-  const body = await req.text();
-  if (body.length > MAX_BODY) return json(413, { error: "too large" });
+  const body = await requestText(req, MAX_BODY);
+  if (body === null) return json(413, { error: "too large" });
   try {
     JSON.parse(body);
   } catch {

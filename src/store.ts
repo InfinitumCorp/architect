@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { AtRest } from "./crypto/atrest.js";
+import { InputError, NotFoundError } from "./policy.js";
 import type { Run, RunEvent } from "./types.js";
 
 /**
@@ -24,7 +25,8 @@ export interface RunStoreLike {
   exists(runId: string): Promise<boolean>;
   appendEvent(ev: RunEvent): Promise<void>;
   events(runId: string): Promise<RunEvent[]>;
-  list(limit?: number): Promise<Run[]>;
+  /** Newest first. With `owner`, the newest of that owner's runs. */
+  list(limit?: number, owner?: string): Promise<Run[]>;
   /** Evidence, handoff notes and other files, by path relative to the run. */
   putFile(runId: string, rel: string, data: Uint8Array | string): Promise<void>;
   getFile(runId: string, rel: string): Promise<Uint8Array>;
@@ -69,7 +71,7 @@ export class RunStore implements RunStoreLike {
   }
 
   runDir(runId: string) {
-    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new Error(`invalid run id ${runId}`);
+    if (!/^run_[a-z0-9]+$/i.test(runId)) throw new InputError(`invalid run id ${runId}`);
     return path.join(this.root, "runs", runId);
   }
 
@@ -110,7 +112,13 @@ export class RunStore implements RunStoreLike {
   }
 
   async load(runId: string): Promise<Run> {
-    const raw = new Uint8Array(await readFile(path.join(this.runDir(runId), "run.json")));
+    const raw = new Uint8Array(
+      await readFile(path.join(this.runDir(runId), "run.json")).catch((err: NodeJS.ErrnoException) => {
+        // The file system's own message names the data folder on this computer.
+        if (err.code === "ENOENT") throw new NotFoundError(`run ${runId} not found`);
+        throw err;
+      }),
+    );
     return JSON.parse(new TextDecoder().decode(this.unsealBytes("run", runId, raw))) as Run;
   }
 
@@ -173,13 +181,13 @@ export class RunStore implements RunStoreLike {
   /** Per log file: resolves once it is known to end in a newline. */
   private tails = new Map<string, Promise<void>>();
 
-  async list(limit = 50): Promise<Run[]> {
+  async list(limit = 50, owner?: string): Promise<Run[]> {
     const dir = path.join(this.root, "runs");
     if (!existsSync(dir)) return [];
     const ids = await readdir(dir);
     const runs = await Promise.all(ids.map((id) => this.load(id).catch(() => undefined)));
     return runs
-      .filter((r): r is Run => !!r)
+      .filter((r): r is Run => !!r && (owner === undefined || r.owner === owner))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit);
   }

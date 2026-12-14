@@ -70,9 +70,35 @@ export function placeholders(score: Score): string[] {
 export class ScoreLibrary {
   constructor(readonly dir: string, private rest?: AtRest) {}
 
-  private file(name: string) {
+  protected checkName(name: string) {
     if (!NAME.test(name)) throw new InputError(`Score names use lowercase letters, digits and dashes (got "${name}")`);
+  }
+
+  private file(name: string) {
+    this.checkName(name);
     return path.join(this.dir, `${name}.json`);
+  }
+
+  // Where Scores live. The hosted Worker has no disk and overrides these four.
+  protected async write(name: string, text: string): Promise<void> {
+    const file = this.file(name);
+    await mkdir(this.dir, { recursive: true });
+    await writeSealedText(this.rest, file, "scores", name, text);
+  }
+
+  protected async read(name: string): Promise<string | null> {
+    const file = this.file(name);
+    const raw = await readSealedText(this.rest, file, "scores", name);
+    return existsSync(file) ? raw : null;
+  }
+
+  protected async names(): Promise<string[]> {
+    if (!existsSync(this.dir)) return [];
+    return (await readdir(this.dir)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+  }
+
+  protected async erase(name: string): Promise<void> {
+    await rm(this.file(name), { force: true });
   }
 
   async save(name: string, score: Score, opts: { description?: string; author?: string } = {}): Promise<SavedScore> {
@@ -85,27 +111,24 @@ export class ScoreLibrary {
       digest: digestOf(score),
       author: opts.author,
     };
-    await mkdir(this.dir, { recursive: true });
-    await writeSealedText(this.rest, this.file(name), "scores", name, JSON.stringify(saved, null, 2));
+    await this.write(name, JSON.stringify(saved, null, 2));
     return saved;
   }
 
   async get(name: string): Promise<SavedScore> {
-    const file = this.file(name);
-    const raw = await readSealedText(this.rest, file, "scores", name);
-    if (!existsSync(file) || raw === null) throw new NotFoundError(`no saved Score named "${name}"`);
+    const raw = await this.read(name);
+    if (raw === null) throw new NotFoundError(`no saved Score named "${name}"`);
     return JSON.parse(raw) as SavedScore;
   }
 
   async list(): Promise<SavedScore[]> {
-    if (!existsSync(this.dir)) return [];
-    const names = (await readdir(this.dir)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+    const names = await this.names();
     const all = await Promise.all(names.map((n) => this.get(n).catch(() => undefined)));
     return all.filter((s): s is SavedScore => !!s).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async remove(name: string) {
-    await rm(this.file(name), { force: true });
+    await this.erase(name);
   }
 
   /**

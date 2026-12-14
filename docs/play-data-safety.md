@@ -39,7 +39,7 @@ Last checked against the code: 3 December 2026.
 
 ## Deletion
 
-- In the app: Your data, then Delete account, then confirm. The server erases the person's SCALVS memory, skills, routines, rules, [HRVST] observations and activity trail, and the app signs out.
+- In the app: Your data, then Delete account, then confirm. The server erases the person's SCALVS memory, skills, routines, rules, bots, connections, [HRVST] observations and activity trail, and the app signs out.
 - Web: https://rchtch.app/account/delete explains the steps and the Cumulus ID deletion request.
 
 ## Consent gate (open decision, William)
