@@ -325,7 +325,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
   const guestsAllowed = !opts.token && owners.length > 0 && process.env.ARCHITECT_REQUIRE_SIGNIN !== "1";
   // Guests share this computer's browser session (the operator's saved logins) and network, so none for them.
-  if (guestsAllowed) architect.denyGuests("browser");
+  // Also when guests are now turned off: a run one of them left behind can still be recovered or approved.
+  architect.denyGuests("browser");
   const access = (req: IncomingMessage, url: URL) => {
     // The cookie only counts for reads: EventSource and <img> cannot send the header.
     const id = String(req.headers["x-architect-guest"] ?? "") || (req.method === "GET" ? guestFromCookie(req.headers.cookie) : "");

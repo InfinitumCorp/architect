@@ -118,3 +118,13 @@ describe("architect serve: guest isolation", () => {
     expect((await call(`/v1/runs/${run.id}/comments`, "", { text: "x" }, sent)).status).toBe(404);
   });
 });
+
+describe("architect serve restarted with guests turned off", () => {
+  it("still gives a guest's stored run no browser", async () => {
+    const restarted = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+    createArchitectServer({ architect: restarted, token: "machine-token" });
+    const run = await restarted.start("left over from a guest", { owner: `guest:${ALICE}` });
+    expect(run.score.permissions).not.toContain("browser");
+    expect((await restarted.start("operator work")).score.permissions).toContain("browser");
+  });
+});
