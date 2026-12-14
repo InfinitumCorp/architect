@@ -50,8 +50,9 @@ export class DurableRunStore implements RunStoreLike {
     return [...(await this.storage.list<RunEvent>({ prefix: `ev:${runId}:` })).values()];
   }
 
-  async list(limit = 50): Promise<Run[]> {
-    const runs = [...(await this.storage.list<Run>({ prefix: "run:" })).values()];
+  async list(limit = 50, owner?: string): Promise<Run[]> {
+    const all = [...(await this.storage.list<Run>({ prefix: "run:" })).values()];
+    const runs = owner === undefined ? all : all.filter((r) => r.owner === owner);
     return runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
   }
 

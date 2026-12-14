@@ -378,8 +378,7 @@ export class Conductor extends DurableObject<Env> {
       if (resource === "runs" && !id) {
         if (req.method === "GET") {
           const limit = listLimit(url.searchParams.get("limit"));
-          if (!guest) return json(200, await a.store.list(limit));
-          return json(200, (await a.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+          return json(200, await a.store.list(limit, guest));
         }
         if (req.method === "POST") {
           // Room for attached images.

@@ -1333,8 +1333,7 @@ data: ${JSON.stringify(data)}
       if (resource === "runs" && !id) {
         if (req.method === "GET") {
           const limit = listLimit(url.searchParams.get("limit"));
-          if (!guest) return json(res, 200, await architect.store.list(limit));
-          return json(res, 200, (await architect.store.list(500)).filter((r) => r.owner === guest).slice(0, limit));
+          return json(res, 200, await architect.store.list(limit, guest));
         }
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
