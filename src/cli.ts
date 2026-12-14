@@ -70,7 +70,7 @@ Saved plans (reusable workflows)
   architect import <file.json>        Install a plan package
 
 Autopilot schedules (run by \`serve\`)
-  architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd]
+  architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd] [-p perm]
                                       [--from HH:MM --to HH:MM] [--days mon,wed,…]   office hours
   architect schedule list
   architect schedule remove <name>
@@ -79,7 +79,7 @@ Options
   -a, --autonomy <level>     rehearsal | accompaniment (default) | autopilot
   -u, --url <url>            Start URL for the browser
   -i, --input k=v            Plan input (repeatable)
-  -p, --permit <perm>        Limit permissions of run, compose, play, encore (repeatable): ${PERMISSIONS.join(", ")}
+  -p, --permit <perm>        Limit permissions of run, compose, play, encore, schedule add (repeatable): ${PERMISSIONS.join(", ")}
   -w, --workspace <dir>      Folder Architect works in (session: this folder; run/serve: .architect/workspace)
   -m, --mode <mode>          Session mode: ask (default) | plan | auto | rehearse
       --headed               Show the browser window
@@ -281,8 +281,8 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
   );
   const permit = permissionLimit(values.permit);
   // A limit that would be ignored is refused rather than accepted and forgotten.
-  if (permit && (session || !["run", "compose", "play", "encore"].includes(command))) {
-    throw new Error("--permit applies to run, compose, play and encore only");
+  if (permit && (session || !["run", "compose", "play", "encore"].includes(command) && !(command === "schedule" && rest[0] === "add"))) {
+    throw new Error("--permit applies to run, compose, play, encore and schedule add only");
   }
   const autonomy = (values.autonomy ?? "accompaniment") as Autonomy;
   if (!["rehearsal", "accompaniment", "autopilot"].includes(autonomy)) throw new Error(`unknown autonomy "${autonomy}"`);
@@ -434,8 +434,9 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           const hours = s.window
             ? ` · ${s.window.days?.length ? s.window.days.map((d) => WEEKDAYS[d] ?? "?").join(",") : "any day"}${s.window.from ? ` ${s.window.from}–${s.window.to}` : ""}`
             : "";
+          const limit = s.permissions ? ` · only: ${s.permissions.join(", ") || "nothing"}` : "";
           console.log(
-            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
+            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}${limit}`,
           );
         }
         return;
@@ -456,6 +457,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           inputs,
           autonomy: values.autonomy ? autonomy : "autopilot",
           budgetUsd,
+          permissions: permit,
         });
         await library.get(s.score);
         await schedules.upsert(s);

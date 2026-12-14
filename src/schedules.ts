@@ -5,8 +5,8 @@ import type { Architect } from "./architect.js";
 import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { ScoreLibrary } from "./library.js";
 import { withFileLock } from "./fs-safe.js";
-import { InputError, now } from "./policy.js";
-import type { Autonomy, Run } from "./types.js";
+import { InputError, now, permissionLimit } from "./policy.js";
+import type { Autonomy, Permission, Run } from "./types.js";
 
 /**
  * Autopilot schedules: recurring work run from a saved Score, within standing permissions
@@ -35,6 +35,8 @@ export interface Schedule {
   inputs: Record<string, string>;
   autonomy: Autonomy;
   budgetUsd?: number;
+  /** Limit on what each run may do: it narrows the Score's permissions, never widens them. Absent = no extra limit. */
+  permissions?: Permission[];
   enabled: boolean;
   /** Cumulus ID of the signed-in person who saved it; its runs are theirs. Set by the server, never by the client. */
   owner?: string;
@@ -128,6 +130,7 @@ export function validateSchedule(s: Partial<Schedule>): Schedule {
     inputs: s.inputs ?? {},
     autonomy: s.autonomy ?? "autopilot",
     budgetUsd: s.budgetUsd,
+    permissions: permissionLimit(s.permissions),
     enabled: s.enabled ?? true,
     owner: s.owner,
     lastRunAt: s.lastRunAt,
@@ -169,6 +172,7 @@ export function scheduleFromRequest(b: Record<string, unknown>, server: { owner?
     inputs: inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, String(v)])),
     autonomy: (["rehearsal", "accompaniment", "autopilot"] as unknown[]).includes(b.autonomy) ? (b.autonomy as Autonomy) : undefined,
     budgetUsd: server.budgetUsd,
+    permissions: b.permissions as Permission[] | undefined, // checked by validateSchedule
     enabled: b.enabled === undefined ? true : b.enabled === true,
     owner: server.owner,
   });
@@ -251,6 +255,7 @@ export class Scheduler {
             inputs: s.inputs,
             autonomy: s.autonomy,
             budgetUsd: s.budgetUsd,
+            permissions: s.permissions,
             source: `schedule:${s.name}`,
             owner: s.owner,
           });
