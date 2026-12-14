@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { pinnedFetch } from "../pinned-fetch.js";
 import { truncate } from "../policy.js";
 import { readCapped } from "../read-capped.js";
 import type { Instrument, ToolOutput, ToolSpec } from "./types.js";
@@ -115,6 +116,17 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 /** Headers that identify the caller; they belong to the host they were written for. */
 const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session/i;
 
+const ON_WORKERS = globalThis.navigator?.userAgent === "Cloudflare-Workers";
+
+/**
+ * One request, without following redirects. On Node a host *name* is connected with the address check
+ * built in (see ../pinned-fetch.ts); a literal address cannot change after it was checked.
+ */
+function sendOnce(url: URL, init: RequestInit): Promise<Response> {
+  if (ON_WORKERS || isIP(url.hostname.replace(/^\[|\]$/g, ""))) return fetch(url, { ...init, redirect: "manual" });
+  return pinnedFetch(url, init as Parameters<typeof pinnedFetch>[1], isBlockedAddress);
+}
+
 /** Follow redirects by hand, so every hop is checked, with the usual rules for what carries over. */
 export async function fetchPublic(start: URL, init: RequestInit): Promise<Response> {
   let url = start;
@@ -122,7 +134,7 @@ export async function fetchPublic(start: URL, init: RequestInit): Promise<Respon
   let body = init.body;
   let headers = Object.entries((init.headers ?? {}) as Record<string, string>);
   for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(url, { ...init, method, body, headers: Object.fromEntries(headers), redirect: "manual" });
+    const res = await sendOnce(url, { ...init, method, body, headers: Object.fromEntries(headers) });
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     if (!location) throw new Error("redirect without a location");
@@ -180,8 +192,7 @@ export class HttpInstrument implements Instrument {
   async execute(tool: string, input: Record<string, unknown>): Promise<ToolOutput> {
     const url = await assertPublicUrl(String(input.url));
     const headers = { ...((input.headers ?? {}) as Record<string, string>) };
-    delete headers.host;
-    delete headers.Host;
+    for (const name of Object.keys(headers)) if (name.toLowerCase() === "host") delete headers[name];
     const res = await fetchPublic(url, {
       method: tool === "http_get" ? "GET" : String(input.method),
       headers: tool === "http_send" && input.body ? { "content-type": "application/json", ...headers } : headers,
