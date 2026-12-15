@@ -28,7 +28,8 @@ import { RouterBrain } from "./brains/router.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
 import { writeGeoSettings } from "./geo/settings.js";
 import { AtRest } from "./crypto/atrest.js";
-import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Permission, type Run, type RunEvent } from "./types.js";
+import { permissionLimit } from "./policy.js";
+import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Run, type RunEvent } from "./types.js";
 
 const HELP = `:\\ARCHITECT\\™ — the coding agent.
 
@@ -69,7 +70,7 @@ Saved plans (reusable workflows)
   architect import <file.json>        Install a plan package
 
 Autopilot schedules (run by \`serve\`)
-  architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd]
+  architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd] [-p perm]
                                       [--from HH:MM --to HH:MM] [--days mon,wed,…]   office hours
   architect schedule list
   architect schedule remove <name>
@@ -78,7 +79,7 @@ Options
   -a, --autonomy <level>     rehearsal | accompaniment (default) | autopilot
   -u, --url <url>            Start URL for the browser
   -i, --input k=v            Plan input (repeatable)
-  -p, --permit <perm>        Limit permissions (repeatable): ${PERMISSIONS.join(", ")}
+  -p, --permit <perm>        Limit permissions of run, compose, play, encore, schedule add (repeatable): ${PERMISSIONS.join(", ")}
   -w, --workspace <dir>      Folder Architect works in (session: this folder; run/serve: .architect/workspace)
   -m, --mode <mode>          Session mode: ask (default) | plan | auto | rehearse
       --headed               Show the browser window
@@ -278,7 +279,11 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       return [kv.slice(0, i), kv.slice(i + 1)];
     }),
   );
-  const permit = values.permit?.filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p));
+  const permit = permissionLimit(values.permit);
+  // A limit that would be ignored is refused rather than accepted and forgotten.
+  if (permit && (session || !["run", "compose", "play", "encore"].includes(command) && !(command === "schedule" && rest[0] === "add"))) {
+    throw new Error("--permit applies to run, compose, play, encore and schedule add only");
+  }
   const autonomy = (values.autonomy ?? "accompaniment") as Autonomy;
   if (!["rehearsal", "accompaniment", "autopilot"].includes(autonomy)) throw new Error(`unknown autonomy "${autonomy}"`);
 
@@ -390,7 +395,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       return finish(await architect.recover(required(rest[0], "runId"), { budgetUsd }));
     case "encore":
       return finish(
-        await architect.encore(required(rest[0], "runId"), inputs, values.autonomy ? autonomy : undefined, budgetUsd),
+        await architect.encore(required(rest[0], "runId"), inputs, values.autonomy ? autonomy : undefined, budgetUsd, permit),
       );
     case "save": {
       const run = await architect.store.load(required(rest[0], "runId"));
@@ -406,7 +411,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     }
     case "play": {
       const saved = await library.get(required(rest[0], "name"));
-      const run = await architect.prepare(saved.score, { inputs, autonomy, budgetUsd, source: `score:${saved.name}` });
+      const run = await architect.prepare(saved.score, { inputs, autonomy, budgetUsd, permissions: permit, source: `score:${saved.name}` });
       return finish(await architect.perform(run));
     }
     case "export": {
@@ -429,8 +434,9 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           const hours = s.window
             ? ` · ${s.window.days?.length ? s.window.days.map((d) => WEEKDAYS[d] ?? "?").join(",") : "any day"}${s.window.from ? ` ${s.window.from}–${s.window.to}` : ""}`
             : "";
+          const limit = s.permissions ? ` · only: ${s.permissions.join(", ") || "nothing"}` : "";
           console.log(
-            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}`,
+            `${s.name.padEnd(24)} ${s.score.padEnd(24)} ${(when + hours).padEnd(40)} ${s.autonomy.padEnd(13)} ${s.enabled ? "on " : "off"} last: ${s.lastRunAt ?? "never"}${limit}`,
           );
         }
         return;
@@ -451,6 +457,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           inputs,
           autonomy: values.autonomy ? autonomy : "autopilot",
           budgetUsd,
+          permissions: permit,
         });
         await library.get(s.score);
         await schedules.upsert(s);

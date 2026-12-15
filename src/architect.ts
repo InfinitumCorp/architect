@@ -1045,12 +1045,12 @@ ${knowledgePrompt(known)}`;
   // ─────────────────────── Encore · Recover · Handoff ───────────────────────
 
   /** Rerun a Score with new inputs. */
-  async encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
-    return this.perform(await this.prepareEncore(runId, inputs, autonomy, budgetUsd));
+  async encore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number, permissions?: Permission[]): Promise<Run> {
+    return this.perform(await this.prepareEncore(runId, inputs, autonomy, budgetUsd, permissions));
   }
 
   /** Prepare an Encore so HTTP clients receive its ID before performance begins. */
-  async prepareEncore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number): Promise<Run> {
+  async prepareEncore(runId: string, inputs: Record<string, string>, autonomy?: Autonomy, budgetUsd?: number, permissions?: Permission[]): Promise<Run> {
     const prev = await this.store.load(runId);
     // Like recover, a rerun must not be a way around reviewing the plan first.
     if (this.awaitingPlanReview(prev)) throw new Error(`run ${runId} is waiting for plan review`);
@@ -1060,6 +1060,7 @@ ${knowledgePrompt(known)}`;
       autonomy: autonomy ?? prev.autonomy,
       budgetUsd: budgetUsd ?? prev.budgetUsd,
       parentRunId: prev.id,
+      permissions,
     });
     await this.emitEvent(run.id, "run.encore", { from: prev.id, inputs });
     return run;
@@ -1072,14 +1073,16 @@ ${knowledgePrompt(known)}`;
    */
   async prepare(
     base: Score,
-    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string; owner?: string } = {},
+    opts: { inputs?: Record<string, string>; autonomy?: Autonomy; budgetUsd?: number; parentRunId?: string; source?: string; owner?: string; permissions?: Permission[] } = {},
   ): Promise<Run> {
     const known = new Set(this.instruments.map((i) => i.name));
+    // A limit given for this run narrows the ceiling; it can never widen what the Score asks for.
+    const ceiling = opts.permissions ? this.ceiling.filter((p) => opts.permissions!.includes(p)) : this.ceiling;
     const score: Score = {
       ...base,
       id: newId("score"),
       inputs: { ...base.inputs, ...(opts.inputs ?? {}) },
-      permissions: withImplied(base.permissions).filter((p) => this.ceiling.includes(p)),
+      permissions: withImplied(base.permissions).filter((p) => ceiling.includes(p)),
       steps: base.steps.map((s) => ({ ...s, instruments: s.instruments.filter((n) => known.has(n)) })),
       createdAt: now(),
     };

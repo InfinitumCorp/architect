@@ -28,7 +28,7 @@ import { AtRest } from "./crypto/atrest.js";
 import { PERMISSIONS, type Autonomy, type Permission, type ReviewPolicy, type RunEvent } from "./types.js";
 import { actorName, GUEST_SERVER_ROUTES, GUEST_TASK_LIMIT_MESSAGE, guestCookie, guestFromCookie, guestTaskLimitFromEnv, startsPaidWork } from "./guest-access.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, presentedToken, type CidVerifier } from "./cid.js";
-import { InputError, NotFoundError, listLimit, now } from "./policy.js";
+import { InputError, NotFoundError, listLimit, now, permissionLimit } from "./policy.js";
 import { conjureRoutesFromEnv, toWebRequest, sendWebResponse, type ConjureRouteHandler } from "./conjure/conjure.mjs";
 import { openClawRoutesFromEnv, type OpenClawRouteHandler } from "./openclaw/openclaw.mjs";
 import { searchRoutesFromEnv, type SearchRoutes } from "./search/search.mjs";
@@ -169,11 +169,6 @@ function stringMap(v: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, String(x)]));
 }
 
-function permissions(v: unknown): Permission[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  return v.filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p));
-}
-
 /**
  * The Architect HTTP API and the web app (the one-screen view of goal, plan, live actions,
  * decisions waiting for you and the evidence behind every result).
@@ -192,7 +187,7 @@ function permissions(v: unknown): Permission[] | undefined {
  *   GET  /v1/runs/:id/evidence/:file    evidence file (screenshots)
  *   POST /v1/runs/:id/perform           perform a composed run
  *   POST /v1/runs/:id/recover           resume after a failure or handoff
- *   POST /v1/runs/:id/encore            rerun with new inputs  { inputs, autonomy? }
+ *   POST /v1/runs/:id/encore            rerun with new inputs  { inputs, autonomy?, budgetUsd?, permissions? }
  *   POST /v1/runs/:id/cancel            cancel
  *   GET  /v1/approvals                  decisions waiting for a person
  *   POST /v1/approvals/:id              decide                 { approved, note?, by? } (by: kept for the operator only)
@@ -1406,7 +1401,7 @@ data: ${JSON.stringify(data)}
             startUrl: b.startUrl ? String(b.startUrl) : undefined,
             // The signed-in person owns the run, so their [HRVST] observations are keyed to their cid.
             owner: allowed.by === "cid" ? allowed.profile?.cid : guest,
-            permissions: permissions(b.permissions) ?? agent?.permissions,
+            permissions: permissionLimit(b.permissions) ?? agent?.permissions,
             budgetUsd: budget(b.budgetUsd),
             review,
             hosts: hosts.allow || hosts.block ? hosts : undefined,
@@ -1426,7 +1421,7 @@ data: ${JSON.stringify(data)}
           // Register the rest of the team so it chains when this run succeeds.
           if (team.length > 1) {
             const chosen = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : parsed.autonomy;
-            teams.set(run.id, { task, rest: team.slice(1), limits: { permissions: permissions(b.permissions), review, autonomy: chosen } });
+            teams.set(run.id, { task, rest: team.slice(1), limits: { permissions: permissionLimit(b.permissions), review, autonomy: chosen } });
           }
           // Activity trail: note the run was started, and how it was staffed.
           void architect.activity?.record({
@@ -1497,7 +1492,7 @@ data: ${JSON.stringify(data)}
           if (action === "encore") {
             if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            const run = await architect.prepareEncore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd));
+            const run = await architect.prepareEncore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd), permissionLimit(b.permissions));
             background(architect.perform(run));
             return json(res, 202, { ...run, ok: true });
           }
@@ -1542,6 +1537,7 @@ data: ${JSON.stringify(data)}
             inputs: stringMap(b.inputs),
             autonomy: AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : "accompaniment",
             budgetUsd: budget(b.budgetUsd),
+            permissions: permissionLimit(b.permissions),
             source: `score:${id}`,
           });
           background(architect.perform(run));

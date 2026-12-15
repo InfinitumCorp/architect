@@ -11,7 +11,7 @@ if (location.search.includes('token=')) { const u = new URL(location.href); u.se
 try { if (!token && localStorage.getItem('architect.token')) { token = localStorage.getItem('architect.token'); store.set('conductor.token', token); } localStorage.removeItem('architect.token'); } catch {}
 const sharedIntent = new URLSearchParams(location.search).get('intent');
 if (sharedIntent) { const u = new URL(location.href); u.searchParams.delete('intent'); history.replaceState(null,'',u); }
-let runs = [], approvals = [], scores = [], schedules = [], current = null, view = '', search = '', detailSignature = '', refreshBusy = false;
+let runs = [], approvals = [], scores = [], schedules = [], current = null, view = '', search = '', detailSignature = '', refreshing = null, queuedRefresh = null;
 let eventAbort, eventRetry, eventLog = [], eventKeys = new Set(), imageUrls = [];
 const modal = $('#modal');
 function notice(message, error = false) { const el = $('#notice'); el.textContent = message; el.className = error ? 'error' : ''; el.hidden = !message; }
@@ -134,7 +134,8 @@ function scheduleDialog(existing) {
   const s = existing || {name:'',score:scores[0].name,everyMinutes:60,inputs:{},autonomy:'accompaniment',enabled:true};
   dialog(existing ? 'Edit schedule' : 'New schedule', formWrap(`<label>Schedule name<input name="name" pattern="[a-z0-9][a-z0-9-]{0,62}" required value="${esc(s.name)}" ${existing ? 'readonly' : ''} placeholder="daily-research"></label><label>Saved score<select name="score">${scores.map(x => `<option ${x.name === s.score ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><div class="fields"><label>Repeat<select name="repeat"><option value="interval" ${s.everyMinutes ? 'selected' : ''}>Every N minutes</option><option value="daily" ${s.dailyAt ? 'selected' : ''}>Daily · server local time</option></select></label><label>Minutes / daily time<input name="frequency" required value="${esc(s.dailyAt || s.everyMinutes)}" placeholder="60 or 09:00"></label></div><label>Performance mode${autonomy(s.autonomy)}</label>${budgetField(s.budgetUsd)}${inputsField(s.inputs)}<label class="check"><input name="enabled" type="checkbox" ${s.enabled ? 'checked' : ''}>Enabled</label><p class="help">Minimum interval is 5 minutes. Daily times use the server’s local timezone. A schedule can perform work and incur model costs.</p>`, 'Save schedule'), async form => {
     const f = new FormData(form), frequency = f.get('frequency');
-    await post('/v1/schedules', {name:f.get('name'),score:f.get('score'),...optsFrom(form),enabled:f.has('enabled'),...(f.get('repeat') === 'daily' ? {dailyAt:frequency} : {everyMinutes:Number(frequency)})});
+    // Office hours and the permission limit have no field here, so they are carried over.
+    await post('/v1/schedules', {window:existing?.window,permissions:existing?.permissions,name:f.get('name'),score:f.get('score'),...optsFrom(form),enabled:f.has('enabled'),...(f.get('repeat') === 'daily' ? {dailyAt:frequency} : {everyMinutes:Number(frequency)})});
     notice('Schedule saved.');
   });
 }
@@ -174,8 +175,17 @@ async function route() {
   else if (view === 'runs') home();
   else { $('#page').innerHTML = empty('Loading…'); await refresh(true); }
 }
-async function refresh(force = false) {
-  if (refreshBusy) return; refreshBusy = true;
+// One load at a time. A call made during a load may follow a change that load missed,
+// so one more pass is queued and every caller waits for it.
+function refresh(force = false) {
+  queuedRefresh = force || queuedRefresh === true;
+  refreshing ??= (async () => {
+    while (queuedRefresh !== null) { const next = queuedRefresh; queuedRefresh = null; await load(next); }
+    refreshing = null;
+  })();
+  return refreshing;
+}
+async function load(force) {
   try {
     [runs,approvals] = await Promise.all([api('/v1/runs'),api('/v1/approvals')]); connected(true);
     $('#run-count').textContent = runs.length; $('#approval-count').textContent = approvals.length;
@@ -185,13 +195,12 @@ async function refresh(force = false) {
     if (view === 'scores' || view === 'schedules') {
       scores = await api('/v1/scores');
       if (view === 'scores') libraryPage();
-      else { schedules = await api('/v1/schedules'); schedulesPage(); }
+      else if (view === 'schedules') { schedules = await api('/v1/schedules'); if (view === 'schedules') schedulesPage(); }
     }
   } catch(e) { connected(false); notice(e.message,true); }
-  finally { refreshBusy = false; }
 }
 window.addEventListener('hashchange',route);
 window.addEventListener('online',() => refresh(true));
 window.addEventListener('pagehide',stopEvents);
 void route().then(() => refresh());
-setInterval(() => { if (!document.hidden && !modal.open) void refresh(); },5000);
+setInterval(() => { if (!document.hidden && !modal.open && !refreshing) void refresh(); },5000);

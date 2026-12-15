@@ -69,7 +69,7 @@ architect import quote.json                          # install one; tampered pac
 architect schedule add weekly-quotes --score supplier-quote --daily 09:00 -i supplier=Acme --budget 3
 ```
 
-A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves. A `--daily` schedule first runs at the next time it names (saving a 09:00 schedule in the evening waits for the morning); if `serve` was down at that time, it runs once later the same day.
+A plan installed from someone else is untrusted: when it is played, its permissions are re-clamped to your account's ceiling and its instruments to the ones you have. Schedules run on Autopilot inside `architect serve` and never overlap themselves. A `--daily` schedule first runs at the next time it names (saving a 09:00 schedule in the evening waits for the morning); if `serve` was down at that time, it runs once later the same day. `-p` on `schedule add` (or `permissions` in `POST /v1/schedules`) limits what each of its runs may do; saving a schedule again without it removes the limit.
 
 **Office hours** — schedules may fire only inside a weekly window you define (server-local time; spans may wrap past midnight):
 
@@ -203,11 +203,11 @@ To reach the server over USB, run `adb reverse tcp:7337 tcp:7337` and use http:/
 | `POST` | `/v1/approvals/:id` | `{ approved, note?, by? }` |
 | `POST` | `/v1/signals/:product` | `{ type, payload }` ecosystem trigger |
 | `GET` / `POST` / `DELETE` | `/v1/scores[/:name]` | saved plans (`POST { runId, name }` saves) |
-| `POST` | `/v1/scores/:name/play` | `{ inputs?, autonomy?, budgetUsd? }` |
+| `POST` | `/v1/scores/:name/play` | `{ inputs?, autonomy?, budgetUsd?, permissions? }` |
 | `POST` | `/v1/scores/import` | install a Marketplace package |
 | `GET` / `POST` / `DELETE` | `/v1/schedules[/:name]` | Autopilot schedules |
 
-`POST /v1/runs`, `/recover` and `/encore` also accept `budgetUsd`.
+`POST /v1/runs`, `/recover` and `/encore` also accept `budgetUsd`. `permissions` limits what a run may use (on the command line, `--permit` with `run`, `compose`, `play` and `encore`); an unknown name or anything but a list is refused.
 
 People sign in with Cumulus://ID (OIDC issuer `https://id.cumuluscloud.app/realms/cumulus`, public client `architect`, PKCE S256; "Create a Cumulus://ID" sends `prompt=create`). The web app (the Cumulus://ID button), the Android and desktop apps and the Chrome extension send that session as `Authorization: Bearer <access token>`. The server verifies it against the issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud: architect`, `exp`), confirms the session at the issuer's `userinfo`, keys the person by `sub` (the cid), and admits the cids, usernames, handles or emails in `ARCHITECT_CID_OWNERS`. **william@cumuluscloud.app is the forever admin** for Infinitum products: that Cumulus://ID is always admitted and flagged admin (`GET /v1/me` returns `admin: true`), whatever `ARCHITECT_CID_OWNERS` says. No configuration can lock the forever admin out. The extension, the desktop app and the Android app use the OIDC endpoints with a nonce and verify the ID token against the JWKS (`iss`, `aud`, `exp`, `nonce`) before keeping a session (on Android, `android/src/com/infinitum/architect/CidIdToken.java` with `java.security`; its JVM tests run with `cd android && ./gradlew testDebugUnitTest`); the web button uses the issuer's `/api/id/*` compatibility routes. Sign-out revokes the token at the issuer. `ARCHITECT_API_TOKEN` is for machines (scripts, MCP); nobody types it. With neither set, a local `architect serve` stays open to this computer only: requests from other machines, from other web pages (cross-origin) and through other host names are refused. `ARCHITECT_OPEN_NETWORK=1` allows other machines on a network you trust. The hosted Worker refuses `/v1` until one of them is set.
 
