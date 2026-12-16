@@ -1,6 +1,7 @@
 import { isUtf8 } from "node:buffer";
-import { glob, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { glob, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { staysInside } from "../fs-safe.js";
 import { truncate } from "../policy.js";
 import { runCommandLine } from "../proc.js";
 import { evaluateCommand, policyFromEnv, riskOf, type CommandPolicy } from "../sandbox/execpolicy.js";
@@ -210,23 +211,8 @@ export class WorkspaceInstrument implements Instrument {
     if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error(`path "${p}" is outside the workspace`);
     }
-    const rootReal = await realpath(root);
-    let cursor = full;
-    for (;;) {
-      try {
-        const real = await realpath(cursor);
-        const relReal = path.relative(rootReal, real);
-        if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) {
-          throw new Error(`path "${p}" is outside the workspace`);
-        }
-        return full;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        const parent = path.dirname(cursor);
-        if (parent === cursor) return full;
-        cursor = parent;
-      }
-    }
+    if (!(await staysInside(root, full))) throw new Error(`path "${p}" is outside the workspace`);
+    return full;
   }
 
   async execute(tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {

@@ -16,6 +16,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { staysInside } from "./fs-safe.js";
 import { isIgnored, parseIgnore } from "./ignore.js";
 
 export const RULE_DIRS = [".cursor/rules", ".architect/rules"];
@@ -94,7 +95,10 @@ export async function loadRules(root: string, max = 100): Promise<ProjectRule[]>
       }
     }
   };
-  for (const d of RULE_DIRS) await walk(path.join(root, d), d);
+  for (const d of RULE_DIRS) {
+    // A linked folder must not bring notes from elsewhere on the machine into every prompt.
+    if (await staysInside(root, path.join(root, d)).catch(() => false)) await walk(path.join(root, d), d);
+  }
   return out.sort((a, b) => a.path.localeCompare(b.path));
 }
 
