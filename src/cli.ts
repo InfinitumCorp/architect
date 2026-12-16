@@ -29,6 +29,7 @@ import { OpenAICompatBrain } from "./brains/openai.js";
 import { writeGeoSettings } from "./geo/settings.js";
 import { AtRest } from "./crypto/atrest.js";
 import { permissionLimit } from "./policy.js";
+import { HOOK_TRUST_ENV, hookStatus, trustHooks, untrustHooks } from "./project-hooks.js";
 import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Run, type RunEvent } from "./types.js";
 
 const HELP = `:\\ARCHITECT\\™ — the coding agent.
@@ -55,6 +56,9 @@ Usage
   architect openclaw [-w <workspace>] [--server <url>]
                                       Make Architect the coding agent of your OpenClaw assistant: installs
                                       the "architect" skill and MCP server. See docs/openclaw.md.
+  architect hooks [list|trust|untrust] [-w <folder>]
+                                      A project's hooks run only after you trust the file (and again
+                                      after it changes).
   architect scan [dir] [--only ids] [--install-hooks]
                                       Safety checks with the scanners installed here (osv-scanner,
                                       git-secrets, SkillSpector, garak). See docs/safety-scanning.md.
@@ -160,7 +164,7 @@ function printEvent(ev: RunEvent) {
   }
 }
 
-const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents", "receipts", "walkthrough"]);
+const COMMANDS = new Set(["openclaw", "run", "compose", "recover", "encore", "runs", "show", "serve", "models", "mcp", "scan", "eval", "save", "scores", "play", "export", "import", "schedule", "agents", "receipts", "walkthrough", "hooks"]);
 
 function cliApprovals(): ApprovalHandler {
   return async (req) => {
@@ -176,10 +180,15 @@ function cliApprovals(): ApprovalHandler {
 
 async function main() {
   // Pick up OMNIROUTE_* and ARCHITECT_* from a local .env (gitignored). Real env vars win.
+  // The folder's .env may come with a cloned repo, so it cannot grant trust to that repo's hooks.
+  const trustEnv = HOOK_TRUST_ENV.map((key) => [key, process.env[key]] as const);
   try {
     process.loadEnvFile(".env");
   } catch {
     /* no .env */
+  }
+  for (const [key, value] of trustEnv) {
+    if (value === undefined) delete process.env[key];
   }
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -259,6 +268,24 @@ async function main() {
     console.log(`
 Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace <project folder>${C.off}, then restart the OpenClaw Gateway`);
     console.log(`and ask your assistant for coding work ("fix the failing test"). Check with: openclaw skills check · openclaw mcp doctor architect --probe`);
+    return;
+  }
+
+  if (command === "hooks") {
+    const dir = path.resolve(values.workspace ?? ".");
+    const action = rest[0] ?? "list";
+    if (!["list", "trust", "untrust"].includes(action)) throw new Error("use: architect hooks [list|trust|untrust] [-w <folder>]");
+    if (action === "untrust") {
+      await untrustHooks(dir);
+      console.log(`Hooks in ${dir} are no longer trusted.`);
+      return;
+    }
+    const status = action === "trust" ? await trustHooks(dir) : await hookStatus(dir);
+    if (!status) { console.log(`No hooks file in ${dir}.`); return; }
+    console.log(`${C.bold}${status.file}${C.off} ${status.trusted ? `${C.green}trusted${C.off}` : `${C.yellow}not trusted${C.off}`}`);
+    // JSON quoting keeps control characters in a command from rewriting what the person reads.
+    for (const h of status.commands) console.log(`  ${h.event}: ${JSON.stringify(h.command)}`);
+    if (!status.trusted) console.log(`Read the commands (and any scripts they call), then: architect hooks trust -w "${dir}"`);
     return;
   }
 
