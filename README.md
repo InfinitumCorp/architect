@@ -340,6 +340,8 @@ Bring your own `Instrument` (any object with `tools` and `execute`) or your own 
 
 ## Configuration
 
+The CLI also reads `.env` in the current folder, and real environment variables win. That file can arrive with a cloned repo, so it cannot turn off the sandbox (`ARCHITECT_SANDBOX=required` is accepted), replace the command policy, trust hooks, grant access, name programs to run, set variables such as `NODE_OPTIONS`, or redirect a URL whose key comes from your shell. The CLI prints the names of the settings it ignored; set those in your shell or service environment.
+
 | Variable | Default | |
 |---|---|---|
 | `OMNIROUTE_URL` | `http://localhost:20128/v1` | OmniRoute gateway; model `auto` unless `OMNIROUTE_MODEL` is set |

@@ -29,7 +29,8 @@ import { OpenAICompatBrain } from "./brains/openai.js";
 import { writeGeoSettings } from "./geo/settings.js";
 import { AtRest } from "./crypto/atrest.js";
 import { permissionLimit } from "./policy.js";
-import { HOOK_TRUST_ENV, hookStatus, trustHooks, untrustHooks } from "./project-hooks.js";
+import { hookStatus, trustHooks, untrustHooks } from "./project-hooks.js";
+import { loadFolderEnv } from "./folder-env.js";
 import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Run, type RunEvent } from "./types.js";
 
 const HELP = `:\\ARCHITECT\\™ — the coding agent.
@@ -179,17 +180,10 @@ function cliApprovals(): ApprovalHandler {
 }
 
 async function main() {
-  // Pick up OMNIROUTE_* and ARCHITECT_* from a local .env (gitignored). Real env vars win.
-  // The folder's .env may come with a cloned repo, so it cannot grant trust to that repo's hooks.
-  const trustEnv = HOOK_TRUST_ENV.map((key) => [key, process.env[key]] as const);
-  try {
-    process.loadEnvFile(".env");
-  } catch {
-    /* no .env */
-  }
-  for (const [key, value] of trustEnv) {
-    if (value === undefined) delete process.env[key];
-  }
+  // Pick up OMNIROUTE_*, ARCHITECT_* and provider keys from a local .env (gitignored). Real env vars win.
+  // It may come with a cloned repo, so it cannot loosen protections; see folder-env.ts.
+  const ignored = loadFolderEnv();
+  if (ignored.length) console.warn(`Ignored from .env: ${ignored.join(", ")} (set these in your shell if you mean them).`);
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
