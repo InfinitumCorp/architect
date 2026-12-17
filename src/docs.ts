@@ -6,8 +6,9 @@
  *
  * Managed at /v1/code/docs: GET lists, PUT /v1/code/docs/<name> { url, pages? } saves, DELETE removes.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { staysInside } from "./fs-safe.js";
 
 export const DOCS_FILE = path.join(".architect", "docs.json");
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
@@ -49,9 +50,16 @@ function httpUrl(raw: unknown, what: string): string {
 
 const fileOf = (root: string) => path.join(root, DOCS_FILE);
 
+/** False when docs.json is a symlink or `.architect` leads out of the project. */
+async function ownFile(root: string): Promise<boolean> {
+  if (!(await staysInside(root, fileOf(root)).catch(() => false))) return false;
+  return !(await lstat(fileOf(root)).catch(() => undefined))?.isSymbolicLink();
+}
+
 /** Every docs entry in the project, by name. */
 export async function listDocs(root: string): Promise<DocsEntry[]> {
   let parsed: unknown;
+  if (!(await ownFile(root))) return [];
   try {
     parsed = JSON.parse(await readFile(fileOf(root), "utf8"));
   } catch {
@@ -68,6 +76,7 @@ export async function listDocs(root: string): Promise<DocsEntry[]> {
 }
 
 async function save(root: string, docs: DocsEntry[]): Promise<void> {
+  if (!(await ownFile(root))) throw new DocsError(400, ".architect/docs.json is a link, so it is not written");
   await mkdir(path.dirname(fileOf(root)), { recursive: true });
   await writeFile(fileOf(root), JSON.stringify({ version: 1, docs }, null, 2), "utf8");
 }

@@ -10,6 +10,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { RESERVED_SLUGS, slugify } from "./agent-skills.js";
+import { staysInside } from "./fs-safe.js";
 
 /** Searched in this order: Architect's own folder first. */
 export const COMMAND_DIRS = [".architect/commands", ".cursor/commands"];
@@ -27,6 +28,8 @@ export interface ProjectCommand {
 export async function listCommands(root: string): Promise<ProjectCommand[]> {
   const seen = new Map<string, ProjectCommand>();
   for (const dir of COMMAND_DIRS) {
+    // A linked folder must not turn notes from elsewhere on the machine into commands.
+    if (!(await staysInside(root, path.join(root, dir)).catch(() => false))) continue;
     const entries = await readdir(path.join(root, dir), { withFileTypes: true }).catch(() => []);
     for (const e of entries) {
       if (!e.isFile() || !/\.md$/i.test(e.name)) continue;

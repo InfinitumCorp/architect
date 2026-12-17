@@ -261,7 +261,7 @@ a one-screen app with four views, in the Infinitum house style:
   `CLAUDE.md`, `.cursorrules`, `GROK.md`…) and from `.cursor/rules/` or `.architect/rules/` (`.mdc`/`.md` with
   Cursor's `description` / `globs` / `alwaysApply` frontmatter): always rules go into every prompt, glob rules go
   into inline edits and composer runs that touch matching files, and agent runs see the rest as a list to read
-  when relevant. **Hooks** (Cursor's hooks: `.architect/hooks.json` or `.cursor/hooks.json`, `{ "version": 1, "hooks": { "beforeShellExecution": [{ "command": "…" }] } }`) run around `!` shell commands and IDE file writes; the event arrives as JSON on stdin and a before-hook blocks by exiting 2 or printing `{"permission":"deny","message":"…"}` (events: `beforeShellExecution`, `afterShellExecution`, `afterFileEdit`). **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
+  when relevant. **Hooks** (Cursor's hooks: `.architect/hooks.json` or `.cursor/hooks.json`, `{ "version": 1, "hooks": { "beforeShellExecution": [{ "command": "…" }] } }`) run around `!` shell commands and IDE file writes; the event arrives as JSON on stdin and a before-hook blocks by exiting 2 or printing `{"permission":"deny","message":"…"}` (events: `beforeShellExecution`, `afterShellExecution`, `afterFileEdit`). A cloned repo can carry hooks, so none runs until you have read and trusted the file with `architect hooks trust -w <folder>` (`hooks list` shows it, `hooks untrust` revokes). Trust is kept in `~/.architect/trusted-hooks.json` and ends when the file changes; until then a before-hook refuses the action and after-hooks are skipped. `ARCHITECT_TRUST_HOOKS=1` in the real environment (never read from `.env`) trusts every project. **Generate rules** (`POST /v1/code/rules/generate { instruction? }`, Cursor's /Generate Cursor Rules)
   has the model read the manifest, README, layout and existing rules and propose one new `.mdc` rule file
   (in `.cursor/rules/` if the project uses it, else `.architect/rules/`) as a diff you accept with `/v1/code/apply`.
   **User rules** (Cursor's User Rules, Grok's custom instructions) are the person's own standing
@@ -339,6 +339,8 @@ console.log(run.status, run.verdict);
 Bring your own `Instrument` (any object with `tools` and `execute`) or your own `Brain`.
 
 ## Configuration
+
+The CLI also reads `.env` in the current folder, and real environment variables win. That file can arrive with a cloned repo, so it cannot turn off the sandbox (`ARCHITECT_SANDBOX=required` is accepted), replace the command policy, trust hooks, grant access, name programs to run, set variables such as `NODE_OPTIONS`, or redirect a URL whose key comes from your shell. The CLI prints the names of the settings it ignored; set those in your shell or service environment.
 
 | Variable | Default | |
 |---|---|---|

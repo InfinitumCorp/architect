@@ -1,4 +1,4 @@
-import { rename, rm, writeFile } from "node:fs/promises";
+import { lstat, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isGuestOwner } from "./guest-access.js";
@@ -58,5 +58,27 @@ export async function atomicWrite(file: string, data: Uint8Array | string): Prom
   } catch (err) {
     await rm(tmp, { force: true });
     throw err;
+  }
+}
+
+/**
+ * Whether `full`, a path under `root`, still lands inside `root` once symlinks are followed. A file
+ * that does not exist yet is judged by its nearest existing folder. A symlink whose target is missing
+ * is refused: writing through it would create the target wherever it points.
+ */
+export async function staysInside(root: string, full: string): Promise<boolean> {
+  const rootReal = await realpath(root).catch(() => root);
+  let cursor = full;
+  for (;;) {
+    try {
+      const rel = path.relative(rootReal, await realpath(cursor));
+      return !(rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      if ((await lstat(cursor).catch(() => undefined))?.isSymbolicLink()) return false;
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return true;
+      cursor = parent;
+    }
   }
 }

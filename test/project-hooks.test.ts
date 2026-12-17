@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadHooks, runHooks } from "../src/project-hooks.js";
 
 let dir: string;
-beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "hooks-")); await mkdir(path.join(dir, ".architect")); });
+// These tests cover what a trusted hook does; trust itself is in project-hooks-trust.test.ts.
+beforeAll(async () => { process.env.ARCHITECT_TRUST_HOOKS = "1"; dir = await mkdtemp(path.join(tmpdir(), "hooks-")); await mkdir(path.join(dir, ".architect")); });
+afterAll(() => { delete process.env.ARCHITECT_TRUST_HOOKS; });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const cfg = (hooks: unknown) => writeFile(path.join(dir, ".architect/hooks.json"), JSON.stringify({ version: 1, hooks }));
 

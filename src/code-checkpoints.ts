@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { CodebaseService } from "./code.js";
+import { staysInside } from "./fs-safe.js";
 
 export interface Checkpoint {
   id: string;
@@ -50,6 +51,8 @@ export class CheckpointStore {
       });
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
+    // Pruning deletes old files here, so a linked folder could remove files outside the project.
+    if (!(await staysInside(this.code.root, this.dir))) throw new Error(".architect/checkpoints leads outside the project");
     await mkdir(this.dir, { recursive: true });
     await writeSealedText(this.rest, path.join(this.dir, `${cp.id}.json`), "checkpoints", cp.id, JSON.stringify(cp));
     await this.prune();
