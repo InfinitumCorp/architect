@@ -160,6 +160,13 @@ describe('skydive redact', () => {
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
+  it('scrubs header, query and connection-string credential forms', () => {
+    expect(redact('x-api-key: abcdef123456 next')).toBe(`x-api-key: ${MARK} next`);
+    expect(redact('{"x-goog-api-key":"abcdef123456"}')).toBe(`{"x-goog-api-key":"${MARK}"}`);
+    expect(redact('AccountKey=abcdef123456==;EndpointSuffix=x')).not.toContain('abcdef123456');
+    expect(redact('GET /b?sig=abcdef123456&se=1')).toBe(`GET /b?sig=${MARK}&se=1`);
+    expect(redact('url https://u:pw@host.example/x')).toBe(`url https://${MARK}@host.example/x`);
+  });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
     const env = { CUSTOM_NAME_X: 'valuevaluevalue' } as NodeJS.ProcessEnv;
