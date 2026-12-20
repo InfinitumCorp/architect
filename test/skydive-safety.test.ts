@@ -218,6 +218,9 @@ describe('skydive redact', () => {
     expect(redact('aws configure set region us-east-1')).toBe('aws configure set region us-east-1');
     expect(redact('curl -b "sid=abcdef123456" x')).toBe('curl -b ' + MARK + ' x');
     expect(redact('curl --cookie sid=abcdef123456 x')).toBe('curl --cookie ' + MARK + ' x');
+    expect(redact('curl -H "X-Custom-Key: abcdef123456" x')).toBe('curl -H "X-Custom-Key: ' + MARK + '" x');
+    expect(redact('curl --oauth2-bearer=abcdef123456 x')).toBe('curl --oauth2-bearer=' + MARK + ' x');
+    expect(redact('Content-Type: application/json')).toBe('Content-Type: application/json');
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
