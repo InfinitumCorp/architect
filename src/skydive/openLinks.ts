@@ -46,7 +46,8 @@ export function linkError(nameIn: string): string | null {
   } catch {
     return INVALID;
   }
-  const authority = name.slice(name.indexOf('//') + 2).split(/[/?#]/)[0];
+  // Authority starts right after the scheme and any slashes (WHATWG accepts `https:host` and `http:///host`).
+  const authority = name.slice(name.indexOf(':') + 1).replace(/^\/*/, '').split(/[/?#]/)[0];
   if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
   if (url.port === '0') return INVALID;
   return null;

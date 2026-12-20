@@ -33,6 +33,10 @@ describe('skydive open links', () => {
     expect(linkError('http://host:0/')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a@b.co?subject=hi&body=yo')).toBeNull();
     expect(linkError('mailto:a@b.co?cc=x@y.z')).toMatch(/open_invalid_url/);
+    // authority is derived from the scheme, not the first `//` anywhere in the string
+    expect(linkError('https:example.com/a?x=//y@z')).toBeNull();
+    expect(linkError('https:user@evil.com')).toMatch(/open_invalid_url/);
+    expect(linkError('https://example.com/a?next=//u@h')).toBeNull();
   });
 });
 
