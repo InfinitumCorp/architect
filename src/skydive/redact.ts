@@ -183,6 +183,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bAKID[A-Za-z0-9]{32}\b/g, MARK],
   [/\bBSA[A-Za-z0-9_-]{25,}/g, MARK],
   [/\bctx7sk-[A-Za-z0-9_-]{20,}/g, MARK],
+  [/\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];
