@@ -591,7 +591,7 @@ unmodified in `third_party/freefall/`.
   ported), `decide/local.py` (offline risk reader), `brain/loop.py` (turn loop rules), `server/` (session,
   dispatch, routines), `brain/prompt.py`, `providers/` (base, _http, anthropic, openai_responses,
   openai_compatible, openrouter, deepseek, fake, registry), the key/base-URL parts of `config.py`, and
-  `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`), `elements.py`
+  `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`), `instant.py` (instant-command grammar and planner, src/skydive/instant.ts), `tlds.py` (IANA TLD table, tlds.ts), `open_links.py` instant_link, `elements.py`
   (`elements.ts`) and `privacy.py` (`privacy.ts`; operates on grayscale buffers instead of PIL images).
   Also `safety/egress.py` (`egress.ts`), the sensitive-field lists and `fast_name_ok`/`fast_field` of
   `safety/gate.py` (`fieldGuard.ts`), and `tasks/routines.py` plus `server/routines.py` (`routines.ts`;
