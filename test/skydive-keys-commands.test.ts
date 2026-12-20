@@ -208,6 +208,12 @@ describe('skydive command grammar', () => {
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
   });
+  it('rejects malformed mailto query strings and header injection', () => {
+    for (const u of ['mailto:a@b.com?&subject=x', 'mailto:a@b.com?subject=x&', 'mailto:a@b.com?=x', 'mailto:a@b.com?subject', 'mailto:a@b.com?subject=x%0D%0ABcc:c@d.com']) {
+      expect(linkError(u)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.com?subject=a=b')).toBeNull();
+  });
   it('rejects mailto links that repeat a header field', () => {
     expect(linkError('mailto:a@b.com?subject=x&subject=y')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a@b.com?subject=x&body=y')).toBeNull();
