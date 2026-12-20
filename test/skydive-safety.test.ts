@@ -41,6 +41,8 @@ describe('skydive redact', () => {
     expect(redact("api_key = 'my key value' ok")).toBe(`api_key = '${MARK}' ok`);
     expect(redact('{"refresh_token":"abc def12345"}')).toBe(`{"refresh_token":"${MARK}"}`);
     expect(redact('{"password": "hunter2x"}')).toBe(`{"password": "${MARK}"}`);
+    expect(redact('{"secret_access_key":"abc def ghi"}')).toBe(`{"secret_access_key":"${MARK}"}`);
+    expect(redact('ACCESS_KEY=abcdefghij')).toBe(`ACCESS_KEY=${MARK}`);
     expect(redact('{"token":"abcdefghij"}')).toBe(`{"token":"${MARK}"}`);
     expect(redact("token='abc def ghi' ok")).toBe(`token='${MARK}' ok`);
     expect(redact('gh ' + 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2')).toBe(`gh ${MARK}`);
