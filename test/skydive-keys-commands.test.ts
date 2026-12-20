@@ -71,6 +71,12 @@ describe('skydive open links', () => {
     expect(linkError(`mailto:${'a'.repeat(64)}@${dom}`)).toBeNull();
     expect(linkError(`mailto:${'a'.repeat(64)}@${dom}.${'e'.repeat(10)}.${'f'.repeat(10)}.${'g'.repeat(10)}`)).toMatch(/open_invalid_url/);
   });
+  it('rejects mailto local parts with parentheses or brackets', () => {
+    for (const bad of ['mailto:a(b)@c.com', 'mailto:a[b]@c.com', 'mailto:a)@c.com']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a+b@c.com')).toBeNull();
+  });
   it('rejects mailto domains with underscores', () => {
     expect(linkError('mailto:a@b_c.com')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a_b@c.com')).toBeNull();
