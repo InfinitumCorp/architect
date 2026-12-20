@@ -193,6 +193,8 @@ describe('skydive redact', () => {
     expect(redact('{"password":"ab\\"cd efgh"}')).toBe(`{"password":"${MARK}"}`);
     expect(redact('{"token":"abc\\"defghijkl"}')).toBe(`{"token":"${MARK}"}`);
     expect(redact("PGPASSWORD=hunter22 psql")).toBe(`PGPASSWORD=${MARK} psql`);
+    expect(redact(`password: "it's a pass"`)).toBe(`password: "${MARK}"`);
+    expect(redact(`token: 'say "hi" now'`)).toBe(`token: '${MARK}'`);
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
