@@ -40,6 +40,10 @@ describe('skydive redact', () => {
     expect(redact('post https://hooks.slack.com/services/T01234567/B01234567/' + 'abcdEFGH1234abcdEFGH1234')).toBe(`post https://${MARK}`);
     expect(redact('https://discord.com/api/webhooks/123456789012345678/' + 'abcdEFGH1234_abcdEFGH-1234x')).toBe(`https://${MARK}`);
     expect(redact('tw ' + 'SK' + 'a1b2c3d4'.repeat(4))).toBe(`tw ${MARK}`);
+    expect(redact('groq ' + 'gsk_' + 'aB3dE5gH7jK9mN1pQ3sT5vX')).toBe(`groq ${MARK}`);
+    expect(redact('rep ' + 'r8_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1')).toBe(`rep ${MARK}`);
+    expect(redact('lin ' + 'lin_api_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1')).toBe(`lin ${MARK}`);
+    expect(redact('tg bot' + '123456789:' + 'AA' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3')).toBe(`tg bot${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
