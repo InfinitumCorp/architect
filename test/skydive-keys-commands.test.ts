@@ -278,6 +278,12 @@ describe('skydive command grammar', () => {
     }
     expect(linkError('http://127.0.0.1:8080/x')).toBeNull();
   });
+  it('validates http IPv6 literals and ports', () => {
+    for (const bad of ['http://[::1', 'http://[zz]/', 'http://[::1]x', 'http://a.co:99999', 'http://a.co:80:80', 'http://a.co:']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+    for (const ok of ['http://[::1]:80/', 'HTTPS://A.CO']) expect(linkError(ok), ok).toBeNull();
+  });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);
     expect(p.feed('click 1 ')).toEqual([]);
