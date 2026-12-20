@@ -98,6 +98,7 @@ describe('skydive redact', () => {
     expect(redact('vb ' + 'vercel_blob_rw_' + 'aB3dE5gH7jK9_' + 'mN1pQ3sT5vX7zA9cD1eF3gH5jK7mN9pQ')).toBe(`vb ${MARK}`);
     expect(redact('hs ' + 'pat-' + 'na1-12345678-1234-1234-1234-123456789abc')).toBe(`hs ${MARK}`);
     expect(redact('bb ' + 'ATBB' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5')).toBe(`bb ${MARK}`);
+    expect(redact('hv ' + 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9c')).toBe(`hv ${MARK}`);
     expect(redact('gc ' + 'glc_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`gc ${MARK}`);
     expect(redact('nr ' + 'NRAK-' + 'A1B2C3D4E5F6G7H8J9K1L2M3N4P')).toBe(`nr ${MARK}`);
     expect(redact('dp ' + 'dp.st.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`dp ${MARK}`);
