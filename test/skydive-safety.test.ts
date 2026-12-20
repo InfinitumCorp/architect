@@ -57,6 +57,11 @@ describe('skydive redact', () => {
     expect(redact('pm ' + 'PMAK-' + 'a1b2c3d4'.repeat(3) + '-' + 'a1b2c3d4'.repeat(4) + 'a1')).toBe(`pm ${MARK}`);
     expect(redact('dp ' + 'dp.pt.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`dp ${MARK}`);
     expect(redact('at ' + 'ATATT3' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`at ${MARK}`);
+    expect(redact('do ' + 'doo_v1_' + 'a1b2c3d4'.repeat(8))).toBe(`do ${MARK}`);
+    expect(redact('sb ' + 'sbp_' + 'a1b2c3d4'.repeat(5))).toBe(`sb ${MARK}`);
+    expect(redact('pu ' + 'pul-' + 'a1b2c3d4'.repeat(5))).toBe(`pu ${MARK}`);
+    expect(redact('ps ' + 'pscale_tkn_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`ps ${MARK}`);
+    expect(redact('hv ' + 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`hv ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
