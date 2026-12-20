@@ -95,9 +95,10 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/((?:password|passwd|pwd|passphrase|(?<=[_-])pass|(?<![\w-])pass(?==))"?\s*[:=]\s*"?)[^\s"',;&}]{4,}/gi, '$1' + MARK],
   [/((?<![A-Za-z0-9])(?:secret|token)\s*[:=]\s*)[^\s"',;&}]{8,}/gi, '$1' + MARK],
   [
-    /(--(?:[a-z0-9]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key)[ \t]+)(?!-)(["']?)[^\s"']{4,}\2/gi,
+    /(--(?:[a-z0-9]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi,
     '$1' + MARK,
   ],
+  [/(\s(?:-u|-U|--user|--proxy-user)[ \t]+)(?:"[^"\r\n:]+:[^"\r\n]+"|'[^'\r\n:]+:[^'\r\n]+'|[^\s"':]+:[^\s"']+)/g, '$1' + MARK],
   [/\bsk-[A-Za-z0-9_-]{8,}/g, MARK],
   [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, MARK],
   [/\bxox[abcdposre]-[A-Za-z0-9-]{8,}/g, MARK],

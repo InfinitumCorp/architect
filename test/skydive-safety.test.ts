@@ -49,6 +49,10 @@ describe('skydive redact', () => {
     expect(redact('cli --client-secret abcdef123456 go')).toBe(`cli --client-secret ${MARK} go`);
     expect(redact('cli --api-key "abcdef123456" go')).toBe(`cli --api-key ${MARK} go`);
     expect(redact('cli --token --verbose')).toBe('cli --token --verbose');
+    expect(redact('run --password "two words here" --x')).toBe(`run --password ${MARK} --x`);
+    expect(redact('curl -u admin:hunter2xx http://a')).toBe(`curl -u ${MARK} http://a`);
+    expect(redact('curl --user "admin:hunter 2" http://a')).toBe(`curl --user ${MARK} http://a`);
+    expect(redact('ls -u bob')).toBe('ls -u bob');
     expect(redact('ACCESS_KEY=abcdefghij')).toBe(`ACCESS_KEY=${MARK}`);
     expect(redact('{"token":"abcdefghij"}')).toBe(`{"token":"${MARK}"}`);
     expect(redact("token='abc def ghi' ok")).toBe(`token='${MARK}' ok`);
