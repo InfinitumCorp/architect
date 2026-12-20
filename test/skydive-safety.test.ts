@@ -75,6 +75,11 @@ describe('skydive redact', () => {
     expect(redact('ls ' + 'lsv2_pt_' + 'a1b2c3d4'.repeat(4) + '_' + 'a1b2c3d4e5')).toBe(`ls ${MARK}`);
     expect(redact('gc ' + 'glc_' + 'eyJ' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`gc ${MARK}`);
     expect(redact('op ' + 'ops_' + 'eyJ' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF2gH4jK6mN8')).toBe(`op ${MARK}`);
+    expect(redact('gl ' + 'glrt-' + 'aB3dE5gH7jK9mN1pQ3sT5v')).toBe(`gl ${MARK}`);
+    expect(redact('xa ' + 'xapp-1-A0123ABCD-1234567890-' + 'a1b2c3d4e5f6a7b8c9d0e1f2')).toBe(`xa ${MARK}`);
+    expect(redact('rg ' + 'rubygems_' + 'a1b2c3d4'.repeat(6))).toBe(`rg ${MARK}`);
+    expect(redact('sg ' + 'sgp_' + 'a1b2c3d4'.repeat(5))).toBe(`sg ${MARK}`);
+    expect(redact('at ' + 'patAbCdEfGhIjKlMn.' + 'a1b2c3d4'.repeat(8))).toBe(`at ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
