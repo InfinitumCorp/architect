@@ -164,6 +164,11 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\b[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,}/g, MARK],
   [/\bFlyV1 [A-Za-z0-9+/=_,. -]{30,}/g, MARK],
   [/\bf[om][12]_[A-Za-z0-9+/=_-]{40,}/g, MARK],
+  [/\bdt0c01\.[A-Z0-9]{24}\.[A-Z0-9]{64}\b/g, MARK],
+  [/\besecret_[A-Za-z0-9]{20,}/g, MARK],
+  [/\ba[ks]-[A-Za-z0-9]{20,}/g, MARK],
+  [/\bpdl_(?:live|sdbx)_apikey_[A-Za-z0-9_]{30,}/g, MARK],
+  [/\bpolar_(?:oat|pat)_[A-Za-z0-9]{30,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];

@@ -99,6 +99,11 @@ describe('skydive redact', () => {
     expect(redact('sx ' + 'xoxe-1-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`sx ${MARK}`);
     expect(redact('xc ' + 'xoxc-' + '1234567890-aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`xc ${MARK}`);
     expect(redact('lo ' + 'lin_oauth_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3g')).toBe(`lo ${MARK}`);
+    expect(redact('dy ' + 'dt0c01.' + 'ABCDEFGHIJKLMNOPQRSTUVWX' + '.' + 'A1B2C3D4E5F6G7H8'.repeat(4))).toBe(`dy ${MARK}`);
+    expect(redact('an ' + 'esecret_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`an ${MARK}`);
+    expect(redact('md ' + 'ak-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`md ${MARK}`);
+    expect(redact('pd ' + 'pdl_live_apikey_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1e')).toBe(`pd ${MARK}`);
+    expect(redact('po ' + 'polar_oat_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3g')).toBe(`po ${MARK}`);
     expect(redact('fl ' + 'fo1_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`fl ${MARK}`);
     expect(redact('dk ' + 'dckr_oat_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`dk ${MARK}`);
     expect(redact('nt ' + 'secret_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7mQ2w')).toBe(`nt ${MARK}`);
