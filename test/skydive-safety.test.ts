@@ -77,6 +77,9 @@ describe('skydive redact', () => {
     expect(redact('br ' + 'BSA' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`br ${MARK}`);
     expect(redact('c7 ' + 'ctx7sk-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`c7 ${MARK}`);
     expect(redact('xn ' + 'xnd_production_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9'.repeat(2))).toBe(`xn ${MARK}`);
+    expect(redact('dp ' + 'dp.pt.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9bC1dE3fG5hJ7k')).toBe(`dp ${MARK}`);
+    expect(redact('hv ' + 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`hv ${MARK}`);
+    expect(redact('cf ' + 'cfut_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9bC1dE3fG5hJ7k')).toBe(`cf ${MARK}`);
     expect(redact('rz ' + 'rzp_live_' + 'aB3dE5gH7jK9mN')).toBe(`rz ${MARK}`);
     expect(redact('pl ' + 'access-sandbox-' + '0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d')).toBe(`pl ${MARK}`);
     expect(redact('fc ' + 'AAAAaB3dE5g:APA91b' + 'aB3dE5gH7jK9mN1pQ3sT5vX7'.repeat(5))).toBe(`fc ${MARK}`);
