@@ -577,3 +577,37 @@ Canonical text: https://creativecommons.org/licenses/by/4.0/legalcode
 
 Applies to the DB-IP geolocation data inside that `geoip.dat` release. Attribute DB-IP
 (https://db-ip.com) when using the data.
+
+## Freefall / Skydive family (MIT) — ported code in `src/skydive/`
+
+Backend, protocol and runtime logic only; no UI code, styles or assets were taken. Full MIT texts are kept
+unmodified in `third_party/freefall/`.
+
+- **walidboulanouar/freefall** — Use: source of the TypeScript port in `src/skydive/`. Ported from Python
+  (`src/freefall/`): `commands.py` (line-command grammar and parser), `act/keys.py`, `act/mapping.py`,
+  `open_links.py` (link rules), `redact.py`, `brain/stream_guard.py`, `safety/killswitch.py`,
+  `safety/acting.py` (reimplemented as a pid lock file; Python uses flock), `safety/gate.py` (the POSIX deny
+  rules, confirm combos, name floor and decider fallback; the Windows PowerShell/cmd pattern set is not
+  ported), `decide/local.py` (offline risk reader), `brain/loop.py` (turn loop rules), `server/` (session,
+  dispatch, routines) and `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`).
+  - Source: https://github.com/walidboulanouar/freefall
+  - License: MIT (`third_party/freefall/LICENSE.walidboulanouar-freefall`)
+  - Copyright (c) 2026 Freefall contributors
+- **Anil-matcha/open-skydive** — a fork of the project above (renamed package `openskydive`). Cloned and its
+  license read; no code from the fork itself is in this tree.
+  - Source: https://github.com/Anil-matcha/open-skydive
+  - License: MIT (`third_party/freefall/LICENSE.anil-matcha-open-skydive`)
+  - Copyright (c) 2026 Freefall contributors (original work, https://github.com/walidboulanouar/freefall);
+    Copyright (c) 2026 Open Skydive contributors
+- **colonelpanic8/freefall** — a separate Rust desktop project. Cloned and its license read; no code from it
+  is in this tree yet. License text kept for when code is ported.
+  - Source: https://github.com/colonelpanic8/freefall
+  - License: MIT (`third_party/freefall/LICENSE.colonelpanic8-freefall`)
+  - Copyright (c) 2026 Ivan Malison
+- **saadkamal/opensky** — a separate Node project. Cloned and its license read; no code from it is in this
+  tree yet. License text kept for when code is ported.
+  - Source: https://github.com/saadkamal/opensky
+  - License: MIT (`third_party/freefall/LICENSE.saadkamal-opensky`)
+  - Copyright (c) 2026 Saad Kamal and Opensky contributors
+
+The MIT license text for each is the file named above; it is reproduced there in full.

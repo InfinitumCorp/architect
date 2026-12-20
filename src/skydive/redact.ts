@@ -1,0 +1,213 @@
+/**
+ * Scrub credentials from text before it is shown or logged.
+ * Ported from walidboulanouar/freefall src/freefall/redact.py (MIT).
+ *
+ * Gateways sometimes echo a request back in an error: the key in a `?key=`
+ * query, an `Authorization: Bearer ...` header, or the raw key in a message.
+ * `redact` replaces every configured secret value (env vars named *_KEY,
+ * *_TOKEN, *_SECRET, *_API_KEY plus any registered with rememberEnv) and
+ * common token shapes with `[redacted]` and keeps the rest.
+ */
+
+export const MARK = '[redacted]';
+const SECRET_SUFFIXES = ['_API_KEY', '_KEY', '_TOKEN', '_SECRET'];
+const MIN_SECRET_LEN = 8;
+export const MAX_SCAN = 64 * 1024;
+const AUTH_SCHEMES =
+  '(?:Token|ApiKey|API-Key|OAuth|Digest|Negotiate|Hawk|Mutual|HOBA|MAC|HMAC|AWS4-HMAC-SHA256|SCRAM-SHA-[0-9]+)';
+
+const extraEnvs = new Set<string>();
+
+/** Treat env var `name` as holding a secret from now on. */
+export function rememberEnv(name: string): void {
+  if (name) extraEnvs.add(name);
+}
+
+function secretEnvNames(env: NodeJS.ProcessEnv): Set<string> {
+  const names = new Set<string>(extraEnvs);
+  for (const k of Object.keys(env)) {
+    const up = k.toUpperCase();
+    if (SECRET_SUFFIXES.some((s) => up.endsWith(s))) names.add(k);
+  }
+  return names;
+}
+
+/** Values of every secret env var that is set, longest first. */
+export function configuredSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
+  const values = new Set<string>();
+  for (const n of secretEnvNames(env)) {
+    const v = env[n] ?? '';
+    if (v.length >= MIN_SECRET_LEN) values.add(v);
+  }
+  return [...values].sort((a, b) => b.length - a.length);
+}
+
+/** user:password@ in a URL: scrub from the first :// to the last "@" of the token. */
+function scrubUrlCredentials(token: string): string {
+  const start = token.indexOf('://');
+  if (start < 0) return token;
+  const at = token.lastIndexOf('@');
+  if (at < start + 3) return token;
+  return token.slice(0, start) + '://' + MARK + token.slice(at);
+}
+
+const PATTERNS: Array<[RegExp, string]> = [
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 ' + MARK],
+  [new RegExp('(authorization"?\\s*[:=]\\s*"?' + AUTH_SCHEMES + '\\s+)[^\\s"\',;&}]{6,}', 'gi'), '$1' + MARK],
+  [
+    new RegExp(
+      '(authorization"?\\s*[:=]\\s*"?)(?!\\s*(?:(?:Bearer|Basic)|' + AUTH_SCHEMES + ')\\b)[^\\r\\n"\']+',
+      'gi',
+    ),
+    '$1' + MARK,
+  ],
+  [
+    /([?&;](?:key|api[_-]?key|apikey|access[_-]?token|token|secret|sig|signature|x-amz-signature|x-amz-security-token|x-amz-credential|x-goog-signature|x-goog-credential)=)[^&\s"'<>]+/gi,
+    '$1' + MARK,
+  ],
+  [
+    new RegExp(
+      '((?:x-goog-api-key|x-api-key|api[_-]?key|access[_-]?token|authorization)"?\\s*[:=]\\s*"?)(?!Bearer\\b|Basic\\b|' +
+        AUTH_SCHEMES +
+        '\\b)[^\\s"\',;&}]{6,}',
+      'gi',
+    ),
+    '$1' + MARK,
+  ],
+  [
+    /(\b(?:signature|accountkey|sharedaccesskey|sharedaccesssignature)"?\s*=\s*"?)[^\s"',;&}]{6,}/gi,
+    '$1' + MARK,
+  ],
+  [/\bsk-[A-Za-z0-9_-]{8,}/g, MARK],
+  [/\bxox[abposr]-[A-Za-z0-9-]{8,}/g, MARK],
+  [/\bvck_[A-Za-z0-9_-]{16,}/g, MARK],
+  [/\bAIza[0-9A-Za-z_-]{30,}/g, MARK],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
+];
+
+/** `text` with configured secrets, `extra` values, URL credentials and token shapes scrubbed. */
+export function redact(textIn: string, extra: readonly string[] = [], env: NodeJS.ProcessEnv = process.env): string {
+  if (!textIn) return textIn;
+  let text = textIn.slice(0, MAX_SCAN);
+  const values = new Set<string>(configuredSecrets(env));
+  for (const v of extra) if (v && v.length >= MIN_SECRET_LEN) values.add(v);
+  for (const value of [...values].sort((a, b) => b.length - a.length)) {
+    if (text.includes(value)) text = text.split(value).join(MARK);
+  }
+  if (text.includes('://')) text = text.replace(/\S+/g, scrubUrlCredentials);
+  for (const [re, repl] of PATTERNS) text = text.replace(re, repl);
+  return text;
+}
+
+const KEYISH_RUN = /(?<![A-Za-z0-9_\-*+/=])[A-Za-z0-9_\-*+/=]{12,}(?![A-Za-z0-9_\-*+/=])/g;
+const LONG_PIECE = 16;
+const BASE64_MIN = 20;
+const SUPPORT_ID = /^(?:req_|gen-)[A-Za-z0-9]/i;
+const ID_LABEL =
+  /\b(?:request[\s_-]?id|cf[\s_-]?ray|trace[\s_-]?id|trace|correlation[\s_-]?id)["']?\s*(?:[:=]|is)?\s*["'`(]?\s*$/i;
+
+const isDigit = (c: string) => c >= '0' && c <= '9';
+const isAlpha = (c: string) => /\p{L}/u.test(c);
+
+function looksRandom(piece: string): boolean {
+  if (piece.length < LONG_PIECE) return false;
+  let digits = 0;
+  let letters = 0;
+  for (const c of piece) {
+    if (isDigit(c)) digits++;
+    if (isAlpha(c)) letters++;
+  }
+  return digits >= 2 && letters >= 2 && new Set(piece).size >= 10;
+}
+
+function looksBase64(run: string): boolean {
+  const compact = [...run].filter((c) => /[\p{L}\p{N}]/u.test(c)).join('');
+  if (compact.length < BASE64_MIN || !looksRandom(compact)) return false;
+  const kinds = [...compact].map((c) => (isDigit(c) ? 'd' : c !== c.toLowerCase() ? 'u' : 'l'));
+  let switches = 0;
+  for (let i = 1; i < kinds.length; i++) if (kinds[i] !== kinds[i - 1]) switches++;
+  return switches >= 0.3 * compact.length;
+}
+
+/** Scrub key-like tokens of no known shape; request/trace ids are kept. */
+export function scrubLongTokens(text: string): string {
+  if (!text) return text;
+  return text.slice(0, MAX_SCAN).replace(KEYISH_RUN, (run, offset: number, whole: string) => {
+    if (SUPPORT_ID.test(run)) return run;
+    if (ID_LABEL.test(whole.slice(Math.max(0, offset - 40), offset))) return run;
+    if (run.includes('****') && /[A-Za-z0-9]/.test(run)) return MARK;
+    if (run.split(/[-_*+/=]/).some(looksRandom)) return MARK;
+    if (/[+/=]/.test(run) && looksBase64(run)) return MARK;
+    return run;
+  });
+}
+
+/** `redact`, then `scrubLongTokens`: for a provider's error message. */
+export function redactProviderText(text: string, extra: readonly string[] = []): string {
+  return scrubLongTokens(redact(text, extra));
+}
+
+const URL_RE = /\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s'"<>]+/g;
+
+function urlEnd(url: string): number {
+  let end = url.length;
+  const hostStart = url.indexOf('://') + 3;
+  let hostEnd = end;
+  for (const c of '/?#') {
+    const j = url.indexOf(c, hostStart);
+    if (j >= 0 && j < hostEnd) hostEnd = j;
+  }
+  for (let i = hostStart; i < hostEnd; i++) {
+    if (url[i] === '(' || url[i] === ')') {
+      end = i;
+      break;
+    }
+  }
+  const openAt: number[] = [];
+  for (let i = 0; i < end; i++) {
+    const ch = url[i];
+    if (ch === '(') openAt.push(i);
+    else if (ch === ')') {
+      if (openAt.length) openAt.pop();
+      else {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (openAt.length && openAt[0] < end) end = openAt[0];
+  while (end && '.,;:!?'.includes(url[end - 1])) end--;
+  return end;
+}
+
+function urlOrigin(whole: string): string {
+  const end = urlEnd(whole);
+  const url0 = whole.slice(0, end);
+  let tail = whole.slice(end);
+  if (tail.includes('://')) tail = tail.replace(URL_RE, urlOrigin);
+  let url = url0;
+  const schemeEnd = url.indexOf('://');
+  const at = url.lastIndexOf('@');
+  if (at > schemeEnd) url = url.slice(0, schemeEnd + 3) + url.slice(at + 1);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return '[url]' + tail;
+  }
+  if (!parsed.hostname) return '[url]' + tail;
+  const hasMore = parsed.pathname.replace(/^\/+|\/+$/g, '') !== '' || parsed.search !== '' || parsed.hash !== '';
+  const scheme = parsed.protocol.replace(/:$/, '');
+  return `${scheme}://${parsed.host}${hasMore ? '/…' : ''}${tail}`;
+}
+
+/** One line naming what went wrong in `err`, safe to show and log. */
+export function errorText(err: unknown, limit = 300): string {
+  const e = err as { name?: string; message?: string } | null;
+  const name = e?.name ?? (typeof err === 'object' && err ? err.constructor.name : 'Error');
+  let detail = String(e?.message ?? (typeof err === 'string' ? err : '')).trim();
+  if (name === 'SyntaxError' && /JSON/.test(detail)) detail = `the reply was not valid JSON (${detail})`;
+  const text = name === 'ProviderError' && detail ? detail : detail ? `${name}: ${detail}` : name;
+  const out = redact(text).replace(URL_RE, urlOrigin);
+  return out.split(/\s+/).filter(Boolean).join(' ').slice(0, limit);
+}
