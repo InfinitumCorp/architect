@@ -45,6 +45,10 @@ describe('skydive redact', () => {
     expect(redact('DB_PASS=hunter2x')).toBe(`DB_PASS=${MARK}`);
     expect(redact('pass=hunter2x&u=1')).toBe(`pass=${MARK}&u=1`);
     expect(redact('pass: 12 tests ok')).toBe('pass: 12 tests ok');
+    expect(redact('run --password hunter2xx --user a')).toBe(`run --password ${MARK} --user a`);
+    expect(redact('cli --client-secret abcdef123456 go')).toBe(`cli --client-secret ${MARK} go`);
+    expect(redact('cli --api-key "abcdef123456" go')).toBe(`cli --api-key ${MARK} go`);
+    expect(redact('cli --token --verbose')).toBe('cli --token --verbose');
     expect(redact('ACCESS_KEY=abcdefghij')).toBe(`ACCESS_KEY=${MARK}`);
     expect(redact('{"token":"abcdefghij"}')).toBe(`{"token":"${MARK}"}`);
     expect(redact("token='abc def ghi' ok")).toBe(`token='${MARK}' ok`);
