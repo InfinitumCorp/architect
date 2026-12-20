@@ -26,4 +26,4 @@ Status of the Cursor and Grok product features inside ARCHITECT (the Code IDE, A
 | Voice input (Grok voice) | Gap | No speech input in `web/index.html`. Adding a microphone control changes the UI, so it waits for a UI decision |
 | Background cloud agents (Cursor) | Gap | ARCHITECT runs locally or on the hosted Worker. Needs a runner design |
 
-Not built from this repository: :\ARCHITECT\ MIL (ODIN° Decide layer). No military feature is in this map.
+The commercial parity map has no military feature. :\ARCHITECT\ MIL (ODIN° Decide layer) is a separate package in `mil/` and is not part of this commercial product.

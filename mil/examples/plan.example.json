@@ -1,0 +1,38 @@
+{
+  "id": "plan.example.1",
+  "title": "Example resupply and relay",
+  "objective": "Move supplies to the forward site and keep the relay system up.",
+  "approval": {
+    "commanderId": "cdr.example",
+    "at": "2026-12-13T06:00:00.000Z",
+    "authority": "order.example.1",
+    "statement": "I approve this plan for tasking."
+  },
+  "constraints": ["Stay inside the assigned route."],
+  "lines": [
+    {
+      "id": "line.person",
+      "summary": "Stage the supply party",
+      "assetClass": "person",
+      "assignee": "person.dana",
+      "effect": "sustainment",
+      "instruction": "Prepare the supply party and wait for release."
+    },
+    {
+      "id": "line.aircraft",
+      "summary": "Fly the supply leg",
+      "assetClass": "aircraft",
+      "assignee": "acft.hawk-1",
+      "effect": "movement",
+      "instruction": "When released, fly the planned supply leg and report arrival."
+    },
+    {
+      "id": "line.system",
+      "summary": "Hold the relay",
+      "assetClass": "system",
+      "assignee": "sys.relay-1",
+      "effect": "communications",
+      "instruction": "Keep the relay available for the supply party."
+    }
+  ]
+}
