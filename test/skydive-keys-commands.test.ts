@@ -43,6 +43,12 @@ describe('skydive open links', () => {
     }
     expect(linkError('http://a-b.com/')).toBeNull();
   });
+  it('rejects mailto domain labels that start or end with a hyphen', () => {
+    for (const bad of ['mailto:a@-b.com', 'mailto:a@b-.com', 'mailto:a@b.-c.com', 'mailto:a@b.c-']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b-c.com')).toBeNull();
+  });
   it('rejects mailto addresses with empty domain labels', () => {
     for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
       expect(linkError(bad)).toMatch(/open_invalid_url/);

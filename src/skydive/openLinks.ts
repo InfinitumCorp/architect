@@ -32,6 +32,7 @@ export function linkError(nameIn: string): string | null {
     const path = q >= 0 ? rest.slice(0, q) : rest;
     const query = q >= 0 ? rest.slice(q + 1) : '';
     if (!/^[^@/:,;?&%]+@[\w-]+(?:\.[\w-]+)*$/.test(path)) return INVALID;
+    if (/(@|\.)-|-(\.|$)/.test(path.slice(path.indexOf('@')))) return INVALID;
     if (query) {
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();
