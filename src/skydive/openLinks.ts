@@ -51,6 +51,7 @@ export function linkError(nameIn: string): string | null {
     if (/(^|\.)\d+$/.test(path.slice(path.indexOf('@') + 1))) return INVALID;
     // RFC 5321: a forward-path is at most 256 octets including angle brackets, so the address is at most 254.
     if (octets(path) > 254) return INVALID;
+    if (q >= 0 && !query) return INVALID; // dangling `?` with no header field
     if (query) {
       const seen = new Set<string>();
       for (const field of query.split('&')) {

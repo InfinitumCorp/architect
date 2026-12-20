@@ -213,6 +213,7 @@ describe('skydive command grammar', () => {
       expect(linkError(u)).toMatch(/open_invalid_url/);
     }
     expect(linkError('mailto:a@b.com?subject=a=b')).toBeNull();
+    expect(linkError('mailto:a@b.com?')).toMatch(/open_invalid_url/);
   });
   it('rejects mailto links that repeat a header field', () => {
     expect(linkError('mailto:a@b.com?subject=x&subject=y')).toMatch(/open_invalid_url/);
