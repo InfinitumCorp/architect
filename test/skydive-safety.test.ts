@@ -184,6 +184,8 @@ describe('skydive redact', () => {
     expect(redact('secret=abcdef123456 x')).toBe(`secret=${MARK} x`);
     expect(redact('error token: abcdef123456 failed')).toBe(`error token: ${MARK} failed`);
     expect(redact('max token: 5000')).toBe('max token: 5000');
+    expect(redact('AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRf ok')).toBe(`AWS_SECRET_ACCESS_KEY=${MARK} ok`);
+    expect(redact('{"secret_access_key":"abcdef123456"}')).toBe(`{"secret_access_key":"${MARK}"}`);
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');

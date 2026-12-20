@@ -82,6 +82,10 @@ const PATTERNS: Array<[RegExp, string]> = [
     /(\b(?:refresh|id|session|auth|csrf|xsrf|bearer|oauth)[_-]?token"?\s*[:=]\s*"?|\b(?:client|app|consumer|private)[_-]?(?:secret|key)"?\s*[:=]\s*"?)[^\s"',;&}]{6,}/gi,
     '$1' + MARK,
   ],
+  [
+    /((?<![A-Za-z0-9])(?:secret|session)[_-]?(?:access[_-]?)?key["']?\s*[:=]\s*(["']?))[^\s"',;&}]{6,}/gi,
+    '$1' + MARK,
+  ],
   [/(\b(?:set-)?cookie"?\s*:\s*"?)[^\r\n"']+/gi, '$1' + MARK],
   [
     /(\b(?:(?:refresh|id|session|auth|access|csrf|xsrf|bearer|oauth)[_-]?token|(?:client|app|consumer|private|api)[_-]?(?:secret|key)|secret)["']?\s*[:=]\s*(["']))[^"'\r\n]{4,}(?=\2)/gi,
