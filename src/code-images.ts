@@ -13,6 +13,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { staysInside } from "./fs-safe.js";
 
 export class ImageError extends Error {
   constructor(readonly status: number, message: string) {
@@ -85,6 +86,7 @@ export async function generateProjectImage(
   const now = opts.now ?? new Date();
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
   const dir = path.join(root, ".architect", "images");
+  if (!(await staysInside(root, dir))) throw new ImageError(409, ".architect/images leads outside the project");
   await mkdir(dir, { recursive: true });
   const file = `${stamp}-${imageStem(prompt)}.png`;
   await writeFile(path.join(dir, file), bytes);

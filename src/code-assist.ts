@@ -16,7 +16,7 @@ import { truncate } from "./policy.js";
 import { aiIgnored } from "./ignore.js";
 import { symbolsIn } from "./code-symbols.js";
 import { lineDiff } from "./instruments/diff.js";
-import { dropIgnored } from "./git-diff.js";
+import { diffArgs, dropIgnored } from "./git-diff.js";
 
 export { dropIgnored };
 
@@ -455,7 +455,7 @@ export async function prDescription(
   if (!base) return { title: "", body: "", base: null, commits: 0, empty: true, git: true };
   const range = `${base}...HEAD`;
   const subjects = ((await git(root, ["log", range, "--format=%s", "-50"])) ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
-  const diff = dropIgnored((await git(root, ["diff", range, "--no-color"])) ?? "", await aiIgnored(root));
+  const diff = dropIgnored((await git(root, diffArgs(range).slice(1))) ?? "", await aiIgnored(root));
   if (!diff.trim() && !subjects.length) return { title: "", body: "", base, commits: 0, empty: true, git: true };
   const res = await brain.turn({
     system: PR_SYSTEM,

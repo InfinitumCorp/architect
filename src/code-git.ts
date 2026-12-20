@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { CodebaseService } from "./code.js";
 import { aiIgnored } from "./ignore.js";
+import { DIFF_CONFIG, DIFF_FLAGS, diffArgs } from "./git-diff.js";
 import { dropIgnored, safeRef } from "./code-assist.js";
 
 // Read-only source control for the Code IDE (Cursor's Source Control / GitLens-style views).
@@ -18,6 +19,12 @@ function run(root: string, args: string[]): Promise<string | null> {
 }
 
 const inRepo = async (root: string) => (await run(root, ["rev-parse", "--is-inside-work-tree"]))?.trim() === "true";
+
+/** The project folder's path inside its repository ("app/"), empty at the top. */
+const prefixOf = async (root: string) => (await run(root, ["rev-parse", "--show-prefix"]))?.replace(/\r?\n$/, "") ?? "";
+
+/** A combined (merge conflict) header ignores --relative; make it name the file from the project folder too. */
+const relativeCombined = (patch: string, prefix: string) => (prefix ? patch.replaceAll(`\ndiff --cc ${prefix}`, "\ndiff --cc ").replace(`diff --cc ${prefix}`, "diff --cc ") : patch);
 
 export interface ChangedFile { path: string; index: string; worktree: string; renamedFrom?: string }
 export interface GitStatus {
@@ -61,10 +68,15 @@ export function parseStatus(out: string): Omit<GitStatus, "git" | "clean"> {
 export async function gitStatus(code: CodebaseService): Promise<GitStatus> {
   const root = code.root;
   if (!(await inRepo(root))) return { git: false, branch: null, upstream: null, ahead: 0, behind: 0, files: [], clean: true };
-  const out = (await run(root, ["status", "--porcelain=v1", "-b", "-z", "--untracked-files=normal"])) ?? "";
+  const out = (await run(root, ["status", "--porcelain=v1", "-b", "-z", "--untracked-files=normal", "--", "."])) ?? "";
   const s = parseStatus(out);
   const ignored = await aiIgnored(root);
-  const files = s.files.filter((f) => !ignored(f.path));
+  // Porcelain paths start at the repository top; ignore rules and file opening start at the project folder.
+  const prefix = await prefixOf(root);
+  const local = (p: string) => (p.startsWith(prefix) ? p.slice(prefix.length) : p);
+  const files = s.files
+    .map((f) => ({ ...f, path: local(f.path), ...(f.renamedFrom === undefined ? {} : { renamedFrom: local(f.renamedFrom) }) }))
+    .filter((f) => !ignored(f.path));
   return { git: true, ...s, files, clean: files.length === 0 };
 }
 
@@ -171,7 +183,8 @@ export async function gitShow(code: CodebaseService, ref: string, maxBytes = 200
   const head = await run(root, ["show", "-s", `--format=%H${sep}%an${sep}%aI${sep}%s${sep}%b`, ref, "--"]);
   if (!head) throw new Error(`unknown ref: ${ref}`);
   const [sha = "", author = "", date = "", subject = "", ...rest] = head.trimEnd().split(sep);
-  const raw = (await run(root, ["show", "--format=", "--no-color", "--patch", ref, "--"])) ?? "";
+  // A merge is shown against its first parent: what it brought in, with headers the ignore filter can read.
+  const raw = (await run(root, [...DIFF_CONFIG, "show", "--format=", "--patch", "--diff-merges=first-parent", ...DIFF_FLAGS, ref, "--"])) ?? "";
   const kept = dropIgnored(raw, await aiIgnored(root));
   const truncated = kept.length > maxBytes;
   return { git: true, ref, sha, author, date, subject, body: rest.join(sep).trim(), patch: truncated ? kept.slice(0, maxBytes) : kept, truncated };
@@ -188,8 +201,9 @@ export async function gitDiff(code: CodebaseService, opts: { path?: string; stag
   if (rel !== null && (rel.startsWith("/") || rel.startsWith("-") || rel.split("/").includes(".."))) throw new Error("invalid path");
   const root = code.root;
   if (!(await inRepo(root))) return empty;
-  const args = ["diff", "--no-color", "--patch", ...(staged ? ["--cached"] : []), "--", ...(rel ? [rel] : [])];
-  const kept = dropIgnored((await run(root, args)) ?? "", await aiIgnored(root));
+  const args = diffArgs("--patch", ...(staged ? ["--cached"] : []), "--", ...(rel ? [rel] : [])).slice(1); // run() adds --no-pager
+  const raw = relativeCombined((await run(root, args)) ?? "", await prefixOf(root));
+  const kept = dropIgnored(raw, await aiIgnored(root));
   const max = opts.maxBytes ?? 200_000, truncated = kept.length > max;
   return { git: true, staged, path: rel, patch: truncated ? kept.slice(0, max) : kept, truncated };
 }

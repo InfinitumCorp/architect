@@ -15,6 +15,7 @@
 import { readCapped } from "./read-capped.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { staysInside } from "./fs-safe.js";
 import { ImageError } from "./code-images.js";
 
 
@@ -119,6 +120,7 @@ export async function generateProjectVideo(
   const now = opts.now ?? new Date();
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
   const dir = path.join(root, ".architect", "videos");
+  if (!(await staysInside(root, dir))) throw new ImageError(409, ".architect/videos leads outside the project");
   await mkdir(dir, { recursive: true });
   const file = `${stamp}-${videoStem(prompt)}.mp4`;
   await writeFile(path.join(dir, file), bytes);

@@ -9,7 +9,8 @@
  */
 import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { staysInside } from "./fs-safe.js";
 import path from "node:path";
 import type { Brain } from "./brain.js";
 import { lineDiff } from "./instruments/diff.js";
@@ -103,23 +104,8 @@ export class CodebaseService {
     if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error(`path "${p}" is outside the project`);
     }
-    const rootReal = await realpath(this.root).catch(() => this.root);
-    let cursor = full;
-    for (;;) {
-      try {
-        const real = await realpath(cursor);
-        const relReal = path.relative(rootReal, real);
-        if (relReal === ".." || relReal.startsWith(`..${path.sep}`) || path.isAbsolute(relReal)) {
-          throw new Error(`path "${p}" is outside the project`);
-        }
-        return full;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        const parent = path.dirname(cursor);
-        if (parent === cursor) return full;
-        cursor = parent;
-      }
-    }
+    if (!(await staysInside(this.root, full))) throw new Error(`path "${p}" is outside the project`);
+    return full;
   }
 
   rel(full: string): string {
