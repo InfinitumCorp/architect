@@ -138,6 +138,12 @@ describe('skydive open links', () => {
     expect(linkError('mailto:a@b.co?subject=x=y')).toBeNull();
   });
 
+  it('rejects mailto percent-escapes that are not valid UTF-8', () => {
+    for (const bad of ['mailto:a@b.co?subject=%ff', 'mailto:a@b.co?body=%C0%80', 'mailto:a@b.co?subject=%E2%82']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.co?subject=%E2%82%AC')).toBeNull();
+  });
   it('rejects percent-encoded CRLF header injection in mailto and accepts uppercase field keys', () => {
     expect(linkError('mailto:a@b.co?subject=hi%0d%0aBcc:x@y.z')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a@b.co?body=%0A')).toMatch(/open_invalid_url/);

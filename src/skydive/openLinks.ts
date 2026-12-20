@@ -37,6 +37,12 @@ export function linkError(nameIn: string): string | null {
   if (scheme === 'mailto') {
     const rest = name.slice(7);
     if (rest.startsWith('//') || name.includes('#')) return INVALID;
+    // Percent-escapes must form valid UTF-8; otherwise mail clients render mojibake or drop the field.
+    try {
+      decodeURIComponent(rest);
+    } catch {
+      return INVALID;
+    }
     const q = rest.indexOf('?');
     const path = q >= 0 ? rest.slice(0, q) : rest;
     const query = q >= 0 ? rest.slice(q + 1) : '';
