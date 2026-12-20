@@ -208,6 +208,10 @@ describe('skydive command grammar', () => {
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
   });
+  it('rejects mailto links that repeat a header field', () => {
+    expect(linkError('mailto:a@b.com?subject=x&subject=y')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.com?subject=x&body=y')).toBeNull();
+  });
   it('rejects mailto links whose top-level label is all-numeric', () => {
     expect(linkError('mailto:a@1.2.3.4')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a@123')).toMatch(/open_invalid_url/);

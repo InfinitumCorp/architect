@@ -52,9 +52,13 @@ export function linkError(nameIn: string): string | null {
     // RFC 5321: a forward-path is at most 256 octets including angle brackets, so the address is at most 254.
     if (octets(path) > 254) return INVALID;
     if (query) {
+      const seen = new Set<string>();
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();
         if (!['subject', 'body'].includes(key) || !field.includes('=')) return INVALID;
+        // A repeated header is ambiguous across mail clients (first wins vs. last wins).
+        if (seen.has(key)) return INVALID;
+        seen.add(key);
       }
     }
     return null;
