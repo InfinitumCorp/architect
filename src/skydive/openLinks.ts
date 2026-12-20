@@ -1,8 +1,10 @@
 /**
  * URL rules for the `open` command. No DNS, network calls or application lookup.
  * Ported from walidboulanouar/freefall src/freefall/open_links.py (MIT);
- * the IANA TLD table (instant_link) is not ported, only link_error.
+ * instant_link uses the IANA TLD table in tlds.ts.
  */
+
+import { TLDS } from './tlds.js';
 
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 export const REFUSED = 'open_scheme_refused: use an HTTP or HTTPS link or a mailto draft';
@@ -49,5 +51,27 @@ export function linkError(nameIn: string): string | null {
   const authority = name.slice(name.indexOf('//') + 2).split(/[/?#]/)[0];
   if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
   if (url.port === '0') return INVALID;
+  return null;
+}
+
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+
+/**
+ * Recognize explicit schemes even when invalid, so the planner never retries them.
+ * A bare name becomes an https link only when it parses as a host whose TLD is
+ * real (IANA root zone): "budget.csv" or "Notes" stay names for the client.
+ */
+export function instantLink(name: string): string | null {
+  const host = name.split(/[/#?]/, 1)[0];
+  const colon = host.indexOf(':');
+  const domain = colon >= 0 ? host.slice(0, colon) : host;
+  const port = colon >= 0 ? host.slice(colon + 1) : '';
+  const low = domain.toLowerCase();
+  const dots = (domain.match(/\./g) ?? []).length;
+  let local = ['com.', 'org.', 'net.', 'io.'].some((p) => low.startsWith(p)) && dots >= 2;
+  local ||= ['.app', '.exe', '.txt', '.md', '.pdf', '.docx', '.xlsx'].some((x) => low.endsWith(x));
+  const real = TLDS.has(low.slice(low.lastIndexOf('.') + 1));
+  if (!local && real && DOMAIN.test(domain) && (!port || /^\d+$/.test(port))) return 'https://' + name;
+  if (SCHEME.test(name)) return name;
   return null;
 }
