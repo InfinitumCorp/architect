@@ -49,6 +49,10 @@ describe('skydive redact', () => {
     expect(redact('dk ' + 'dckr_pat_' + 'aB3dE5gH7jK9mN1pQ3sT5vX')).toBe(`dk ${MARK}`);
     expect(redact('gf ' + 'glsa_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF' + '_a1b2c3d4')).toBe(`gf ${MARK}`);
     expect(redact('nt ' + 'ntn_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`nt ${MARK}`);
+    expect(redact('sn ' + 'sntrys_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7mN9pQ')).toBe(`sn ${MARK}`);
+    expect(redact('db ' + 'dapi' + 'a1b2c3d4'.repeat(4))).toBe(`db ${MARK}`);
+    expect(redact('fw ' + 'fw_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`fw ${MARK}`);
+    expect(redact('fg ' + 'figd_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`fg ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
