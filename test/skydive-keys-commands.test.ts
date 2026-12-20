@@ -1,0 +1,123 @@
+import { describe, it, expect } from 'vitest';
+import {
+  normalizeKey, parseCombo, flagsFor, MODIFIERS, KEY_CODES,
+  parseLine, parseAll, LineParser, isCommand, gridToPx, modelSpace, linkError, NORM1000, quote,
+  describeCommand, elementDescribe,
+} from '../src/skydive/index.js';
+
+describe('skydive keys', () => {
+  it('normalizes aliases and combos', () => {
+    expect(normalizeKey('Enter', 'linux')).toBe('return');
+    expect(normalizeKey('ctrl')).toBe('control');
+    expect(normalizeKey('Delete', 'win32')).toBe('forwarddelete');
+    expect(normalizeKey('delete', 'darwin')).toBe('delete');
+    expect(normalizeKey('nonsense')).toBeNull();
+    expect(parseCombo('cmd+shift+t')).toEqual(['cmd', 'shift', 't']);
+    expect(parseCombo('cmd++')).toEqual(['cmd', '+']);
+    expect(parseCombo('+')).toBeNull();
+    expect(parseCombo('cmd+bogus')).toBeNull();
+    expect(KEY_CODES.return).toBe(36);
+    expect(MODIFIERS.has('cmd')).toBe(true);
+    expect(flagsFor(['cmd', 'shift', 'a'])).toBe(0x00100000 | 0x00020000);
+  });
+});
+
+describe('skydive open links', () => {
+  it('allows http(s) and plain names, refuses other schemes and bad urls', () => {
+    expect(linkError('Safari')).toBeNull();
+    expect(linkError('https://example.com/a')).toBeNull();
+    expect(linkError('javascript:alert(1)')).toMatch(/open_scheme_refused/);
+    expect(linkError('file:///etc/passwd')).toMatch(/open_scheme_refused/);
+    expect(linkError('https://exa mple.com')).toMatch(/open_invalid_url/);
+    expect(linkError('https://user@evil.com')).toMatch(/open_invalid_url/);
+    expect(linkError('http://host:0/')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject=hi&body=yo')).toBeNull();
+    expect(linkError('mailto:a@b.co?cc=x@y.z')).toMatch(/open_invalid_url/);
+  });
+});
+
+describe('skydive command grammar', () => {
+  const ok = (line: string, o = {}) => {
+    const p = parseLine(line, o);
+    expect(p && isCommand(p)).toBe(true);
+    return p as any;
+  };
+  it('parses pointer commands leniently', () => {
+    expect(ok('click 10 20').args).toEqual({ x: 10, y: 20, button: 'left', count: 1 });
+    expect(ok('- click(10, 20)').args.x).toBe(10);
+    expect(ok('1. right_click 5 6').args.button).toBe('right');
+    expect(ok('click 1 2 x2').args.count).toBe(2);
+    expect(ok('double 3 4').verb).toBe('double');
+    expect(ok('drag 1 2 3 4').args).toEqual({ x1: 1, y1: 2, x2: 3, y2: 4 });
+    expect(ok('scroll 5 5 0 -300').args.dy).toBe(-300);
+    expect(ok('`move 7 8`').verb).toBe('move');
+  });
+  it('rejects out of bounds and malformed lines', () => {
+    const r = parseLine('click 5000 20', { width: 100, height: 100 }) as any;
+    expect(r.reason).toMatch(/outside screenshot/);
+    expect((parseLine('click 1 2 bogus') as any).reason).toMatch(/unknown click option/);
+    expect((parseLine('drag 1 2') as any).reason).toMatch(/drag needs/);
+    expect((parseLine('wait 99999') as any).reason).toMatch(/wait must be/);
+    expect((parseLine('type "abc') as any).reason).toMatch(/unterminated/);
+    expect((parseLine('press nonsense+x') as any).reason).toMatch(/unknown key/);
+  });
+  it('treats prose as prose', () => {
+    expect(parseLine('Click on the thing please')).toBeNull();
+    expect(parseLine('Type the query into the box')).toBeNull();
+    expect(parseLine('')).toBeNull();
+    expect(parseLine('// click 1 2')).toBeNull();
+  });
+  it('parses strings, keys, holds, tasks and open', () => {
+    expect(ok('type "hello \\"world\\"\\n"').args.text).toBe('hello "world"\n');
+    expect(ok('press cmd+shift+t').args.keys).toEqual(['cmd', 'shift', 't']);
+    expect(ok('hold shift').args).toEqual({ key: 'shift', modifier: true });
+    expect(ok('hold mouse right').args.button).toBe('right');
+    expect(ok('release all').args.key).toBe('all');
+    expect(ok('wait 250').args.ms).toBe(250);
+    expect(ok('task add "Buy milk"').args).toEqual({ op: 'add', text: 'Buy milk' });
+    expect(ok('task done 3').args).toEqual({ op: 'done', id: 3 });
+    expect(ok('open "Safari"').args.text).toBe('Safari');
+    expect((parseLine('open "javascript:x"') as any).reason).toMatch(/open_scheme_refused/);
+    expect(ok('done "all finished"').args.text).toBe('all finished');
+    expect(ok('point 10 20 "here"').verb).toBe('point_at');
+    expect(ok('copy 0 0 20 20').args.w).toBe(20);
+    expect((parseLine('copy 0 0 2 2') as any).reason).toMatch(/at least/);
+  });
+  it('element lines need the table the model was shown', () => {
+    const table = { get: (n: number) => (n === 3 ? { role: 'AXButton', title: 'Send', enabled: true } : n === 4 ? { role: 'AXButton', title: 'X', enabled: false } : undefined), table: 't1' };
+    expect((parseLine('press #3') as any).reason).toMatch(/no element table/);
+    const c = parseLine('press #3', { elements: table }) as any;
+    expect(c.verb).toBe('el_press');
+    expect(c.args.table).toBe('t1');
+    expect(describeCommand(c)).toBe('press #3 (button "Send")');
+    expect((parseLine('press #9', { elements: table }) as any).reason).toMatch(/no element #9/);
+    expect((parseLine('press #4', { elements: table }) as any).reason).toMatch(/disabled/);
+    expect((parseLine('type #3 "hi"', { elements: table }) as any).args.text).toBe('hi');
+    expect((parseLine('type #3 hi', { elements: table }) as any).reason).toMatch(/quoted text/);
+    expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
+    expect(quote('a"b')).toBe('"a\\"b"');
+  });
+  it('streams lines incrementally and handles code fences', () => {
+    const p = new LineParser(100, 100);
+    expect(p.feed('click 1 ')).toEqual([]);
+    const a = p.feed('2\nsome prose\n```\nmove 3 4\n``');
+    expect(a.map((x) => x.raw)).toEqual(['click 1 2', 'move 3 4']);
+    expect(p.prose).toContain('some prose');
+    expect(p.flush()).toEqual([]);
+    expect(parseAll('click 1 1\nclick 2 2').length).toBe(2);
+  });
+  it('converts the 0-1000 grid to frame pixels', () => {
+    expect(gridToPx(500, 800)).toBe(400);
+    expect(gridToPx(2000, 800)).toBe(799);
+    const [c] = parseAll('click 500 500\nscroll 500 500 0 -3\ninspect 0 0 500 500', { width: 800, height: 400, space: NORM1000 }) as any[];
+    expect(c.args).toMatchObject({ x: 400, y: 200 });
+    expect(c.raw).toBe('click 400 200 left');
+    const rest = parseAll('scroll 500 500 0 -3\ninspect 0 0 500 500', { width: 800, height: 400, space: NORM1000 }) as any[];
+    expect(rest[0].args).toMatchObject({ x: 400, y: 200, dx: 0, dy: -3 });
+    expect(rest[1].args).toMatchObject({ w: 400, h: 200 });
+    expect(() => new LineParser(null, null, NORM1000)).toThrow(/needs the frame width/);
+    expect(modelSpace('google/gemini-3')).toBe(NORM1000);
+    expect(modelSpace('qwen3-vl:8b')).toBe(NORM1000);
+    expect(modelSpace('gpt-6')).toBe('pixels');
+  });
+});

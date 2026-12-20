@@ -1,0 +1,53 @@
+/**
+ * URL rules for the `open` command. No DNS, network calls or application lookup.
+ * Ported from walidboulanouar/freefall src/freefall/open_links.py (MIT);
+ * the IANA TLD table (instant_link) is not ported, only link_error.
+ */
+
+const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+export const REFUSED = 'open_scheme_refused: use an HTTP or HTTPS link or a mailto draft';
+export const INVALID = 'open_invalid_url: check the address and encode spaces as %20';
+
+const isPrintable = (s: string) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cn}]/u.test(s);
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** Plain app and folder names resolve on the client; only explicit schemes are checked. */
+export function linkError(nameIn: string): string | null {
+  const name = nameIn.trim();
+  if (!SCHEME.test(name)) return null;
+  const scheme = name.slice(0, name.indexOf(':')).toLowerCase();
+  if (!['http', 'https', 'mailto'].includes(scheme)) return REFUSED;
+  if (/[\s\\"<>]|%(?![0-9a-fA-F]{2})/.test(name) || !isPrintable(safeDecode(name))) return INVALID;
+  if (scheme === 'mailto') {
+    const rest = name.slice(7);
+    if (rest.startsWith('//') || name.includes('#')) return INVALID;
+    const q = rest.indexOf('?');
+    const path = q >= 0 ? rest.slice(0, q) : rest;
+    const query = q >= 0 ? rest.slice(q + 1) : '';
+    if (!/^[^@/:,;?&%]+@[\w.-]+$/.test(path)) return INVALID;
+    if (query) {
+      for (const field of query.split('&')) {
+        const key = field.split('=')[0].toLowerCase();
+        if (!['subject', 'body'].includes(key) || !field.includes('=')) return INVALID;
+      }
+    }
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(name);
+  } catch {
+    return INVALID;
+  }
+  const authority = name.slice(name.indexOf('//') + 2).split(/[/?#]/)[0];
+  if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
+  if (url.port === '0') return INVALID;
+  return null;
+}
