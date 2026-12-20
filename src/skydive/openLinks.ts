@@ -52,5 +52,7 @@ export function linkError(nameIn: string): string | null {
   if (url.port === '0') return INVALID;
   // Empty labels (`http://a..b`, `http://.a`) are never resolvable; one trailing dot (FQDN) is fine.
   if (!url.hostname.startsWith('[') && /^$|^\.|\.\.|\.$/.test(url.hostname.replace(/\.$/, ''))) return INVALID;
+  // Labels cannot start or end with a hyphen (RFC 1123).
+  if (!url.hostname.startsWith('[') && /(^|\.)-|-(\.|$)/.test(url.hostname)) return INVALID;
   return null;
 }
