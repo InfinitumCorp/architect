@@ -218,6 +218,9 @@ describe('skydive redact', () => {
     expect(redact('7z a -phunter2secret a.7z f')).toBe('7z a -p' + MARK + ' a.7z f');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
+    expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
+    expect(redact('htpasswd -B -b f bob hunter2secret')).toBe('htpasswd -B -b f bob ' + MARK);
+    expect(redact('htpasswd -c f bob')).toBe('htpasswd -c f bob');
     expect(redact('zip -r out.zip dir')).toBe('zip -r out.zip dir');
     expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
