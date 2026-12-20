@@ -33,6 +33,8 @@ export function linkError(nameIn: string): string | null {
     const query = q >= 0 ? rest.slice(q + 1) : '';
     if (!/^[^@/:,;?&%]+@[\w-]+(?:\.[\w-]+)*$/.test(path)) return INVALID;
     if (/(@|\.)-|-(\.|$)/.test(path.slice(path.indexOf('@')))) return INVALID;
+    // Unquoted local parts cannot start/end with a dot or contain consecutive dots (RFC 5322).
+    if (/^\.|\.\.|\.@/.test(path.slice(0, path.indexOf('@') + 1))) return INVALID;
     if (query) {
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();

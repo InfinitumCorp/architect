@@ -49,6 +49,12 @@ describe('skydive open links', () => {
     }
     expect(linkError('mailto:a@b-c.com')).toBeNull();
   });
+  it('rejects mailto local parts with leading, trailing or doubled dots', () => {
+    for (const bad of ['mailto:.a@b.com', 'mailto:a.@b.com', 'mailto:a..b@b.com']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a.b@b.com')).toBeNull();
+  });
   it('rejects mailto addresses with empty domain labels', () => {
     for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
       expect(linkError(bad)).toMatch(/open_invalid_url/);
