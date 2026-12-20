@@ -22,6 +22,9 @@ describe('skydive redact', () => {
     expect(redact('Authorization: Token abcdef123456')).toBe(`Authorization: Token ${MARK}`);
     expect(redact('Authorization: Weird abcdef123456 more')).toBe(`Authorization: ${MARK}`);
     expect(redact('plain text stays')).toBe('plain text stays');
+    expect(redact('gh ' + 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2')).toBe(`gh ${MARK}`);
+    expect(redact('pat ' + 'github_pat_' + '11ABCDEFG0abcdefghij_klmnop')).toBe(`pat ${MARK}`);
+    expect(redact('id ' + 'AKIA' + 'IOSFODNN7EXAMPLE')).toBe(`id ${MARK}`);
     expect(redact('')).toBe('');
   });
   it('remembers extra env names', () => {
