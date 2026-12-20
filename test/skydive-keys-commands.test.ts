@@ -251,6 +251,14 @@ describe('skydive command grammar', () => {
     }
     expect(linkError('mailto:a@b.co?subject=a%20b')).toBeNull();
   });
+  it('keeps encoded delimiters inside mailto values opaque and rejects zero-width or line-separator escapes', () => {
+    for (const ok of ['mailto:a@b.co?subject=x%26body=y', 'mailto:a@b.co?subject=a?b', 'mailto:a@b.co?subject=%25%32%30', 'mailto:a@xn--80ak6aa92e.com']) {
+      expect(linkError(ok), ok).toBeNull();
+    }
+    for (const bad of ['mailto:a@b.co?subject=%E2%80%A8', 'mailto:a@b.co?subject=%E2%80%8B', 'mailto:%E2%82%AC@b.co', 'mailto:a@b.co?SUBJECT=1&subject=2']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+  });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);
     expect(p.feed('click 1 ')).toEqual([]);
