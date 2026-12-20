@@ -212,6 +212,7 @@ describe('skydive redact', () => {
     expect(redact('redis-cli -p 6379 ping')).toBe('redis-cli -p 6379 ping');
     expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
+    expect(redact('curl --user=bob:hunter2secret x')).toBe('curl --user=' + MARK + ' x');
     expect(redact('tool --pass hunter2secret')).toBe('tool --pass ' + MARK);
   });
   it('remembers extra env names', () => {
