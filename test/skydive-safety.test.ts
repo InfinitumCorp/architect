@@ -190,6 +190,8 @@ describe('skydive redact', () => {
     expect(redact('max token: 5000')).toBe('max token: 5000');
     expect(redact('AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRf ok')).toBe(`AWS_SECRET_ACCESS_KEY=${MARK} ok`);
     expect(redact('{"secret_access_key":"abcdef123456"}')).toBe(`{"secret_access_key":"${MARK}"}`);
+    expect(redact('{"password":"ab\\"cd efgh"}')).toBe(`{"password":"${MARK}"}`);
+    expect(redact('{"token":"abc\\"defghijkl"}')).toBe(`{"token":"${MARK}"}`);
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
