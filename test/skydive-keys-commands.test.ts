@@ -272,6 +272,12 @@ describe('skydive command grammar', () => {
       expect(linkError(bad), bad).toMatch(/open_invalid_url/);
     }
   });
+  it('rejects malformed IPv4-looking http hosts and accepts valid ones', () => {
+    for (const bad of ['http://999.1.1.1', 'http://1.2.3.4.5', 'http://256.256.256.256/']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('http://127.0.0.1:8080/x')).toBeNull();
+  });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);
     expect(p.feed('click 1 ')).toEqual([]);
