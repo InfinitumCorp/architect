@@ -51,6 +51,6 @@ export function linkError(nameIn: string): string | null {
   if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
   if (url.port === '0') return INVALID;
   // Empty labels (`http://a..b`, `http://.a`) are never resolvable; one trailing dot (FQDN) is fine.
-  if (!url.hostname.startsWith('[') && /^\.|\.\./.test(url.hostname.replace(/\.$/, ''))) return INVALID;
+  if (!url.hostname.startsWith('[') && /^$|^\.|\.\.|\.$/.test(url.hostname.replace(/\.$/, ''))) return INVALID;
   return null;
 }

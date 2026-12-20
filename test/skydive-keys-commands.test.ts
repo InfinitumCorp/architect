@@ -31,6 +31,12 @@ describe('skydive open links', () => {
     expect(linkError('http://[::1]:80/')).toBeNull();
     expect(linkError('http://127.0.0.1/')).toBeNull();
   });
+  it('rejects hosts that are only dots or end in multiple dots', () => {
+    for (const bad of ['http://./', 'http://../', 'http://a../', 'https://a.b../x']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('http://a.b./')).toBeNull();
+  });
   it('rejects mailto addresses with empty domain labels', () => {
     for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
       expect(linkError(bad)).toMatch(/open_invalid_url/);
