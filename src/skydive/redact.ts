@@ -121,7 +121,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bops_eyJ[A-Za-z0-9+/=_-]{40,}/g, MARK],
   [/\bxai-[A-Za-z0-9]{40,}/g, MARK],
   [/\bpplx-[A-Za-z0-9]{32,}/g, MARK],
-  [/\bdckr_pat_[A-Za-z0-9_-]{20,}/g, MARK],
+  [/\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{20,}/g, MARK],
   [/\bglsa_[A-Za-z0-9]{32}_[a-f0-9]{8}\b/g, MARK],
   [/\bntn_[A-Za-z0-9]{30,}/g, MARK],
   [/\bsntrys_[A-Za-z0-9+/=_-]{40,}/g, MARK],
@@ -160,6 +160,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bpa-[A-Za-z0-9_-]{40,}/g, MARK],
   [/\b[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,}/g, MARK],
   [/\bFlyV1 [A-Za-z0-9+/=_,. -]{30,}/g, MARK],
+  [/\bf[om][12]_[A-Za-z0-9+/=_-]{40,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];
