@@ -52,6 +52,13 @@ describe('skydive open links', () => {
     expect(linkError('mailto:a@b.co#frag')).toMatch(/open_invalid_url/);
     expect(linkError('mailto://a@b.co')).toMatch(/open_invalid_url/);
     expect(linkError('https://a.com/%zz')).toMatch(/open_invalid_url/);
+    expect(linkError('http://host:00/')).toMatch(/open_invalid_url/);
+    expect(linkError('https://host:65536')).toMatch(/open_invalid_url/);
+    expect(linkError('http://@host')).toMatch(/open_invalid_url/);
+    expect(linkError('http://:80')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject=x&&body=y')).toMatch(/open_invalid_url/);
+    expect(linkError('http://host\u200b')).toMatch(/open_invalid_url/);
   });
 });
 
