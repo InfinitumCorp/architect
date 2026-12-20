@@ -208,6 +208,11 @@ describe('skydive redact', () => {
     expect(redact(`token: 'say "hi" now'`)).toBe(`token: '${MARK}'`);
     expect(redact('mysql -u root -phunter2secret db')).toBe('mysql -u root -p' + MARK + ' db');
     expect(redact('ssh -p2222 host; mysql -p 3306')).toBe('ssh -p2222 host; mysql -p 3306');
+    expect(redact('redis-cli -h host -a hunter2secret ping')).toBe('redis-cli -h host -a ' + MARK + ' ping');
+    expect(redact('redis-cli -p 6379 ping')).toBe('redis-cli -p 6379 ping');
+    expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
+    expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
+    expect(redact('tool --pass hunter2secret')).toBe('tool --pass ' + MARK);
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
