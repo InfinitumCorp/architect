@@ -3,12 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  redact, redactProviderText, scrubLongTokens, errorText, rememberEnv, configuredSecrets, MARK,
+  redact, redactProviderText, scrubLongTokens, errorText, rememberEnv, configuredSecrets, MARK, MAX_SCAN,
   StreamGuard, Delta, KillSwitch, acquireActing, acting, AgentActing, lockPath,
   Mapping, risky, normalize, Gate, deniedText, parseLine, Command,
 } from '../src/skydive/index.js';
 
 describe('skydive redact', () => {
+  it('caps scanned input at MAX_SCAN and never emits the dropped tail', () => {
+    const tail = 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9c';
+    const out = redact('a '.repeat(MAX_SCAN) + tail);
+    expect(out.length).toBeLessThanOrEqual(MAX_SCAN);
+    expect(out).not.toContain('aB3dE5gH7jK9');
+    expect(scrubLongTokens('b'.repeat(MAX_SCAN + 50)).length).toBeLessThanOrEqual(MAX_SCAN);
+    const edge = 'x'.repeat(MAX_SCAN - 40) + ' Bearer abcdef123456';
+    expect(redact(edge).endsWith('Bearer ' + MARK)).toBe(true);
+  });
   it('scrubs configured secrets, headers, query keys and token shapes', () => {
     const env = { MY_API_KEY: 'supersecretvalue123', SHORT_KEY: 'abc' } as NodeJS.ProcessEnv;
     expect(configuredSecrets(env)).toEqual(['supersecretvalue123']);
