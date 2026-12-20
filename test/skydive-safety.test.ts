@@ -77,6 +77,8 @@ describe('skydive redact', () => {
     expect(redact('br ' + 'BSA' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`br ${MARK}`);
     expect(redact('c7 ' + 'ctx7sk-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`c7 ${MARK}`);
     expect(redact('xn ' + 'xnd_production_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9'.repeat(2))).toBe(`xn ${MARK}`);
+    expect(redact('rz ' + 'rzp_live_' + 'aB3dE5gH7jK9mN')).toBe(`rz ${MARK}`);
+    expect(redact('pl ' + 'access-sandbox-' + '0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d')).toBe(`pl ${MARK}`);
     expect(redact('fc ' + 'AAAAaB3dE5g:APA91b' + 'aB3dE5gH7jK9mN1pQ3sT5vX7'.repeat(5))).toBe(`fc ${MARK}`);
     expect(redact('fb ' + 'EAAB' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9'.repeat(4))).toBe(`fb ${MARK}`);
     expect(redact('ts ' + 'tskey-auth-' + 'aB3dE5gH7jK9mN1' + '-' + 'aB3dE5gH7jK9mN1pQ3sT')).toBe(`ts ${MARK}`);
