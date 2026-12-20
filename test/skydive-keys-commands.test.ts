@@ -60,6 +60,18 @@ describe('skydive open links', () => {
     expect(linkError('mailto:a@b.co?subject=x&&body=y')).toMatch(/open_invalid_url/);
     expect(linkError('http://host\u200b')).toMatch(/open_invalid_url/);
   });
+
+  it('rejects malformed ports, doubled mailto @, bad escapes and control chars; trims input', () => {
+    expect(linkError('http://a.com:0000/')).toMatch(/open_invalid_url/);
+    expect(linkError('http://a.com:+80/')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com:80:80')).toMatch(/open_invalid_url/);
+    expect(linkError('http://[::1')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com\u0000')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@@b.co')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject=%zz')).toMatch(/open_invalid_url/);
+    expect(linkError('  https://a.com  ')).toBeNull();
+    expect(linkError('mailto:a@b.co?subject=x=y')).toBeNull();
+  });
 });
 
 describe('skydive command grammar', () => {
