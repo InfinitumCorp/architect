@@ -72,6 +72,14 @@ describe('skydive open links', () => {
     expect(linkError('  https://a.com  ')).toBeNull();
     expect(linkError('mailto:a@b.co?subject=x=y')).toBeNull();
   });
+
+  it('rejects percent-encoded CRLF header injection in mailto and accepts uppercase field keys', () => {
+    expect(linkError('mailto:a@b.co?subject=hi%0d%0aBcc:x@y.z')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?body=%0A')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com/%00')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?SUBJECT=Hi&Body=yo')).toBeNull();
+    expect(linkError('mailto:a@b.co?subject=hi%20there')).toBeNull();
+  });
 });
 
 describe('skydive command grammar', () => {
