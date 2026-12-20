@@ -89,6 +89,7 @@ describe('skydive redact', () => {
     expect(redact('bk ' + 'bkua_' + 'a1b2c3d4'.repeat(5))).toBe(`bk ${MARK}`);
     expect(redact('mc ' + 'a1b2c3d4'.repeat(4) + '-us21')).toBe(`mc ${MARK}`);
     expect(redact('hv ' + 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`hv ${MARK}`);
+    expect(redact('gr ' + '1//0' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`gr ${MARK}`);
     expect(redact('gc ' + 'glc_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`gc ${MARK}`);
     expect(redact('nr ' + 'NRAK-' + 'A1B2C3D4E5F6G7H8J9K1L2M3N4P')).toBe(`nr ${MARK}`);
     expect(redact('dp ' + 'dp.st.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`dp ${MARK}`);
