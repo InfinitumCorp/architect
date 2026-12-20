@@ -213,6 +213,12 @@ describe('skydive redact', () => {
     expect(redact('openssl enc -pass pass:hunter2secret -in a')).toBe('openssl enc -pass pass:' + MARK + ' -in a');
     expect(redact('openssl x -passin env:FOO')).toBe('openssl x -passin env:FOO');
     expect(redact('sqlcmd -S srv -U sa -P hunter2secret -Q q')).toBe('sqlcmd -S srv -U sa -P ' + MARK + ' -Q q');
+    expect(redact('zip -P hunter2secret a.zip f')).toBe('zip -P ' + MARK + ' a.zip f');
+    expect(redact('unzip -P hunter2secret a.zip')).toBe('unzip -P ' + MARK + ' a.zip');
+    expect(redact('7z a -phunter2secret a.7z f')).toBe('7z a -p' + MARK + ' a.7z f');
+    expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
+    expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
+    expect(redact('zip -r out.zip dir')).toBe('zip -r out.zip dir');
     expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
     expect(redact('curl --user=bob:hunter2secret x')).toBe('curl --user=' + MARK + ' x');
