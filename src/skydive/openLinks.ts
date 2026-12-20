@@ -18,6 +18,12 @@ function safeDecode(s: string): string {
   }
 }
 
+/** DNS limits: labels up to 63 chars, whole name up to 253 (excluding a trailing dot). */
+const tooLongHost = (host: string) => {
+  const h = host.replace(/\.$/, '');
+  return h.length > 253 || h.split('.').some((l) => l.length > 63);
+};
+
 /** Plain app and folder names resolve on the client; only explicit schemes are checked. */
 export function linkError(nameIn: string): string | null {
   const name = nameIn.trim();
@@ -35,6 +41,7 @@ export function linkError(nameIn: string): string | null {
     if (/(@|\.)-|-(\.|$)/.test(path.slice(path.indexOf('@')))) return INVALID;
     // Unquoted local parts cannot start/end with a dot or contain consecutive dots (RFC 5322).
     if (/^\.|\.\.|\.@/.test(path.slice(0, path.indexOf('@') + 1))) return INVALID;
+    if (tooLongHost(path.slice(path.indexOf('@') + 1))) return INVALID;
     if (query) {
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();
@@ -57,5 +64,6 @@ export function linkError(nameIn: string): string | null {
   if (!url.hostname.startsWith('[') && /^$|^\.|\.\.|\.$/.test(url.hostname.replace(/\.$/, ''))) return INVALID;
   // Labels cannot start or end with a hyphen (RFC 1123).
   if (!url.hostname.startsWith('[') && /(^|\.)-|-(\.|$)/.test(url.hostname)) return INVALID;
+  if (!url.hostname.startsWith('[') && tooLongHost(url.hostname)) return INVALID;
   return null;
 }

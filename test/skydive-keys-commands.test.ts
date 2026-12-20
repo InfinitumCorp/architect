@@ -55,6 +55,13 @@ describe('skydive open links', () => {
     }
     expect(linkError('mailto:a.b@b.com')).toBeNull();
   });
+  it('rejects hosts with over-long labels or names', () => {
+    const l64 = 'a'.repeat(64);
+    for (const bad of [`https://${l64}.com`, `mailto:a@${l64}.com`, `https://${Array(5).fill('a'.repeat(60)).join('.')}`]) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError(`https://${'a'.repeat(63)}.com`)).toBeNull();
+  });
   it('rejects mailto addresses with empty domain labels', () => {
     for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
       expect(linkError(bad)).toMatch(/open_invalid_url/);
