@@ -216,6 +216,9 @@ describe('skydive redact', () => {
     expect(redact('zip -P hunter2secret a.zip f')).toBe('zip -P ' + MARK + ' a.zip f');
     expect(redact('unzip -P hunter2secret a.zip')).toBe('unzip -P ' + MARK + ' a.zip');
     expect(redact('7z a -phunter2secret a.7z f')).toBe('7z a -p' + MARK + ' a.7z f');
+    expect(redact('unrar x -phunter2secret a.rar')).toBe('unrar x -p' + MARK + ' a.rar');
+    expect(redact('rar a -p- a.rar f')).toBe('rar a -p- a.rar f');
+    expect(redact('lftp -u bob,hunter2secret ftp.example.com')).toBe('lftp -u bob,' + MARK + ' ftp.example.com');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
