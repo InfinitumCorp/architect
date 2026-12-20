@@ -589,7 +589,9 @@ unmodified in `third_party/freefall/`.
   `safety/acting.py` (reimplemented as a pid lock file; Python uses flock), `safety/gate.py` (the POSIX deny
   rules, confirm combos, name floor and decider fallback; the Windows PowerShell/cmd pattern set is not
   ported), `decide/local.py` (offline risk reader), `brain/loop.py` (turn loop rules), `server/` (session,
-  dispatch, routines) and `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`).
+  dispatch, routines), `brain/prompt.py`, `providers/` (base, _http, anthropic, openai_responses,
+  openai_compatible, openrouter, deepseek, fake, registry), the key/base-URL parts of `config.py`, and
+  `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`).
   - Source: https://github.com/walidboulanouar/freefall
   - License: MIT (`third_party/freefall/LICENSE.walidboulanouar-freefall`)
   - Copyright (c) 2026 Freefall contributors
