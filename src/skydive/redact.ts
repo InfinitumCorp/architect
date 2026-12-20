@@ -86,6 +86,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, MARK],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, MARK],
   [/\bAIza[0-9A-Za-z_-]{30,}/g, MARK],
+  [/\bnpm_[A-Za-z0-9]{36}\b/g, MARK],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];
 
