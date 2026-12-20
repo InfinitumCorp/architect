@@ -179,6 +179,12 @@ describe('skydive redact', () => {
     expect(redact('GET /b?sig=abcdef123456&se=1')).toBe(`GET /b?sig=${MARK}&se=1`);
     expect(redact('url https://u:pw@host.example/x')).toBe(`url https://${MARK}@host.example/x`);
   });
+  it('scrubs prefixed passwords and bare unquoted secret/token assignments', () => {
+    expect(redact('DB_PASSWORD=hunter2hunter ok')).toBe(`DB_PASSWORD=${MARK} ok`);
+    expect(redact('secret=abcdef123456 x')).toBe(`secret=${MARK} x`);
+    expect(redact('error token: abcdef123456 failed')).toBe(`error token: ${MARK} failed`);
+    expect(redact('max token: 5000')).toBe('max token: 5000');
+  });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
     const env = { CUSTOM_NAME_X: 'valuevaluevalue' } as NodeJS.ProcessEnv;
