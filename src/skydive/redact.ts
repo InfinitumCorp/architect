@@ -93,6 +93,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bdop_v1_[a-f0-9]{64}\b/g, MARK],
   [/\bshp(?:at|ca|pa|ss)_[a-f0-9]{32}\b/g, MARK],
   [/\bpypi-[A-Za-z0-9_-]{50,}/g, MARK],
+  [/\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{8,}/g, MARK],
+  [/\bdiscord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[A-Za-z0-9_-]{20,}/g, MARK],
   [/\bya29\.[A-Za-z0-9_-]{20,}/g, MARK],
   [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],

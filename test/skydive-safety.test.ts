@@ -37,6 +37,8 @@ describe('skydive redact', () => {
     expect(redact('do ' + 'dop_v1_' + 'a1b2c3d4'.repeat(8))).toBe(`do ${MARK}`);
     expect(redact('shop ' + 'shpat_' + 'a1b2c3d4'.repeat(4))).toBe(`shop ${MARK}`);
     expect(redact('py ' + 'pypi-' + 'AgEIcHlwaS5vcmc'.repeat(4))).toBe(`py ${MARK}`);
+    expect(redact('post https://hooks.slack.com/services/T01234567/B01234567/' + 'abcdEFGH1234abcdEFGH1234')).toBe(`post https://${MARK}`);
+    expect(redact('https://discord.com/api/webhooks/123456789012345678/' + 'abcdEFGH1234_abcdEFGH-1234x')).toBe(`https://${MARK}`);
     expect(redact('')).toBe('');
   });
   it('remembers extra env names', () => {
