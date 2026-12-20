@@ -88,6 +88,13 @@ describe('skydive redact', () => {
     expect(redact('pc ' + 'pcsk_' + 'aB3dE5' + '_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`pc ${MARK}`);
     expect(redact('bk ' + 'bkua_' + 'a1b2c3d4'.repeat(5))).toBe(`bk ${MARK}`);
     expect(redact('mc ' + 'a1b2c3d4'.repeat(4) + '-us21')).toBe(`mc ${MARK}`);
+    expect(redact('ph ' + 'phx_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`ph ${MARK}`);
+    expect(redact('ne ' + 'napi_' + 'a1b2c3d4'.repeat(5))).toBe(`ne ${MARK}`);
+    expect(redact('rn ' + 'rnd_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`rn ${MARK}`);
+    expect(redact('sb ' + 'sb_secret_' + 'aB3dE5gH7jK9mN1pQ3sT5v')).toBe(`sb ${MARK}`);
+    expect(redact('fc ' + 'fc-' + 'a1b2c3d4'.repeat(4))).toBe(`fc ${MARK}`);
+    expect(redact('vo ' + 'pa-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`vo ${MARK}`);
+    expect(redact('tf ' + 'aB3dE5gH7jK9mN' + '.atlasv1.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7mN1pQ3sT5vX7zA9cD1eFgH')).toBe(`tf ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
