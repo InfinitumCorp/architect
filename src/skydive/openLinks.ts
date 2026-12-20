@@ -50,5 +50,7 @@ export function linkError(nameIn: string): string | null {
   const authority = name.slice(name.indexOf(':') + 1).replace(/^\/*/, '').split(/[/?#]/)[0];
   if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
   if (url.port === '0') return INVALID;
+  // Empty labels (`http://a..b`, `http://.a`) are never resolvable; one trailing dot (FQDN) is fine.
+  if (!url.hostname.startsWith('[') && /^\.|\.\./.test(url.hostname.replace(/\.$/, ''))) return INVALID;
   return null;
 }

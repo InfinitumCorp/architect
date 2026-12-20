@@ -23,6 +23,14 @@ describe('skydive keys', () => {
 });
 
 describe('skydive open links', () => {
+  it('rejects http hosts with empty labels but allows a trailing dot', () => {
+    for (const bad of ['http://a..b', 'https://.example.com', 'http://a..b/x']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('https://example.com.')).toBeNull();
+    expect(linkError('http://[::1]:80/')).toBeNull();
+    expect(linkError('http://127.0.0.1/')).toBeNull();
+  });
   it('rejects mailto addresses with empty domain labels', () => {
     for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
       expect(linkError(bad)).toMatch(/open_invalid_url/);
