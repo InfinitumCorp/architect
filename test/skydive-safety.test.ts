@@ -221,6 +221,11 @@ describe('skydive redact', () => {
     expect(redact('lftp -u bob,hunter2secret ftp.example.com')).toBe('lftp -u bob,' + MARK + ' ftp.example.com');
     expect(redact('mosquitto_pub -h broker -u bob -P hunter2secret -t x')).toBe('mosquitto_pub -h broker -u bob -P ' + MARK + ' -t x');
     expect(redact('xfreerdp /v:host /u:bob /p:hunter2secret')).toBe('xfreerdp /v:host /u:bob /p:' + MARK);
+    expect(redact('cmdkey /add:h /user:bob /pass:hunter2secret')).toBe('cmdkey /add:h /user:bob /pass:' + MARK);
+    expect(redact('psexec -u bob -p hunter2secret cmd')).toBe('psexec -u bob -p ' + MARK + ' cmd');
+    expect(redact('crackmapexec smb h -u bob -p hunter2secret')).toBe('crackmapexec smb h -u bob -p ' + MARK);
+    expect(redact('nmcli device wifi connect X password hunter2secret')).toBe('nmcli device wifi connect X password ' + MARK);
+    expect(redact('schtasks /create /ru bob /rp hunter2secret /tn t')).toBe('schtasks /create /ru bob /rp ' + MARK + ' /tn t');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
