@@ -18,6 +18,9 @@ function safeDecode(s: string): string {
   }
 }
 
+/** Length in UTF-8 octets of the percent-decoded text (RFC 5321 limits are in octets, not UTF-16 units). */
+const octets = (s: string) => new TextEncoder().encode(safeDecode(s)).length;
+
 /** DNS limits: labels up to 63 chars, whole name up to 253 (excluding a trailing dot). */
 const tooLongHost = (host: string) => {
   const h = host.replace(/\.$/, '');
@@ -42,10 +45,10 @@ export function linkError(nameIn: string): string | null {
     // Unquoted local parts cannot start/end with a dot or contain consecutive dots (RFC 5322).
     if (/^\.|\.\.|\.@/.test(path.slice(0, path.indexOf('@') + 1))) return INVALID;
     // RFC 5321: local part is at most 64 octets.
-    if (path.indexOf('@') > 64) return INVALID;
+    if (octets(path.slice(0, path.indexOf('@'))) > 64) return INVALID;
     if (tooLongHost(path.slice(path.indexOf('@') + 1))) return INVALID;
     // RFC 5321: a forward-path is at most 256 octets including angle brackets, so the address is at most 254.
-    if (path.length > 254) return INVALID;
+    if (octets(path) > 254) return INVALID;
     if (query) {
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();

@@ -208,6 +208,11 @@ describe('skydive command grammar', () => {
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
   });
+  it('counts mailto local part length in octets, not characters', () => {
+    expect(linkError(`mailto:${'a'.repeat(64)}@x.com`)).toBeNull();
+    expect(linkError(`mailto:${'é'.repeat(33)}@x.com`)).toMatch(/open_invalid_url/);
+    expect(linkError(`mailto:${'é'.repeat(32)}@x.com`)).toBeNull();
+  });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);
     expect(p.feed('click 1 ')).toEqual([]);
