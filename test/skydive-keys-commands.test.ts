@@ -38,6 +38,21 @@ describe('skydive open links', () => {
     expect(linkError('https:user@evil.com')).toMatch(/open_invalid_url/);
     expect(linkError('https://example.com/a?next=//u@h')).toBeNull();
   });
+
+  it('handles scheme case, ports, IPv6, and mailto smuggling edge cases', () => {
+    expect(linkError('HTTPS://Example.com')).toBeNull();
+    expect(linkError('MAILTO:a@b.co')).toBeNull();
+    expect(linkError('http://[::1]:80/x')).toBeNull();
+    expect(linkError('https://a.com:/x')).toMatch(/open_invalid_url/);
+    expect(linkError('http://')).toMatch(/open_invalid_url/);
+    expect(linkError('https:///')).toMatch(/open_invalid_url/);
+    expect(linkError('C:\\Users\\x')).toMatch(/open_scheme_refused/);
+    expect(linkError('mailto:a@b.co?bcc=x@y.z')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co#frag')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto://a@b.co')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com/%zz')).toMatch(/open_invalid_url/);
+  });
 });
 
 describe('skydive command grammar', () => {
