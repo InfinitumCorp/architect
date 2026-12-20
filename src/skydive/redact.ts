@@ -171,6 +171,9 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bpolar_(?:oat|pat)_[A-Za-z0-9]{30,}/g, MARK],
   [/\bGOCSPX-[A-Za-z0-9_-]{28}/g, MARK],
   [/\b(?:api|sdk|mob)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, MARK],
+  [/\bLTAI[A-Za-z0-9]{12,20}\b/g, MARK],
+  [/\brdme_[a-f0-9]{60,}/g, MARK],
+  [/\boy2[a-z2-7]{43}\b/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];
