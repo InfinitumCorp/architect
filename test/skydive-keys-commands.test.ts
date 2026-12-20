@@ -23,6 +23,71 @@ describe('skydive keys', () => {
 });
 
 describe('skydive open links', () => {
+  it('rejects http hosts with empty labels but allows a trailing dot', () => {
+    for (const bad of ['http://a..b', 'https://.example.com', 'http://a..b/x']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('https://example.com.')).toBeNull();
+    expect(linkError('http://[::1]:80/')).toBeNull();
+    expect(linkError('http://127.0.0.1/')).toBeNull();
+  });
+  it('rejects hosts that are only dots or end in multiple dots', () => {
+    for (const bad of ['http://./', 'http://../', 'http://a../', 'https://a.b../x']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('http://a.b./')).toBeNull();
+  });
+  it('rejects host labels that start or end with a hyphen', () => {
+    for (const bad of ['http://-a.com/', 'http://a-.com/', 'https://a.-b.com/']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('http://a-b.com/')).toBeNull();
+  });
+  it('rejects mailto domain labels that start or end with a hyphen', () => {
+    for (const bad of ['mailto:a@-b.com', 'mailto:a@b-.com', 'mailto:a@b.-c.com', 'mailto:a@b.c-']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b-c.com')).toBeNull();
+  });
+  it('rejects mailto local parts with leading, trailing or doubled dots', () => {
+    for (const bad of ['mailto:.a@b.com', 'mailto:a.@b.com', 'mailto:a..b@b.com']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a.b@b.com')).toBeNull();
+  });
+  it('rejects hosts with over-long labels or names', () => {
+    const l64 = 'a'.repeat(64);
+    for (const bad of [`https://${l64}.com`, `mailto:a@${l64}.com`, `https://${Array(5).fill('a'.repeat(60)).join('.')}`]) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError(`https://${'a'.repeat(63)}.com`)).toBeNull();
+  });
+  it('rejects mailto local parts over 64 chars', () => {
+    expect(linkError(`mailto:${'a'.repeat(65)}@b.com`)).toMatch(/open_invalid_url/);
+    expect(linkError(`mailto:${'a'.repeat(64)}@b.com`)).toBeNull();
+  });
+  it('rejects mailto addresses over 254 chars', () => {
+    const dom = `${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.com`;
+    expect(linkError(`mailto:${'a'.repeat(64)}@${dom}`)).toBeNull();
+    expect(linkError(`mailto:${'a'.repeat(64)}@${dom}.${'e'.repeat(10)}.${'f'.repeat(10)}.${'g'.repeat(10)}`)).toMatch(/open_invalid_url/);
+  });
+  it('rejects mailto local parts with parentheses or brackets', () => {
+    for (const bad of ['mailto:a(b)@c.com', 'mailto:a[b]@c.com', 'mailto:a)@c.com']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a+b@c.com')).toBeNull();
+  });
+  it('rejects mailto domains with underscores', () => {
+    expect(linkError('mailto:a@b_c.com')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a_b@c.com')).toBeNull();
+  });
+  it('rejects mailto addresses with empty domain labels', () => {
+    for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.co.uk')).toBeNull();
+    expect(linkError('mailto:a@localhost')).toBeNull();
+  });
   it('allows http(s) and plain names, refuses other schemes and bad urls', () => {
     expect(linkError('Safari')).toBeNull();
     expect(linkError('https://example.com/a')).toBeNull();
@@ -33,6 +98,58 @@ describe('skydive open links', () => {
     expect(linkError('http://host:0/')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a@b.co?subject=hi&body=yo')).toBeNull();
     expect(linkError('mailto:a@b.co?cc=x@y.z')).toMatch(/open_invalid_url/);
+    // authority is derived from the scheme, not the first `//` anywhere in the string
+    expect(linkError('https:example.com/a?x=//y@z')).toBeNull();
+    expect(linkError('https:user@evil.com')).toMatch(/open_invalid_url/);
+    expect(linkError('https://example.com/a?next=//u@h')).toBeNull();
+  });
+
+  it('handles scheme case, ports, IPv6, and mailto smuggling edge cases', () => {
+    expect(linkError('HTTPS://Example.com')).toBeNull();
+    expect(linkError('MAILTO:a@b.co')).toBeNull();
+    expect(linkError('http://[::1]:80/x')).toBeNull();
+    expect(linkError('https://a.com:/x')).toMatch(/open_invalid_url/);
+    expect(linkError('http://')).toMatch(/open_invalid_url/);
+    expect(linkError('https:///')).toMatch(/open_invalid_url/);
+    expect(linkError('C:\\Users\\x')).toMatch(/open_scheme_refused/);
+    expect(linkError('mailto:a@b.co?bcc=x@y.z')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co#frag')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto://a@b.co')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com/%zz')).toMatch(/open_invalid_url/);
+    expect(linkError('http://host:00/')).toMatch(/open_invalid_url/);
+    expect(linkError('https://host:65536')).toMatch(/open_invalid_url/);
+    expect(linkError('http://@host')).toMatch(/open_invalid_url/);
+    expect(linkError('http://:80')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject=x&&body=y')).toMatch(/open_invalid_url/);
+    expect(linkError('http://host\u200b')).toMatch(/open_invalid_url/);
+  });
+
+  it('rejects malformed ports, doubled mailto @, bad escapes and control chars; trims input', () => {
+    expect(linkError('http://a.com:0000/')).toMatch(/open_invalid_url/);
+    expect(linkError('http://a.com:+80/')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com:80:80')).toMatch(/open_invalid_url/);
+    expect(linkError('http://[::1')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com\u0000')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@@b.co')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?subject=%zz')).toMatch(/open_invalid_url/);
+    expect(linkError('  https://a.com  ')).toBeNull();
+    expect(linkError('mailto:a@b.co?subject=x=y')).toBeNull();
+  });
+
+  it('rejects mailto percent-escapes that are not valid UTF-8', () => {
+    for (const bad of ['mailto:a@b.co?subject=%ff', 'mailto:a@b.co?body=%C0%80', 'mailto:a@b.co?subject=%E2%82']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.co?subject=%E2%82%AC')).toBeNull();
+  });
+  it('rejects percent-encoded CRLF header injection in mailto and accepts uppercase field keys', () => {
+    expect(linkError('mailto:a@b.co?subject=hi%0d%0aBcc:x@y.z')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?body=%0A')).toMatch(/open_invalid_url/);
+    expect(linkError('https://a.com/%00')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.co?SUBJECT=Hi&Body=yo')).toBeNull();
+    expect(linkError('mailto:a@b.co?subject=hi%20there')).toBeNull();
   });
 });
 
@@ -96,6 +213,64 @@ describe('skydive command grammar', () => {
     expect((parseLine('type #3 hi', { elements: table }) as any).reason).toMatch(/quoted text/);
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
+  });
+  it('rejects malformed mailto query strings and header injection', () => {
+    for (const u of ['mailto:a@b.com?&subject=x', 'mailto:a@b.com?subject=x&', 'mailto:a@b.com?=x', 'mailto:a@b.com?subject', 'mailto:a@b.com?subject=x%0D%0ABcc:c@d.com']) {
+      expect(linkError(u)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.com?subject=a=b')).toBeNull();
+    expect(linkError('mailto:a@b.com?')).toMatch(/open_invalid_url/);
+  });
+  it('rejects mailto links that repeat a header field', () => {
+    expect(linkError('mailto:a@b.com?subject=x&subject=y')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.com?subject=x&body=y')).toBeNull();
+    expect(linkError('mailto:a@b.com?Subject=x&SUBJECT=y')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@b.com?body=x&body=y')).toMatch(/open_invalid_url/);
+  });
+  it('rejects mailto links whose top-level label is all-numeric', () => {
+    expect(linkError('mailto:a@1.2.3.4')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@123')).toMatch(/open_invalid_url/);
+    expect(linkError('mailto:a@x1.com')).toBeNull();
+    expect(linkError('mailto:a@1x.com')).toBeNull();
+  });
+
+  it('counts mailto local part length in octets, not characters', () => {
+    expect(linkError(`mailto:${'a'.repeat(64)}@x.com`)).toBeNull();
+    expect(linkError(`mailto:${'é'.repeat(33)}@x.com`)).toMatch(/open_invalid_url/);
+    expect(linkError(`mailto:${'é'.repeat(32)}@x.com`)).toBeNull();
+  });
+  it('validates mailto hosts, nested schemes and NUL escapes', () => {
+    for (const bad of ['mailto:MAILTO:a@b.co', 'mailto:a@b_c.co', 'mailto:a@.co', 'mailto:a@b..co', 'mailto:a@b.co.', 'mailto: a@b.co', 'mailto:a@b.co?subject=%00']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('MAILTO:a@b.co?Subject=x')).toBeNull();
+  });
+  it('rejects mailto bidi overrides, encoded local-part spaces and unicode noncharacters', () => {
+    for (const bad of ['mailto:a@b.co?subject=%E2%80%AE', 'mailto:a%20b@c.com', 'mailto:a@b.co?body=%EF%BF%BE', 'mailto:a@b.co?subject=%0A', 'mailto:a@[1.2.3.4]']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.co?subject=a%20b')).toBeNull();
+  });
+  it('rejects empty mailto header fields, accepts empty values and trims surrounding whitespace', () => {
+    for (const bad of ['mailto:a@b.co?&subject=x', 'mailto:a@b.co?subject=x&', 'mailto:a@b.co?subject=x&&body=y', 'mailto:a@b.co?=x']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+    for (const ok of ['mailto:a@b.co?subject=', 'mailto:a@b.co?subject=&body=', '  mailto:a@b.co?subject=x  ']) {
+      expect(linkError(ok), ok).toBeNull();
+    }
+  });
+  it('keeps encoded delimiters inside mailto values opaque and rejects zero-width or line-separator escapes', () => {
+    for (const ok of ['mailto:a@b.co?subject=x%26body=y', 'mailto:a@b.co?subject=a?b', 'mailto:a@b.co?subject=%25%32%30', 'mailto:a@xn--80ak6aa92e.com']) {
+      expect(linkError(ok), ok).toBeNull();
+    }
+    for (const bad of ['mailto:a@b.co?subject=%E2%80%A8', 'mailto:a@b.co?subject=%E2%80%8B', 'mailto:%E2%82%AC@b.co', 'mailto:a@b.co?SUBJECT=1&subject=2']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+  });
+  it('rejects mailto header names other than subject/body, including encoded and recipient-injecting ones', () => {
+    for (const bad of ['mailto:a@b.co?to=c@d.co', 'mailto:a@b.co?cc=c@d.co', 'mailto:a@b.co?bcc=c@d.co', 'mailto:a@b.co?%73ubject=x', 'mailto:a@b.co?subject%3Dx']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
   });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);

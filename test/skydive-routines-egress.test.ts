@@ -144,6 +144,21 @@ describe('skydive routines', () => {
     expect(await routines.replay(host(one, { waitFrames: async () => 'held' }), one)).toMatchObject({ status: 'error', error: expect.stringContaining('held') });
     expect(await routines.replay(host(one, { waitTable: async () => table(els, { frame_seq: 99 }) }), one)).toBeNull();
   });
+  it('covers replay pacing: dry run skips frame waits, a missing newer frame hands off, interrupts and skips stop', async () => {
+    const two = routines.Routine.read({ ...plan, steps: plan.steps.slice(0, 2) });
+    let waits = 0;
+    const counting = { waitNewerFrame: async () => { waits++; return true; } };
+    expect(await routines.replay(host(two, { ...counting, dryRun: true }), two)).toMatchObject({ status: 'done', commands: 2 });
+    expect(waits).toBe(0);
+    expect(await routines.replay(host(two, counting), two)).toMatchObject({ status: 'done' });
+    expect(waits).toBe(1); // only between steps, not after the last
+    expect(await routines.replay(host(two, { waitNewerFrame: async () => false }), two)).toBeNull();
+    expect(await routines.replay(host(two, { waitNewerFrame: async () => false, interrupted: () => true }), two)).toEqual({ status: 'stopped' });
+    expect(await routines.replay(host(two, { dispatch: async () => ({ skipped: true }) }), two)).toEqual({ status: 'stopped' });
+    expect(await routines.replay(host(two, { killswitchStopped: () => true }), two)).toMatchObject({ status: 'stopped', summary: 'routine action refused' });
+    expect(await routines.replay(host(two, { newestFrame: () => null }), two)).toBeNull();
+    expect(await routines.replay(host(two, { hasElements: () => false }), two)).toBeNull();
+  });
 });
 
 describe('skydive egress', () => {

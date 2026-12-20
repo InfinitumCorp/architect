@@ -20,6 +20,15 @@ function safeDecode(s: string): string {
   }
 }
 
+/** Length in UTF-8 octets of the percent-decoded text (RFC 5321 limits are in octets, not UTF-16 units). */
+const octets = (s: string) => new TextEncoder().encode(safeDecode(s)).length;
+
+/** DNS limits: labels up to 63 chars, whole name up to 253 (excluding a trailing dot). */
+const tooLongHost = (host: string) => {
+  const h = host.replace(/\.$/, '');
+  return h.length > 253 || h.split('.').some((l) => l.length > 63);
+};
+
 /** Plain app and folder names resolve on the client; only explicit schemes are checked. */
 export function linkError(nameIn: string): string | null {
   const name = nameIn.trim();
@@ -30,14 +39,35 @@ export function linkError(nameIn: string): string | null {
   if (scheme === 'mailto') {
     const rest = name.slice(7);
     if (rest.startsWith('//') || name.includes('#')) return INVALID;
+    // Percent-escapes must form valid UTF-8; otherwise mail clients render mojibake or drop the field.
+    try {
+      decodeURIComponent(rest);
+    } catch {
+      return INVALID;
+    }
     const q = rest.indexOf('?');
     const path = q >= 0 ? rest.slice(0, q) : rest;
     const query = q >= 0 ? rest.slice(q + 1) : '';
-    if (!/^[^@/:,;?&%]+@[\w.-]+$/.test(path)) return INVALID;
+    if (!/^[^@/:,;?&%()\[\]]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(path)) return INVALID;
+    if (/(@|\.)-|-(\.|$)/.test(path.slice(path.indexOf('@')))) return INVALID;
+    // Unquoted local parts cannot start/end with a dot or contain consecutive dots (RFC 5322).
+    if (/^\.|\.\.|\.@/.test(path.slice(0, path.indexOf('@') + 1))) return INVALID;
+    // RFC 5321: local part is at most 64 octets.
+    if (octets(path.slice(0, path.indexOf('@'))) > 64) return INVALID;
+    if (tooLongHost(path.slice(path.indexOf('@') + 1))) return INVALID;
+    // RFC 3696: the top-level label cannot be all-numeric (that would be an IP literal, which needs brackets).
+    if (/(^|\.)\d+$/.test(path.slice(path.indexOf('@') + 1))) return INVALID;
+    // RFC 5321: a forward-path is at most 256 octets including angle brackets, so the address is at most 254.
+    if (octets(path) > 254) return INVALID;
+    if (q >= 0 && !query) return INVALID; // dangling `?` with no header field
     if (query) {
+      const seen = new Set<string>();
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();
         if (!['subject', 'body'].includes(key) || !field.includes('=')) return INVALID;
+        // A repeated header is ambiguous across mail clients (first wins vs. last wins).
+        if (seen.has(key)) return INVALID;
+        seen.add(key);
       }
     }
     return null;
@@ -48,9 +78,15 @@ export function linkError(nameIn: string): string | null {
   } catch {
     return INVALID;
   }
-  const authority = name.slice(name.indexOf('//') + 2).split(/[/?#]/)[0];
+  // Authority starts right after the scheme and any slashes (WHATWG accepts `https:host` and `http:///host`).
+  const authority = name.slice(name.indexOf(':') + 1).replace(/^\/*/, '').split(/[/?#]/)[0];
   if (!url.hostname || authority.includes('@') || authority.includes('%') || authority.endsWith(':')) return INVALID;
   if (url.port === '0') return INVALID;
+  // Empty labels (`http://a..b`, `http://.a`) are never resolvable; one trailing dot (FQDN) is fine.
+  if (!url.hostname.startsWith('[') && /^$|^\.|\.\.|\.$/.test(url.hostname.replace(/\.$/, ''))) return INVALID;
+  // Labels cannot start or end with a hyphen (RFC 1123).
+  if (!url.hostname.startsWith('[') && /(^|\.)-|-(\.|$)/.test(url.hostname)) return INVALID;
+  if (!url.hostname.startsWith('[') && tooLongHost(url.hostname)) return INVALID;
   return null;
 }
 
