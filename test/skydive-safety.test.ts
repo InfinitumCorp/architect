@@ -62,6 +62,13 @@ describe('skydive redact', () => {
     expect(redact('pu ' + 'pul-' + 'a1b2c3d4'.repeat(5))).toBe(`pu ${MARK}`);
     expect(redact('ps ' + 'pscale_tkn_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`ps ${MARK}`);
     expect(redact('hv ' + 'hvs.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`hv ${MARK}`);
+    expect(redact('ts ' + 'tskey-auth-' + 'aB3dE5gH7jK9mN1' + '-' + 'aB3dE5gH7jK9mN1pQ3sT')).toBe(`ts ${MARK}`);
+    expect(redact('ag ' + 'AGE-SECRET-KEY-1' + 'Q'.repeat(58))).toBe(`ag ${MARK}`);
+    expect(redact('tv ' + 'tvly-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`tv ${MARK}`);
+    expect(redact('hk ' + 'HRKU-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`hk ${MARK}`);
+    expect(redact('nf ' + 'nfp_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1')).toBe(`nf ${MARK}`);
+    expect(redact('bv ' + 'xkeysib-' + 'a1b2c3d4'.repeat(8) + '-' + 'aB3dE5gH7jK9mN1p')).toBe(`bv ${MARK}`);
+    expect(redact('sq ' + 'sq0atp-' + 'aB3dE5gH7jK9mN1pQ3sT5v')).toBe(`sq ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
