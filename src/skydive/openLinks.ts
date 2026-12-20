@@ -44,6 +44,8 @@ export function linkError(nameIn: string): string | null {
     // RFC 5321: local part is at most 64 octets.
     if (path.indexOf('@') > 64) return INVALID;
     if (tooLongHost(path.slice(path.indexOf('@') + 1))) return INVALID;
+    // RFC 5321: a forward-path is at most 256 octets including angle brackets, so the address is at most 254.
+    if (path.length > 254) return INVALID;
     if (query) {
       for (const field of query.split('&')) {
         const key = field.split('=')[0].toLowerCase();

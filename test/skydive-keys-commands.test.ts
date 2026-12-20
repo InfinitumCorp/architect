@@ -66,6 +66,11 @@ describe('skydive open links', () => {
     expect(linkError(`mailto:${'a'.repeat(65)}@b.com`)).toMatch(/open_invalid_url/);
     expect(linkError(`mailto:${'a'.repeat(64)}@b.com`)).toBeNull();
   });
+  it('rejects mailto addresses over 254 chars', () => {
+    const dom = `${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.com`;
+    expect(linkError(`mailto:${'a'.repeat(64)}@${dom}`)).toBeNull();
+    expect(linkError(`mailto:${'a'.repeat(64)}@${dom}.${'e'.repeat(10)}.${'f'.repeat(10)}.${'g'.repeat(10)}`)).toMatch(/open_invalid_url/);
+  });
   it('rejects mailto domains with underscores', () => {
     expect(linkError('mailto:a@b_c.com')).toMatch(/open_invalid_url/);
     expect(linkError('mailto:a_b@c.com')).toBeNull();
