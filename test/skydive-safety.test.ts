@@ -222,6 +222,9 @@ describe('skydive redact', () => {
     expect(redact('curl --oauth2-bearer=abcdef123456 x')).toBe('curl --oauth2-bearer=' + MARK + ' x');
     expect(redact('//registry.npmjs.org/:_authToken=abcdef123456')).toBe('//registry.npmjs.org/:_authToken=' + MARK);
     expect(redact('npm config set _auth dXNlcjpwYXNzd29yZA==')).toBe('npm config set _auth ' + MARK);
+    expect(redact('curl -ubob:hunter2abc x')).toBe('curl -u' + MARK + ' x');
+    expect(redact('curl -u:abcdefgh https://x')).toBe('curl -u' + MARK + ' https://x');
+    expect(redact('curl -u bob:hunter2abc x')).toBe('curl -u ' + MARK + ' x');
     expect(redact('Content-Type: application/json')).toBe('Content-Type: application/json');
   });
   it('remembers extra env names', () => {

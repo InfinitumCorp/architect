@@ -99,6 +99,7 @@ const PATTERNS: Array<[RegExp, string]> = [
     '$1' + MARK,
   ],
   [/(\s(?:-u|-U|--user|--proxy-user)[ \t]+|\s--(?:proxy-)?user=)(?:"[^"\r\n:]+:[^"\r\n]+"|'[^'\r\n:]+:[^'\r\n]+'|[^\s"':]+:[^\s"']+)/g, '$1' + MARK],
+  [/(\bcurl\b[^\r\n|;&]*?\s-u)(?:"[^"\r\n:]*:[^"\r\n]+"|'[^'\r\n:]*:[^'\r\n]+'|[^\s"':]*:[^\s"']+)/g, '$1' + MARK],
   [/(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\r\n|;&]*?\s-p)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\b(?:sshpass|mongo|mongosh|mongodump|mongorestore|(?:docker|podman)\s+login)\b[^\r\n|;&]*?\s-p[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\bredis-cli\b[^\r\n|;&]*?\s-a[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
