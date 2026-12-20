@@ -206,6 +206,8 @@ describe('skydive redact', () => {
     expect(redact("PGPASSWORD=hunter22 psql")).toBe(`PGPASSWORD=${MARK} psql`);
     expect(redact(`password: "it's a pass"`)).toBe(`password: "${MARK}"`);
     expect(redact(`token: 'say "hi" now'`)).toBe(`token: '${MARK}'`);
+    expect(redact('mysql -u root -phunter2secret db')).toBe('mysql -u root -p' + MARK + ' db');
+    expect(redact('ssh -p2222 host; mysql -p 3306')).toBe('ssh -p2222 host; mysql -p 3306');
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
