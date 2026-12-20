@@ -226,6 +226,8 @@ describe('skydive redact', () => {
     expect(redact('crackmapexec smb h -u bob -p hunter2secret')).toBe('crackmapexec smb h -u bob -p ' + MARK);
     expect(redact('nmcli device wifi connect X password hunter2secret')).toBe('nmcli device wifi connect X password ' + MARK);
     expect(redact('schtasks /create /ru bob /rp hunter2secret /tn t')).toBe('schtasks /create /ru bob /rp ' + MARK + ' /tn t');
+    expect(redact('plink -ssh bob@h -pw hunter2secret ls')).toBe('plink -ssh bob@h -pw ' + MARK + ' ls');
+    expect(redact('pscp -pw hunter2secret f bob@h:/t')).toBe('pscp -pw ' + MARK + ' f bob@h:/t');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
