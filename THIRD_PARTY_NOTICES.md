@@ -591,7 +591,8 @@ unmodified in `third_party/freefall/`.
   ported), `decide/local.py` (offline risk reader), `brain/loop.py` (turn loop rules), `server/` (session,
   dispatch, routines), `brain/prompt.py`, `providers/` (base, _http, anthropic, openai_responses,
   openai_compatible, openrouter, deepseek, fake, registry), the key/base-URL parts of `config.py`, and
-  `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`).
+  `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`), `elements.py`
+  (`elements.ts`) and `privacy.py` (`privacy.ts`; operates on grayscale buffers instead of PIL images).
   - Source: https://github.com/walidboulanouar/freefall
   - License: MIT (`third_party/freefall/LICENSE.walidboulanouar-freefall`)
   - Copyright (c) 2026 Freefall contributors

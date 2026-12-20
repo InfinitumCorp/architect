@@ -18,3 +18,5 @@ export * from './brain.js';
 export * from './session.js';
 export * from './prompt.js';
 export * as providers from './providers/index.js';
+export * from './elements.js';
+export * as privacy from './privacy.js';
