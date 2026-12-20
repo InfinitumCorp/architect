@@ -139,6 +139,10 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bkey-[a-f0-9]{32}\b/g, MARK],
   [/\bya29\.[A-Za-z0-9_-]{20,}/g, MARK],
   [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, MARK],
+  [/\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9]{20,}/g, MARK],
+  [/\bsntryu_[a-f0-9]{64}\b/g, MARK],
+  [/\bsk\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/g, MARK],
+  [/\bFlyV1 [A-Za-z0-9+/=_,. -]{30,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];

@@ -80,6 +80,10 @@ describe('skydive redact', () => {
     expect(redact('rg ' + 'rubygems_' + 'a1b2c3d4'.repeat(6))).toBe(`rg ${MARK}`);
     expect(redact('sg ' + 'sgp_' + 'a1b2c3d4'.repeat(5))).toBe(`sg ${MARK}`);
     expect(redact('at ' + 'patAbCdEfGhIjKlMn.' + 'a1b2c3d4'.repeat(8))).toBe(`at ${MARK}`);
+    expect(redact('rs ' + 're_' + 'aB3dE5gH7j' + '_' + 'aB3dE5gH7jK9mN1pQ3sT5v')).toBe(`rs ${MARK}`);
+    expect(redact('sy ' + 'sntryu_' + 'a1b2c3d4'.repeat(8))).toBe(`sy ${MARK}`);
+    expect(redact('mb ' + 'sk.eyJ' + 'aB3dE5gH7jK9mN1pQ3sT5v' + '.aB3dE5gH7jK9m')).toBe(`mb ${MARK}`);
+    expect(redact('fl ' + 'FlyV1 fm2_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`fl ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
