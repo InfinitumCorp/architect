@@ -37,7 +37,7 @@ export function linkError(nameIn: string): string | null {
     const q = rest.indexOf('?');
     const path = q >= 0 ? rest.slice(0, q) : rest;
     const query = q >= 0 ? rest.slice(q + 1) : '';
-    if (!/^[^@/:,;?&%]+@[\w-]+(?:\.[\w-]+)*$/.test(path)) return INVALID;
+    if (!/^[^@/:,;?&%]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(path)) return INVALID;
     if (/(@|\.)-|-(\.|$)/.test(path.slice(path.indexOf('@')))) return INVALID;
     // Unquoted local parts cannot start/end with a dot or contain consecutive dots (RFC 5322).
     if (/^\.|\.\.|\.@/.test(path.slice(0, path.indexOf('@') + 1))) return INVALID;
