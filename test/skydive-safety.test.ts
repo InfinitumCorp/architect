@@ -221,6 +221,8 @@ describe('skydive redact', () => {
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
     expect(redact('htpasswd -B -b f bob hunter2secret')).toBe('htpasswd -B -b f bob ' + MARK);
     expect(redact('htpasswd -c f bob')).toBe('htpasswd -c f bob');
+    expect(redact('ldapsearch -x -D cn=admin -w s3cretpass -b dc=x')).toBe('ldapsearch -x -D cn=admin -w ' + MARK + ' -b dc=x');
+    expect(redact('ldapsearch -w -x')).toBe('ldapsearch -w -x');
     expect(redact('zip -r out.zip dir')).toBe('zip -r out.zip dir');
     expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);

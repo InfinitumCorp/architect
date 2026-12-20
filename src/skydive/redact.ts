@@ -107,6 +107,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/(\b7(?:z|za|zr|zz)\b[^\r\n|;&]*?\s-p)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bopenssl\b[^\r\n|;&]*?\s-k[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bhtpasswd\b[^\r\n|;&]*?\s-[a-zA-Z]*b[a-zA-Z]*[ \t]+(?:\S+[ \t]+){2})(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
+  [/(\bldap(?:search|modify|add|delete|passwd|compare|modrdn)\b[^\r\n|;&]*?\s-w[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bsqlcmd\b[^\r\n|;&]*?\s-P[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bredis-cli\b[^\r\n|;&]*?\s-a[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\baws\s+configure\s+set\s+(?:[\w.-]+\.)?aws_(?:secret_access_key|session_token)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
