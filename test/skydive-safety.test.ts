@@ -25,6 +25,7 @@ describe('skydive redact', () => {
     expect(redact('gh ' + 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2')).toBe(`gh ${MARK}`);
     expect(redact('pat ' + 'github_pat_' + '11ABCDEFG0abcdefghij_klmnop')).toBe(`pat ${MARK}`);
     expect(redact('id ' + 'AKIA' + 'IOSFODNN7EXAMPLE')).toBe(`id ${MARK}`);
+    expect(redact('stripe ' + 'sk_' + 'live_' + 'a1B2c3D4e5F6g7H8i9J0')).toBe(`stripe ${MARK}`);
     expect(redact('')).toBe('');
   });
   it('remembers extra env names', () => {

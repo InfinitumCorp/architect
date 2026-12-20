@@ -79,6 +79,7 @@ const PATTERNS: Array<[RegExp, string]> = [
     '$1' + MARK,
   ],
   [/\bsk-[A-Za-z0-9_-]{8,}/g, MARK],
+  [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, MARK],
   [/\bxox[abposr]-[A-Za-z0-9-]{8,}/g, MARK],
   [/\bvck_[A-Za-z0-9_-]{16,}/g, MARK],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MARK],
