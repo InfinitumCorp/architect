@@ -27,6 +27,8 @@ describe('skydive redact', () => {
     expect(redact('id ' + 'AKIA' + 'IOSFODNN7EXAMPLE')).toBe(`id ${MARK}`);
     expect(redact('stripe ' + 'sk_' + 'live_' + 'a1B2c3D4e5F6g7H8i9J0')).toBe(`stripe ${MARK}`);
     expect(redact('npm ' + 'npm_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8')).toBe(`npm ${MARK}`);
+    expect(redact('g ' + 'ya29.' + 'a0AfH6SMBx1234567890abcdefGHIJ')).toBe(`g ${MARK}`);
+    expect(redact('sg ' + 'SG.' + 'abcdefghij123456_-AB.abcdefghij123456_-CD')).toBe(`sg ${MARK}`);
     expect(redact('k -----BEGIN ' + 'PRIVATE KEY-----\nMIIEvQIBADANBg\nabc=\n-----END ' + 'PRIVATE KEY----- after')).toBe(`k ${MARK} after`);
     expect(redact('k -----BEGIN RSA ' + 'PRIVATE KEY-----\nMIIEvQ')).toBe(`k ${MARK}`);
     expect(redact('')).toBe('');
