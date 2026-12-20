@@ -34,6 +34,9 @@ describe('skydive redact', () => {
     expect(redact('gl ' + 'glpat-' + 'abcdefghij0123456789')).toBe(`gl ${MARK}`);
     expect(redact('hf ' + 'hf_' + 'abcdefghijABCDEFGHIJ0123456789xy')).toBe(`hf ${MARK}`);
     expect(redact('wh ' + 'whsec_' + 'abcdefghij0123456789')).toBe(`wh ${MARK}`);
+    expect(redact('do ' + 'dop_v1_' + 'a1b2c3d4'.repeat(8))).toBe(`do ${MARK}`);
+    expect(redact('shop ' + 'shpat_' + 'a1b2c3d4'.repeat(4))).toBe(`shop ${MARK}`);
+    expect(redact('py ' + 'pypi-' + 'AgEIcHlwaS5vcmc'.repeat(4))).toBe(`py ${MARK}`);
     expect(redact('')).toBe('');
   });
   it('remembers extra env names', () => {
