@@ -23,6 +23,7 @@ describe('skydive redact', () => {
     expect(configuredSecrets(env)).toEqual(['supersecretvalue123']);
     expect(redact('failed with supersecretvalue123 here', [], env)).toBe(`failed with ${MARK} here`);
     expect(redact('Authorization: Bearer abcdef123456')).toBe(`Authorization: Bearer ${MARK}`);
+    expect(redact('Bearer AAAAAAAAAAAAAAAAAAAA%2FAAAA%3DsecretTail9')).toBe('Bearer ' + MARK);
     expect(redact('GET /v1?key=AIzaSyA-123&x=1')).toBe(`GET /v1?key=${MARK}&x=1`);
     expect(redact('token sk-or-v1-abcdefghijkl')).toBe(`token ${MARK}`);
     expect(redact('slack ' + ['xoxb', '1234567890', 'abc'].join('-'))).toBe(`slack ${MARK}`);

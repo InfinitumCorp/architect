@@ -52,7 +52,7 @@ function scrubUrlCredentials(token: string): string {
 }
 
 const PATTERNS: Array<[RegExp, string]> = [
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 ' + MARK],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=%-]{6,}/gi, '$1 ' + MARK],
   [new RegExp('(authorization"?\\s*[:=]\\s*"?' + AUTH_SCHEMES + '\\s+)[^\\s"\',;&}]{6,}', 'gi'), '$1' + MARK],
   [
     new RegExp(
