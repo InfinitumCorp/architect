@@ -267,6 +267,11 @@ describe('skydive command grammar', () => {
       expect(linkError(bad), bad).toMatch(/open_invalid_url/);
     }
   });
+  it('rejects mailto header names other than subject/body, including encoded and recipient-injecting ones', () => {
+    for (const bad of ['mailto:a@b.co?to=c@d.co', 'mailto:a@b.co?cc=c@d.co', 'mailto:a@b.co?bcc=c@d.co', 'mailto:a@b.co?%73ubject=x', 'mailto:a@b.co?subject%3Dx']) {
+      expect(linkError(bad), bad).toMatch(/open_invalid_url/);
+    }
+  });
   it('streams lines incrementally and handles code fences', () => {
     const p = new LineParser(100, 100);
     expect(p.feed('click 1 ')).toEqual([]);
