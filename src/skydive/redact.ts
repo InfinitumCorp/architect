@@ -100,7 +100,6 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bsbp_[a-f0-9]{40}\b/g, MARK],
   [/\bpul-[a-f0-9]{40}\b/g, MARK],
   [/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9_.-]{30,}/g, MARK],
-  [/\bhv[sb]\.[A-Za-z0-9_-]{24,}/g, MARK],
   [/\btskey-[a-z]+-[A-Za-z0-9]{8,}(?:-[A-Za-z0-9]{16,})?/g, MARK],
   [/\bAGE-SECRET-KEY-1[A-Z0-9]{50,}/g, MARK],
   [/\btvly-[A-Za-z0-9_-]{24,}/g, MARK],
@@ -176,7 +175,6 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\boy2[a-z2-7]{43}\b/g, MARK],
   [/\b1\/\/0[A-Za-z0-9_-]{40,}/g, MARK],
   [/\bhv[sbr]\.[A-Za-z0-9_-]{24,}/g, MARK],
-  [/\bcf(?:ut|k)_[A-Za-z0-9]{36,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
 ];
