@@ -110,6 +110,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/(\bldap(?:search|modify|add|delete|passwd|compare|modrdn)\b[^\r\n|;&]*?\s-w[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\b(?:smbclient|rpcclient|smbmap|smbget|mount\.cifs)\b[^\r\n|;&]*?\s(?:-U|--user(?:name)?=?)[ \t]*["']?[^\s"'%]+%)(?:[^\s"']{4,})/g, '$1' + MARK],
   [/(\blftp\b[^\r\n|;&]*?\s-u[ \t]+["']?[^\s"',]+,)(?:[^\s"']{4,})/g, '$1' + MARK],
+  [/(\b(?:mosquitto_(?:pub|sub|rr)|evil-winrm)\b[^\r\n|;&]*?\s-[Pp][ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
+  [/(\b(?:xfreerdp3?|wlfreerdp)\b[^\r\n|;&]*?\s\/p:)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bsqlcmd\b[^\r\n|;&]*?\s-P[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bredis-cli\b[^\r\n|;&]*?\s-a[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\baws\s+configure\s+set\s+(?:[\w.-]+\.)?aws_(?:secret_access_key|session_token)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
