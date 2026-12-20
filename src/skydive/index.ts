@@ -17,3 +17,4 @@ export * from './protocol.js';
 export * from './brain.js';
 export * from './session.js';
 export * from './prompt.js';
+export * as providers from './providers/index.js';
