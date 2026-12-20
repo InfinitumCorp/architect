@@ -210,6 +210,9 @@ describe('skydive redact', () => {
     expect(redact('ssh -p2222 host; mysql -p 3306')).toBe('ssh -p2222 host; mysql -p 3306');
     expect(redact('redis-cli -h host -a hunter2secret ping')).toBe('redis-cli -h host -a ' + MARK + ' ping');
     expect(redact('redis-cli -p 6379 ping')).toBe('redis-cli -p 6379 ping');
+    expect(redact('openssl enc -pass pass:hunter2secret -in a')).toBe('openssl enc -pass pass:' + MARK + ' -in a');
+    expect(redact('openssl x -passin env:FOO')).toBe('openssl x -passin env:FOO');
+    expect(redact('sqlcmd -S srv -U sa -P hunter2secret -Q q')).toBe('sqlcmd -S srv -U sa -P ' + MARK + ' -Q q');
     expect(redact('sshpass -p hunter2secret ssh x')).toBe('sshpass -p ' + MARK + ' ssh x');
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
     expect(redact('curl --user=bob:hunter2secret x')).toBe('curl --user=' + MARK + ' x');

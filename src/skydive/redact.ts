@@ -102,6 +102,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/(\bcurl\b[^\r\n|;&]*?\s-u)(?:"[^"\r\n:]*:[^"\r\n]+"|'[^'\r\n:]*:[^'\r\n]+'|[^\s"':]*:[^\s"']+)/g, '$1' + MARK],
   [/(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\r\n|;&]*?\s-p)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\b(?:sshpass|mongo|mongosh|mongodump|mongorestore|(?:docker|podman)\s+login)\b[^\r\n|;&]*?\s-p[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
+  [/(\bopenssl\b[^\r\n|;&]*?\s-(?:pass|passin|passout|password)[ \t]+["']?pass:)[^\s"']+/gi, '$1' + MARK],
+  [/(\bsqlcmd\b[^\r\n|;&]*?\s-P[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bredis-cli\b[^\r\n|;&]*?\s-a[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\baws\s+configure\s+set\s+(?:[\w.-]+\.)?aws_(?:secret_access_key|session_token)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\bcurl\b[^\r\n|;&]*?\s(?:-b|--cookie)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
