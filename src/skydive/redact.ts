@@ -106,6 +106,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/(\bcurl\b[^\r\n|;&]*?\s(?:-b|--cookie)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/(\b[A-Za-z][\w]*(?:-[A-Za-z0-9]+)*-(?:key|token|secret)"?\s*:\s*"?)[^\s"',;&}]{6,}/gi, '$1' + MARK],
   [/(--oauth2-bearer=)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
+  [/((?<![A-Za-z0-9])_(?:authToken|auth|password)\s*=\s*["']?)[^\s"',;&}]{4,}/gi, '$1' + MARK],
+  [/(\bnpm\s+config\s+set\s+(?:\S+:)?_(?:authToken|auth|password)[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/gi, '$1' + MARK],
   [/\bsk-[A-Za-z0-9_-]{8,}/g, MARK],
   [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, MARK],
   [/\bxox[abcdposre]-[A-Za-z0-9-]{8,}/g, MARK],

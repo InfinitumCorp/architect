@@ -220,6 +220,8 @@ describe('skydive redact', () => {
     expect(redact('curl --cookie sid=abcdef123456 x')).toBe('curl --cookie ' + MARK + ' x');
     expect(redact('curl -H "X-Custom-Key: abcdef123456" x')).toBe('curl -H "X-Custom-Key: ' + MARK + '" x');
     expect(redact('curl --oauth2-bearer=abcdef123456 x')).toBe('curl --oauth2-bearer=' + MARK + ' x');
+    expect(redact('//registry.npmjs.org/:_authToken=abcdef123456')).toBe('//registry.npmjs.org/:_authToken=' + MARK);
+    expect(redact('npm config set _auth dXNlcjpwYXNzd29yZA==')).toBe('npm config set _auth ' + MARK);
     expect(redact('Content-Type: application/json')).toBe('Content-Type: application/json');
   });
   it('remembers extra env names', () => {
