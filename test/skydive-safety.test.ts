@@ -92,6 +92,10 @@ describe('skydive redact', () => {
     expect(redact('gc ' + 'glc_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`gc ${MARK}`);
     expect(redact('nr ' + 'NRAK-' + 'A1B2C3D4E5F6G7H8J9K1L2M3N4P')).toBe(`nr ${MARK}`);
     expect(redact('dp ' + 'dp.st.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`dp ${MARK}`);
+    expect(redact('bb ' + 'ATCTT3' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5')).toBe(`bb ${MARK}`);
+    expect(redact('cf ' + 'CFPAT-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`cf ${MARK}`);
+    expect(redact('db ' + 'sl.' + 'aB3dE5gH7jK9mN1pQ3sT5vX7'.repeat(6))).toBe(`db ${MARK}`);
+    expect(redact('tf ' + 'tfp_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`tf ${MARK}`);
     expect(redact('ph ' + 'phx_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`ph ${MARK}`);
     expect(redact('ne ' + 'napi_' + 'a1b2c3d4'.repeat(5))).toBe(`ne ${MARK}`);
     expect(redact('rn ' + 'rnd_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`rn ${MARK}`);
