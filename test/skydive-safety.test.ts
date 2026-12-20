@@ -170,6 +170,9 @@ describe('skydive redact', () => {
     expect(redact('x-api-key: abcdef123456 next')).toBe(`x-api-key: ${MARK} next`);
     expect(redact('{"x-goog-api-key":"abcdef123456"}')).toBe(`{"x-goog-api-key":"${MARK}"}`);
     expect(redact('AccountKey=abcdef123456==;EndpointSuffix=x')).not.toContain('abcdef123456');
+    expect(redact('GET /cb?refresh_token=abcdef123456&x=1')).toBe(`GET /cb?refresh_token=${MARK}&x=1`);
+    expect(redact('{"id_token":"abcdef123456"}')).toBe(`{"id_token":"${MARK}"}`);
+    expect(redact('client_secret=abcdef123456 foo')).toBe(`client_secret=${MARK} foo`);
     expect(redact('GET /b?sig=abcdef123456&se=1')).toBe(`GET /b?sig=${MARK}&se=1`);
     expect(redact('url https://u:pw@host.example/x')).toBe(`url https://${MARK}@host.example/x`);
   });

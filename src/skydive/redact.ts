@@ -78,6 +78,10 @@ const PATTERNS: Array<[RegExp, string]> = [
     /(\b(?:signature|accountkey|sharedaccesskey|sharedaccesssignature)"?\s*=\s*"?)[^\s"',;&}]{6,}/gi,
     '$1' + MARK,
   ],
+  [
+    /(\b(?:refresh|id|session|auth|csrf|xsrf|bearer|oauth)[_-]?token"?\s*[:=]\s*"?|\b(?:client|app|consumer|private)[_-]?(?:secret|key)"?\s*[:=]\s*"?)[^\s"',;&}]{6,}/gi,
+    '$1' + MARK,
+  ],
   [/(\b(?:set-)?cookie"?\s*:\s*"?)[^\r\n"']+/gi, '$1' + MARK],
   [/(\b(?:password|passwd|pwd|passphrase)["']?\s*[:=]\s*(["']))[^"'\r\n]{4,}(?=\2)/gi, '$1' + MARK],
   [/(\b(?:password|passwd|pwd|passphrase)"?\s*[:=]\s*"?)[^\s"',;&}]{4,}/gi, '$1' + MARK],
