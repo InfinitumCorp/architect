@@ -23,6 +23,13 @@ describe('skydive keys', () => {
 });
 
 describe('skydive open links', () => {
+  it('rejects mailto addresses with empty domain labels', () => {
+    for (const bad of ['mailto:a@.', 'mailto:a@b..c', 'mailto:a@b.', 'mailto:a@.b']) {
+      expect(linkError(bad)).toMatch(/open_invalid_url/);
+    }
+    expect(linkError('mailto:a@b.co.uk')).toBeNull();
+    expect(linkError('mailto:a@localhost')).toBeNull();
+  });
   it('allows http(s) and plain names, refuses other schemes and bad urls', () => {
     expect(linkError('Safari')).toBeNull();
     expect(linkError('https://example.com/a')).toBeNull();
