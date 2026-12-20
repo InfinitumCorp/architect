@@ -77,6 +77,7 @@ describe('skydive redact', () => {
     expect(redact('br ' + 'BSA' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`br ${MARK}`);
     expect(redact('c7 ' + 'ctx7sk-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7')).toBe(`c7 ${MARK}`);
     expect(redact('fc ' + 'AAAAaB3dE5g:APA91b' + 'aB3dE5gH7jK9mN1pQ3sT5vX7'.repeat(5))).toBe(`fc ${MARK}`);
+    expect(redact('fb ' + 'EAAB' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9'.repeat(4))).toBe(`fb ${MARK}`);
     expect(redact('ts ' + 'tskey-auth-' + 'aB3dE5gH7jK9mN1' + '-' + 'aB3dE5gH7jK9mN1pQ3sT')).toBe(`ts ${MARK}`);
     expect(redact('ag ' + 'AGE-SECRET-KEY-1' + 'Q'.repeat(58))).toBe(`ag ${MARK}`);
     expect(redact('tv ' + 'tvly-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9')).toBe(`tv ${MARK}`);
