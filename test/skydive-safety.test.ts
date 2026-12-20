@@ -214,6 +214,10 @@ describe('skydive redact', () => {
     expect(redact('docker login -u me -p hunter2secret')).toBe('docker login -u me -p ' + MARK);
     expect(redact('curl --user=bob:hunter2secret x')).toBe('curl --user=' + MARK + ' x');
     expect(redact('tool --pass hunter2secret')).toBe('tool --pass ' + MARK);
+    expect(redact('aws configure set aws_secret_access_key wJalrXUtnFEMI/K7MDENG')).toBe('aws configure set aws_secret_access_key ' + MARK);
+    expect(redact('aws configure set region us-east-1')).toBe('aws configure set region us-east-1');
+    expect(redact('curl -b "sid=abcdef123456" x')).toBe('curl -b ' + MARK + ' x');
+    expect(redact('curl --cookie sid=abcdef123456 x')).toBe('curl --cookie ' + MARK + ' x');
   });
   it('remembers extra env names', () => {
     rememberEnv('CUSTOM_NAME_X');
