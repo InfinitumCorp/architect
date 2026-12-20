@@ -23,3 +23,5 @@ export * as privacy from './privacy.js';
 export * from './fieldGuard.js';
 export * as routines from './routines.js';
 export * as egress from './egress.js';
+export * as instant from './instant.js';
+export { TLDS } from './tlds.js';
