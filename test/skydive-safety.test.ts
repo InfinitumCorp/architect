@@ -31,6 +31,9 @@ describe('skydive redact', () => {
     expect(redact('sg ' + 'SG.' + 'abcdefghij123456_-AB.abcdefghij123456_-CD')).toBe(`sg ${MARK}`);
     expect(redact('k -----BEGIN ' + 'PRIVATE KEY-----\nMIIEvQIBADANBg\nabc=\n-----END ' + 'PRIVATE KEY----- after')).toBe(`k ${MARK} after`);
     expect(redact('k -----BEGIN RSA ' + 'PRIVATE KEY-----\nMIIEvQ')).toBe(`k ${MARK}`);
+    expect(redact('gl ' + 'glpat-' + 'abcdefghij0123456789')).toBe(`gl ${MARK}`);
+    expect(redact('hf ' + 'hf_' + 'abcdefghijABCDEFGHIJ0123456789xy')).toBe(`hf ${MARK}`);
+    expect(redact('wh ' + 'whsec_' + 'abcdefghij0123456789')).toBe(`wh ${MARK}`);
     expect(redact('')).toBe('');
   });
   it('remembers extra env names', () => {
