@@ -15,6 +15,15 @@ describe('instantLink + TLDs', () => {
     expect(instantLink('mailto:a@b.co')).toBe('mailto:a@b.co');
     expect(instantLink('ftp://x')).toBe('ftp://x');
   });
+  it('does not guess https for non-numeric ports, bogus TLDs and hyphen-edged labels', () => {
+    // Parses as an (invalid) scheme, so it passes through for linkError to refuse rather than becoming https.
+    expect(instantLink('example.com:80a')).toBe('example.com:80a');
+    expect(instantLink('example.com:')).toBe('https://example.com:');
+    expect(instantLink('example.notatld')).toBeNull();
+    expect(instantLink('-bad.example.com')).toBeNull();
+    expect(instantLink('example.com/path?q=1#h')).toBe('https://example.com/path?q=1#h');
+    expect(instantLink('EXAMPLE.COM')).toBe('https://EXAMPLE.COM');
+  });
 });
 
 describe('instant match', () => {
