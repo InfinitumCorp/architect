@@ -136,6 +136,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\bdp\.(?:pt|st|sa|ct|scim|audit)\.[A-Za-z0-9]{40,}/g, MARK],
   [/\bATATT3[A-Za-z0-9_=-]{30,}/g, MARK],
   [/\bATCTT3[A-Za-z0-9_=-]{30,}/g, MARK],
+  [/\bATBB[A-Za-z0-9_=.-]{32,}/g, MARK],
   [/\bCFPAT-[A-Za-z0-9_-]{40,}/g, MARK],
   [/\bsl\.[A-Za-z0-9_-]{130,}/g, MARK],
   [/\btfp_[A-Za-z0-9]{30,}/g, MARK],
