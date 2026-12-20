@@ -174,6 +174,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\brdme_[a-f0-9]{60,}/g, MARK],
   [/\boy2[a-z2-7]{43}\b/g, MARK],
   [/\b1\/\/0[A-Za-z0-9_-]{40,}/g, MARK],
+  [/\bsk_[a-f0-9]{40,}/g, MARK],
+  [/\bEAAA[A-Za-z0-9_-]{50,}/g, MARK],
   [/\bhv[sbr]\.[A-Za-z0-9_-]{24,}/g, MARK],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MARK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, MARK],
