@@ -44,6 +44,11 @@ describe('skydive redact', () => {
     expect(redact('rep ' + 'r8_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1')).toBe(`rep ${MARK}`);
     expect(redact('lin ' + 'lin_api_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1')).toBe(`lin ${MARK}`);
     expect(redact('tg bot' + '123456789:' + 'AA' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3')).toBe(`tg bot${MARK}`);
+    expect(redact('xai ' + 'xai-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF3gH5jK7m')).toBe(`xai ${MARK}`);
+    expect(redact('px ' + 'pplx-' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`px ${MARK}`);
+    expect(redact('dk ' + 'dckr_pat_' + 'aB3dE5gH7jK9mN1pQ3sT5vX')).toBe(`dk ${MARK}`);
+    expect(redact('gf ' + 'glsa_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF' + '_a1b2c3d4')).toBe(`gf ${MARK}`);
+    expect(redact('nt ' + 'ntn_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1eF')).toBe(`nt ${MARK}`);
     expect(redact('mg ' + 'key-' + 'a1b2c3d4'.repeat(4))).toBe(`mg ${MARK}`);
     expect(redact('')).toBe('');
   });
