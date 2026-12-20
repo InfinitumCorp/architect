@@ -186,7 +186,7 @@ describe('skydive risk reader and gate', () => {
     expect((await g.check(cmd('type "a\\nb"'))).verdict).toBe('confirm');
     expect((await g.check(cmd('press cmd+q'))).verdict).toBe('confirm');
     expect((await g.check(cmd('press cmd+return'))).verdict).toBe('confirm');
-    expect((await g.check(cmd('press cmd+delete'))).verdict).toBe('confirm');
+    expect((await g.check(cmd('press cmd+backspace'))).verdict).toBe('confirm');
     expect((await g.check(cmd('press cmd+c'))).verdict).toBe('allow');
     expect((await g.check(cmd('say "hi"'))).verdict).toBe('allow');
   });

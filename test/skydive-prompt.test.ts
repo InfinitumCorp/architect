@@ -92,7 +92,7 @@ describe('skydive buildContext', () => {
     const ctx = buildContext(base);
     expect(ctx.split('\n')).toEqual([
       'Task: open safari',
-      'Screenshot: 1280x800 px of display 1 (1440x900 pt), captured at t=1.23s',
+      `Screenshot: 1280x800 px of display 1 (1440x900 ${process.platform === 'win32' ? 'px' : 'pt'}), captured at t=1.23s`,
       'Held modifiers: none',
       'Confirmed commands: none',
       'Turn 2 of 10. Reply with command lines only.',
