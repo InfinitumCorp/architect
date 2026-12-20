@@ -20,3 +20,6 @@ export * from './prompt.js';
 export * as providers from './providers/index.js';
 export * from './elements.js';
 export * as privacy from './privacy.js';
+export * from './fieldGuard.js';
+export * as routines from './routines.js';
+export * as egress from './egress.js';

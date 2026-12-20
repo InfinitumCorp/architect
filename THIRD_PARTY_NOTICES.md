@@ -593,6 +593,9 @@ unmodified in `third_party/freefall/`.
   openai_compatible, openrouter, deepseek, fake, registry), the key/base-URL parts of `config.py`, and
   `protocol/freefall-protocol.v1.json` (embedded verbatim as `protocolSchema.ts`), `elements.py`
   (`elements.ts`) and `privacy.py` (`privacy.ts`; operates on grayscale buffers instead of PIL images).
+  Also `safety/egress.py` (`egress.ts`), the sensitive-field lists and `fast_name_ok`/`fast_field` of
+  `safety/gate.py` (`fieldGuard.ts`), and `tasks/routines.py` plus `server/routines.py` (`routines.ts`;
+  replay runs against an abstract host interface instead of the Python brain object).
   - Source: https://github.com/walidboulanouar/freefall
   - License: MIT (`third_party/freefall/LICENSE.walidboulanouar-freefall`)
   - Copyright (c) 2026 Freefall contributors
