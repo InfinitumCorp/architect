@@ -68,6 +68,14 @@ describe('skydive stream guard', () => {
     expect(g.text).toBe('click 1 2x\nmove 2 2\n');
     expect(g.missing).toBe(0);
   });
+  it('diverges on a non-integer or non-finite offset or attempt', () => {
+    for (const d of [new Delta('x', NaN), new Delta('x', 0.5), new Delta('x', Infinity), new Delta('x', 0, NaN)]) {
+      const g = new StreamGuard();
+      expect(g.feed(d)).toBe('');
+      expect(g.diverged).toMatch(/non-integer/);
+      expect(g.text).toBe('');
+    }
+  });
   it('a restarted attempt passes only new text and diverges on a different plan', () => {
     const g = new StreamGuard();
     g.feed(new Delta('click 1 2\n', 0, 0));
