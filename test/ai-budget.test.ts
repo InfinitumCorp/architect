@@ -42,3 +42,13 @@ describe("shared AI budget", () => {
     expect(ran).toBe(false);
   });
 });
+
+describe("neuronsFor", () => {
+  it("charges the fallback rate for inherited Object.prototype names instead of throwing", async () => {
+    const { neuronsFor } = await import("../src/brains/ai-budget.mjs");
+    const fallback = neuronsFor("not-a-listed-model", 1000, 1000);
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(neuronsFor(name, 1000, 1000)).toBe(fallback);
+    }
+  });
+});

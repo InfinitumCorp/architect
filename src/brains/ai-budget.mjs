@@ -28,7 +28,7 @@ const FALLBACK = [31818, 204805];
 const IMAGE_NEURONS = 100;
 
 export const neuronsFor = (model, inputTokens, outputTokens) => {
-  const [i, o] = RATES[model] ?? FALLBACK;
+  const [i, o] = (Object.hasOwn(RATES, model) ? RATES[model] : undefined) ?? FALLBACK;
   return (inputTokens * i + outputTokens * o) / 1_000_000;
 };
 
