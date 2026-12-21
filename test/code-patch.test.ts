@@ -263,3 +263,15 @@ describe("mixed line endings", () => {
     expect(out[0].after).toBe("a\nB\nc\nd\r\n");
   });
 });
+
+describe("trailing content preservation", () => {
+  it("keeps trailing blank lines after an edit that ends before them", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,2 +1,2 @@", " a", "-b", "+c", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\n\n\n"]]))[0].after).toBe("a\nc\n\n\n");
+  });
+
+  it("deleting the last line of a file with no final newline leaves the rest as it was", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,3 +1,2 @@", " a", "-b", " c", "\\ No newline at end of file", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\nc"]]))[0].after).toBe("a\nc");
+  });
+});
