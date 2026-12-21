@@ -34,3 +34,4 @@ export * as capture from './capture/index.js';
 export * as appNotes from './appNotes.js';
 export * as datadir from './datadir.js';
 export * as appStatus from './appStatus.js';
+export * as catalog from './catalog.js';
