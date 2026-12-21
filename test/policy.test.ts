@@ -62,6 +62,12 @@ describe("listLimit", () => {
 
 describe("validateInput", () => {
   const schema = { type: "object" as const, properties: { url: { type: "string" }, n: { type: "integer" } }, required: ["url"] };
+  it("ignores inherited Object.prototype names", () => {
+    const req = { ...schema, required: ["toString"], properties: { toString: { type: "string" } } };
+    expect(() => validateInput(req, {})).toThrow(/toString/);
+    const strict = { ...schema, additionalProperties: false };
+    expect(() => validateInput(strict, { url: "x", constructor: "y" })).toThrow(/unknown field/);
+  });
   it("accepts valid input and rejects missing or mistyped fields", () => {
     expect(validateInput(schema, { url: "https://x" })).toEqual({ url: "https://x" });
     expect(() => validateInput(schema, {})).toThrow(/url/);
