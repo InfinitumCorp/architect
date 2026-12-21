@@ -238,3 +238,15 @@ describe("git-style preambles and headers", () => {
     expect(out.map((f) => f.after)).toEqual(["2\n", "4\n"]);
   });
 });
+
+describe("hunk header counts", () => {
+  it("refuses a hunk with more lines than its header claims", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,1 +1,1 @@", "-a", "-b", "+c", ""].join("\n");
+    expect(() => applyPatch(d, new Map([["t", "a\nb\n"]]))).toThrow(/header counts/);
+  });
+
+  it("refuses a patch whose new-side count is short even when the old side fits", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,2 +1,2 @@", "-a", "-b", "+c", ""].join("\n");
+    expect(() => applyPatch(d, new Map([["t", "a\nb\n"]]))).toThrow(/header counts/);
+  });
+});
