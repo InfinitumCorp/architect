@@ -17,6 +17,8 @@ export * from './protocol.js';
 export * from './brain.js';
 export * from './session.js';
 export * from './prompt.js';
+export * as console from './console.js';
+export * as loopRules from './loopRules.js';
 export * as providers from './providers/index.js';
 export * as decide from './decide/index.js';
 export * as point from './point/index.js';
