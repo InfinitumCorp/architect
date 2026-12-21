@@ -197,6 +197,11 @@ describe("git-quoted paths", () => {
     const d = ['--- "a/caf\\303\\251 \\"x\\".txt"', '+++ "b/caf\\303\\251 \\"x\\".txt"', "@@ -1 +1 @@", "-a", "+b", ""].join("\n");
     expect(patchPaths(d)).toEqual(['café "x".txt']);
   });
+
+  it("unquotes backslash, tab and newline escapes and keeps a non-escape backslash literal", () => {
+    const d = ['--- "a/d\\\\e\\tf\\ng\\q"', '+++ "b/d\\\\e\\tf\\ng\\q"', "@@ -1 +1 @@", "-a", "+b", ""].join("\n");
+    expect(patchPaths(d)).toEqual(["d\\e\tf\ng\\q"]);
+  });
 });
 
 describe("hunk edge cases", () => {
