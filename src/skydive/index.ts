@@ -35,3 +35,6 @@ export * as appNotes from './appNotes.js';
 export * as datadir from './datadir.js';
 export * as appStatus from './appStatus.js';
 export * as catalog from './catalog.js';
+export * as act from './act/index.js';
+export * as server from './server/index.js';
+export * from './types.js';
