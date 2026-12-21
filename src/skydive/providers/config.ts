@@ -33,6 +33,25 @@ export class ConfigError extends Error {
   constructor(message: string) { super(message); this.name = 'ConfigError'; }
 }
 
+/** Expand an IPv6 literal (already validated by isIP) into 8 numeric 16-bit groups. */
+function expandIPv6(addr: string): number[] | null {
+  let a = addr.split('%')[0];
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a);
+  if (v4) {
+    const [o1, o2, o3, o4] = v4.slice(1).map(Number);
+    a = a.slice(0, v4.index) + ((o1 << 8) | o2).toString(16) + ':' + ((o3 << 8) | o4).toString(16);
+  }
+  const halves = a.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return null;
+  const parts = [...head, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...tail];
+  const nums = parts.map((p) => parseInt(p, 16));
+  return nums.length === 8 && nums.every((n) => Number.isFinite(n)) ? nums : null;
+}
+
 export function isLoopback(host: string | null | undefined): boolean {
   if (!host) return false;
   const name = host.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
@@ -40,13 +59,11 @@ export function isLoopback(host: string | null | undefined): boolean {
   const kind = isIP(name);
   if (kind === 4) return name.startsWith('127.');
   if (kind === 6) {
-    if (name === '::1' || /^(0{1,4}:){7}0{0,3}1$/.test(name)) return true; // incl. expanded 0:0:0:0:0:0:0:1
-    const n = name.replace(/^(?:0{1,4}:){5}ffff:/, '::ffff:'); // expanded 0:0:0:0:0:ffff:... form
-    const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(n);
-    if (m) return m[1].startsWith('127.');
-    // URL parsing normalises ::ffff:127.0.0.1 to ::ffff:7f00:1 (hex groups).
-    const h = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(n);
-    return h ? (parseInt(h[1], 16) >> 8) === 127 : false;
+    const g = expandIPv6(name);
+    if (!g) return false;
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1 in any spelling
+    // IPv4-mapped (::ffff:a.b.c.d / ::ffff:7f00:1): first octet is the high byte of group 6.
+    return g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff && (g[6] >> 8) === 127;
   }
   return false;
 }
