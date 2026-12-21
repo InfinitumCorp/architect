@@ -34,6 +34,38 @@ describe("readCapped", () => {
     expect(state.pulled).toBeLessThan(10_000);
   });
 
+  it("does not flag a body of exactly the limit as truncated", async () => {
+    const { bytes, truncated } = await readCapped(new Response("hello"), 5);
+    expect(bytes.length).toBe(5);
+    expect(truncated).toBe(false);
+  });
+
+  it("cuts mid-chunk when a later chunk crosses the limit", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("abc"));
+        c.enqueue(new TextEncoder().encode("defgh"));
+        c.close();
+      },
+    });
+    const { bytes, truncated } = await readCapped(new Response(body), 5);
+    expect(new TextDecoder().decode(bytes)).toBe("abcde");
+    expect(truncated).toBe(true);
+  });
+
+  it("with a zero limit returns nothing and reports truncation for a non-empty body", async () => {
+    const { bytes, truncated } = await readCapped(new Response("x"), 0);
+    expect(bytes.length).toBe(0);
+    expect(truncated).toBe(true);
+  });
+
+  it("falls back to arrayBuffer when there is no stream, and still caps", async () => {
+    const res = { body: null, arrayBuffer: async () => new TextEncoder().encode("abcdefg").buffer as ArrayBuffer };
+    const { bytes, truncated } = await readCapped(res, 4);
+    expect(new TextDecoder().decode(bytes)).toBe("abcd");
+    expect(truncated).toBe(true);
+  });
+
   it("handles an empty body", async () => {
     expect(await readCapped(new Response(null, { status: 204 }), 10)).toEqual({ bytes: new Uint8Array(), truncated: false });
   });
