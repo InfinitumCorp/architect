@@ -105,6 +105,24 @@ describe('skydive kill switch', () => {
     k.trigger('other');
     expect(k.reason).toBe('Esc pressed twice');
   });
+  it('treats the window boundary as inclusive and ignores a backwards clock', () => {
+    const k = new KillSwitch(1);
+    expect(k.onEscape(5)).toBe(false);
+    expect(k.onEscape(4)).toBe(false); // clock went backwards: re-arm, no stop
+    expect(k.onEscape(5)).toBe(true); // exactly windowS after the re-armed press
+  });
+  it('recovers from a NaN timestamp and keeps a manual trigger reason', () => {
+    const k = new KillSwitch();
+    expect(k.onEscape(NaN)).toBe(false);
+    expect(k.onEscape(1)).toBe(false);
+    expect(k.stopped).toBe(false);
+    expect(k.onEscape(1.5)).toBe(true);
+    const m = new KillSwitch();
+    m.trigger('manual');
+    expect(m.onEscape(1)).toBe(false);
+    expect(m.onEscape(1.2)).toBe(true);
+    expect(m.reason).toBe('manual');
+  });
 });
 
 describe('skydive acting lock', () => {
