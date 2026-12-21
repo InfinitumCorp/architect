@@ -225,6 +225,10 @@ describe("hunk edge cases", () => {
     const d = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+a\n\\ No newline at end of file\n";
     expect(apply("a\n", d)).toBe("a");
   });
+  it("keeps the final newline when a no-newline marker sits on a hunk that stops short of the end", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1 +1,2 @@\n a\n+z\n\\ No newline at end of file\n";
+    expect(apply("a\nb\n", d)).toBe("a\nz\nb\n");
+  });
   it("empties a file when every line is removed", () => {
     expect(apply("a\n", "--- a/f\n+++ b/f\n@@ -1 +0,0 @@\n-a\n")).toBe("");
   });
