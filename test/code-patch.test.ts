@@ -163,3 +163,11 @@ describe("blank separator lines", () => {
     expect(applyHunks("a\n\nc\n", parsePatch(d)[0].hunks)).toBe("a\n\nd\n");
   });
 });
+
+describe("duplicate paths", () => {
+  it("refuses the same file spelled two ways", () => {
+    const one = "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-x\n+y\n";
+    const two = "--- a/./src/a.ts\n+++ b/./src/a.ts\n@@ -1 +1 @@\n-x\n+z\n";
+    expect(() => applyPatch(one + two, new Map([["src/a.ts", "x\n"], ["./src/a.ts", "x\n"]]))).toThrow(/more than once/);
+  });
+});

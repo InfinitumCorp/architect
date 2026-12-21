@@ -5,6 +5,8 @@
  * is refused, never guessed at. Deletions of whole files are refused.
  */
 
+import { posix } from "node:path";
+
 export interface PatchFile {
   path: string;
   /** Null when the diff creates the file (--- /dev/null). */
@@ -166,8 +168,10 @@ export function applyPatch(diff: string, current: ReadonlyMap<string, string | n
   for (const f of parsed) {
     // Each entry is applied to the file's current text, so a repeated path would silently drop the
     // earlier entry's changes when written. Refuse it.
-    if (seen.has(f.path)) throw new Error(`${f.path} appears more than once in the patch`);
-    seen.add(f.path);
+    // "./a.ts", "a.ts" and "dir/../a.ts" are one file, so compare normalised paths.
+    const key = posix.normalize(f.path.replace(/\\/g, "/"));
+    if (seen.has(key)) throw new Error(`${f.path} appears more than once in the patch`);
+    seen.add(key);
   }
   return parsed.map((f) => {
     const before = current.get(f.path) ?? null;
