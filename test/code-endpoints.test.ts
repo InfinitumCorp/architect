@@ -89,6 +89,25 @@ describe("coding IDE HTTP endpoints", () => {
     expect(await read()).toBe("const a = 1;\nconst b = 3;\n");
   });
 
+  it("refuses an inline diff on an AI-ignored file however its path is spelled", async () => {
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: ".architectignore", content: "secret.txt\n" }) });
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: "secret.txt", content: "k = 1\n" }) });
+    // ignore rules are cached for 5s; step the clock past any entry cached before the file existed
+    const realNow = Date.now;
+    Date.now = () => realNow() + 10_000;
+    try {
+    for (const spelled of ["secret.txt", "./secret.txt", "src/../secret.txt"]) {
+      const diff = [`--- a/${spelled}`, `+++ b/${spelled}`, "@@ -1 +1 @@", "-k = 1", "+k = 2", ""].join("\n");
+      const r = await call("/v1/code/patch", { method: "POST", body: JSON.stringify({ diff }) });
+      expect(r.status, spelled).toBe(400);
+    }
+    } finally {
+      Date.now = realNow;
+    }
+    expect(((await (await call("/v1/code/file?path=secret.txt")).json()) as { content: string }).content).toBe("k = 1\n");
+    await call("/v1/code/file", { method: "PUT", body: JSON.stringify({ path: ".architectignore", content: "" }) });
+  });
+
   it("searches the codebase for relevant passages", async () => {
     const r = (await (await call("/v1/code/codebase?q=readme%20hi")).json()) as { hits: Array<{ path: string; startLine: number }> };
     expect(r.hits[0]).toEqual(expect.objectContaining({ path: "readme.md", startLine: 1 }));
