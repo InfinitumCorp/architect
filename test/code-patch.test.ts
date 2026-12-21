@@ -171,3 +171,15 @@ describe("duplicate paths", () => {
     expect(() => applyPatch(one + two, new Map([["src/a.ts", "x\n"], ["./src/a.ts", "x\n"]]))).toThrow(/more than once/);
   });
 });
+
+describe("duplicate paths (dot-dot and backslash spellings)", () => {
+  const entry = (p: string, to: string) => `--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-x\n+${to}\n`;
+  it("refuses dir/../a.ts after a.ts", () => {
+    const cur = new Map([["a.ts", "x\n"], ["dir/../a.ts", "x\n"]]);
+    expect(() => applyPatch(entry("a.ts", "y") + entry("dir/../a.ts", "z"), cur)).toThrow(/more than once/);
+  });
+  it("refuses a backslash spelling of the same file", () => {
+    const cur = new Map([["src/a.ts", "x\n"], ["src\\a.ts", "x\n"]]);
+    expect(() => applyPatch(entry("src/a.ts", "y") + entry("src\\a.ts", "z"), cur)).toThrow(/more than once/);
+  });
+});
