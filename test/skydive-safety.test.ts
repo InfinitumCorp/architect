@@ -228,6 +228,9 @@ describe('skydive risk reader and gate', () => {
     expect(risky('Ѕеnd')).toBe(true);
     expect(risky('Enviar')).toBe(true);
     expect(risky('发送')).toBe(true);
+    expect(risky('Sen\u{E0041}d')).toBe(true); // tag character
+    expect(risky('Sen\u2028d')).toBe(true);
+    expect(risky('De\u{E0100}lete')).toBe(true); // variation selector supplement
     expect(risky('Open settings')).toBe(false);
     expect(risky('postcard payload spending')).toBe(false);
     expect(normalize('ＡＢＣ')).toBe('abc');
