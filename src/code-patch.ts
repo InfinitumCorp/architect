@@ -108,9 +108,10 @@ export function applyHunks(original: string, hunks: Hunk[]): string {
     prevStart = h.oldStart;
     const oldLines = h.lines.filter((l) => l.op !== "+").map((l) => l.text);
     // A pure insertion has no context to match, so it anchors on its stated line.
-    const at = oldLines.length
-      ? findMatch(src, oldLines, pos, h.oldStart - 1)
-      : Math.min(Math.max(pos, h.oldStart), src.length);
+    // It must still land inside the file and after the previous hunk, or the patch is malformed.
+    const fileLines = src.length && src[src.length - 1] === "" ? src.length - 1 : src.length;
+    if (!oldLines.length && (h.oldStart < pos || h.oldStart > fileLines)) throw new Error(`hunk at line ${h.oldStart} does not match the file`);
+    const at = oldLines.length ? findMatch(src, oldLines, pos, h.oldStart - 1) : h.oldStart;
     if (at < 0) throw new Error(`hunk at line ${h.oldStart} does not match the file`);
     out.push(...src.slice(pos, at));
     let p = at;

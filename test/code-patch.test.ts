@@ -128,3 +128,13 @@ it("keeps or changes the final newline of an existing file as the diff's markers
   expect(run("a\nb\n", `${head}+c\n${nl}`)).toBe("a\nc");
   expect(run("a\nb\n", `${head}+c\n`)).toBe("a\nc\n");
 });
+
+describe("pure insertion hunks", () => {
+  const diff = (start: number) => `--- a/f.txt\n+++ b/f.txt\n@@ -${start},0 +${start + 1},1 @@\n+x\n`;
+  it("inserts after its stated line", () => {
+    expect(applyHunks("a\nb\n", parsePatch(diff(1))[0].hunks)).toBe("a\nx\nb\n");
+  });
+  it("refuses an insertion past the end of the file", () => {
+    expect(() => applyHunks("a\nb\n", parsePatch(diff(9))[0].hunks)).toThrow(/does not match/);
+  });
+});
