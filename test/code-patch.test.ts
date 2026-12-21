@@ -118,3 +118,13 @@ it("ends a created file with a newline unless the diff marks it as missing", () 
   expect(applyPatch(mk(""), new Map([["n", null]]))[0].after).toBe("a\nb\n");
   expect(applyPatch(mk("\\ No newline at end of file\n"), new Map([["n", null]]))[0].after).toBe("a\nb");
 });
+
+it("keeps or changes the final newline of an existing file as the diff's markers say", () => {
+  const run = (o: string, d: string) => applyPatch(d, new Map([["f", o]]))[0].after;
+  const head = "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n";
+  const nl = "\\ No newline at end of file\n";
+  expect(run("a\nb", `${head}${nl}+c\n${nl}`)).toBe("a\nc");
+  expect(run("a\nb", `${head}${nl}+c\n`)).toBe("a\nc\n");
+  expect(run("a\nb\n", `${head}+c\n${nl}`)).toBe("a\nc");
+  expect(run("a\nb\n", `${head}+c\n`)).toBe("a\nc\n");
+});
