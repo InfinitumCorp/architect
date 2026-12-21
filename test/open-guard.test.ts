@@ -24,6 +24,12 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({})).toBeUndefined();
   });
 
+  it("refuses an empty Origin and treats a port-less origin as the default port", () => {
+    expect(check({ host: "localhost:7337", origin: "" })).toMatch(/cross-origin/);
+    expect(check({ host: "localhost", origin: "http://localhost" })).toBeUndefined();
+    expect(check({ host: "localhost", origin: "http://localhost:7337" })).toMatch(/cross-origin/);
+  });
+
   it.each(["https://evil.example", "http://localhost:3000", "null"])("refuses a page from %s", (origin) => {
     expect(check({ host: "localhost:7337", origin })).toMatch(/cross-origin/);
   });
