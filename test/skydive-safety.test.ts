@@ -228,6 +228,10 @@ describe('skydive redact', () => {
     expect(redact('schtasks /create /ru bob /rp hunter2secret /tn t')).toBe('schtasks /create /ru bob /rp ' + MARK + ' /tn t');
     expect(redact('plink -ssh bob@h -pw hunter2secret ls')).toBe('plink -ssh bob@h -pw ' + MARK + ' ls');
     expect(redact('pscp -pw hunter2secret f bob@h:/t')).toBe('pscp -pw ' + MARK + ' f bob@h:/t');
+    expect(redact('net use Z: \\\\srv\\share hunter2secret /user:bob')).toBe('net use Z: \\\\srv\\share ' + MARK + ' /user:bob');
+    expect(redact('net use \\\\srv\\share /user:bob hunter2secret')).toBe('net use \\\\srv\\share /user:bob ' + MARK);
+    expect(redact('net use Z: \\\\srv\\share /delete')).toBe('net use Z: \\\\srv\\share /delete');
+    expect(redact('winrs -r:h -u:bob -p:hunter2secret dir')).toBe('winrs -r:h -u:bob -p:' + MARK + ' dir');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
