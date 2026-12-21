@@ -361,3 +361,10 @@ describe("empty existing files", () => {
     expect(() => applyPatch(d, new Map([["e.txt", ""]]))).toThrow(/already exists/);
   });
 });
+
+describe("mixed hunk kinds", () => {
+  it("applies a replacement hunk followed by a pure insertion hunk", () => {
+    const d = ["--- a/m.txt", "+++ b/m.txt", "@@ -1 +1 @@", "-a", "+A", "@@ -3,0 +4 @@", "+X", ""].join("\n");
+    expect(applyPatch(d, new Map([["m.txt", "a\nb\nc\nd\n"]]))[0].after).toBe("A\nb\nc\nX\nd\n");
+  });
+});
