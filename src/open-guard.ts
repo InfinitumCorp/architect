@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
+import { isLoopback } from "./skydive/providers/config.js";
 
 /**
  * Protects a server that has neither a machine token nor Cumulus ID owners. Such a server trusts
@@ -32,7 +33,7 @@ export function openRequestProblem(
 }
 
 export function isLoopbackAddress(address: string): boolean {
-  return address === "::1" || /^(::ffff:)?127\.\d+\.\d+\.\d+$/i.test(address);
+  return isIP(address) !== 0 && isLoopback(address);
 }
 
 /** The page's own server, or a browser extension (which the person installed and granted this host). */

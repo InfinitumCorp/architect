@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Architect } from "../src/architect.js";
-import { openRequestProblem } from "../src/open-guard.js";
+import { isLoopbackAddress, openRequestProblem } from "../src/open-guard.js";
 import { createArchitectServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
@@ -79,5 +79,14 @@ describe("open server over HTTP", () => {
   it("leaves a token-protected server to the token", async () => {
     expect(await status(tokenServer, { authorization: "Bearer secret", origin: "https://elsewhere.example", host: "arch.example" })).toBe(200);
     expect(await status(tokenServer, {})).toBe(401);
+  });
+});
+
+describe("isLoopbackAddress", () => {
+  it.each(["127.0.0.1", "127.5.5.5", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "::ffff:7f00:1"])("accepts %s", (a) => {
+    expect(isLoopbackAddress(a)).toBe(true);
+  });
+  it.each(["", "127.999.1.1", "127.0.0.1.evil.com", "::2", "::ffff:8.8.8.8", "10.0.0.1", "localhost"])("rejects %s", (a) => {
+    expect(isLoopbackAddress(a)).toBe(false);
   });
 });
