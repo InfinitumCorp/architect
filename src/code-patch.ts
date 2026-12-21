@@ -67,7 +67,12 @@ export function applyHunks(original: string, hunks: Hunk[]): string {
   const src = original === "" ? [] : original.split("\n");
   const out: string[] = [];
   let pos = 0;
+  let prevStart = -1;
   for (const h of hunks) {
+    // Hunks of a real diff run top to bottom; an out-of-order one is malformed, and searching
+    // forward for it would apply it somewhere it never claimed.
+    if (h.oldStart <= prevStart) throw new Error(`hunk at line ${h.oldStart} is out of order`);
+    prevStart = h.oldStart;
     const oldLines = h.lines.filter((l) => l.op !== "+").map((l) => l.text);
     // A pure insertion has no context to match, so it anchors on its stated line.
     const at = oldLines.length
