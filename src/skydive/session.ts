@@ -34,7 +34,7 @@ export function routineCatalog(data: { routines?: unknown }): Routines {
     const keys = row && typeof row === 'object' ? Object.keys(row).sort() : [];
     if (keys.join(',') !== 'name,plan') throw new RoutineError(`${where}: expected exactly name and plan`);
     const { name, plan } = row as { name: unknown; plan: unknown };
-    if (typeof name !== 'string' || !routineKey(name) || /\p{Cc}/u.test(name)) {
+    if (typeof name !== 'string' || !routineKey(name) || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) {
       throw new RoutineError(`${where}: the name must be printable text with at least one word`);
     }
     if (name.length > 80) throw new RoutineError(`${where}: the name is ${name.length} characters; at most 80`);
