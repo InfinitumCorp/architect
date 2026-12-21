@@ -175,6 +175,14 @@ describe('skydive mapping', () => {
     expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: NaN, y: 0, widthPt: 5, heightPt: 5, scale: 1 } })).toThrow(RangeError);
     expect(() => new Mapping(10, 10, 0, Infinity, 5, 5)).toThrow(RangeError);
   });
+  it('toShot returns null for non-finite or out-of-range global points', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(m.toShot(NaN, 1)).toBeNull();
+    expect(m.toShot(1, Infinity)).toBeNull();
+    expect(m.toShot(-Infinity, 1)).toBeNull();
+    expect(m.toShot(10, 5)).toBeNull();
+    expect(m.toShot(9.9, 0)).toEqual([9, 0]);
+  });
 });
 
 describe('skydive risk reader and gate', () => {
