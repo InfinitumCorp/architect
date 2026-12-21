@@ -64,6 +64,11 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
 
 /** Apply one file's hunks to its current text. Throws when a hunk does not match. */
 export function applyHunks(original: string, hunks: Hunk[]): string {
+  // The patch text is LF-normalised by parsePatch, so a file that is wholly CRLF would never match
+  // line for line: apply on LF and restore CRLF afterwards. Mixed endings are left untouched.
+  if (original.includes("\r\n") && !/(^|[^\r])\n/.test(original)) {
+    return applyHunks(original.replace(/\r\n/g, "\n"), hunks).replace(/\n/g, "\r\n");
+  }
   const src = original === "" ? [] : original.split("\n");
   const out: string[] = [];
   let pos = 0;

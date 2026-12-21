@@ -92,3 +92,8 @@ it("refuses hunks that are out of order instead of matching them further down", 
   const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n a\n+x\n b\n@@ -1,1 +1,1 @@\n-a\n+z\n";
   expect(() => applyPatch(d, new Map([["f", "a\nb\na"]]))).toThrow(/out of order/);
 });
+
+it("applies a patch to a CRLF file and keeps its line endings", () => {
+  const d = "--- a/w.txt\n+++ b/w.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n";
+  expect(applyPatch(d, new Map([["w.txt", "a\r\nb\r\nc\r\n"]]))[0].after).toBe("a\r\nB\r\nc\r\n");
+});
