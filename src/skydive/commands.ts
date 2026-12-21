@@ -73,7 +73,7 @@ export const isCommand = (p: Parsed): p is Command => 'verb' in p;
 export const asWritten = (c: Command): string => c.source || c.raw;
 
 export function quote(text: string): string {
-  const s = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+  const s = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
   return `"${s}"`;
 }
 
@@ -148,7 +148,7 @@ export function unquote(text: string): string {
       const ch = body[i];
       if (ch === '\\' && i + 1 < body.length) {
         const nxt = body[i + 1];
-        const map: Record<string, string> = { n: '\n', t: '\t', '"': '"', "'": "'", '\\': '\\' };
+        const map: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', "'": "'", '\\': '\\' };
         out.push(map[nxt] ?? '\\' + nxt);
         i += 2;
         continue;

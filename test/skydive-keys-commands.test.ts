@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  unquote,
   normalizeKey, parseCombo, flagsFor, MODIFIERS, KEY_CODES,
   parseLine, parseAll, LineParser, isCommand, gridToPx, modelSpace, linkError, NORM1000, quote,
   describeCommand, elementDescribe,
@@ -215,6 +216,8 @@ describe('skydive command grammar', () => {
     expect((parseLine('type #3 hi', { elements: table }) as any).reason).toMatch(/quoted text/);
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
+    expect(quote('a\rb')).toBe('"a\\rb"');
+    expect(unquote(quote('a\r\nb\t'))).toBe('a\r\nb\t');
   });
   it('rejects malformed mailto query strings and header injection', () => {
     for (const u of ['mailto:a@b.com?&subject=x', 'mailto:a@b.com?subject=x&', 'mailto:a@b.com?=x', 'mailto:a@b.com?subject', 'mailto:a@b.com?subject=x%0D%0ABcc:c@d.com']) {
