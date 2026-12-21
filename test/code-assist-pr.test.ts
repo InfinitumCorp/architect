@@ -76,6 +76,15 @@ describe("find references", () => {
     expect(r.references.some((x) => x.text.includes("addition"))).toBe(false);
     await expect(findReferences(code, "a.*")).rejects.toThrow(/identifier/);
   });
+
+  it("treats a negative, zero or non-finite max as a bounded limit, never as slice-from-the-end", async () => {
+    const code = new CodebaseService(dir);
+    const all = (await findReferences(code, "add")).references.length;
+    expect(all).toBeGreaterThan(1);
+    expect((await findReferences(code, "add", -1)).references).toHaveLength(1);
+    expect((await findReferences(code, "add", 0)).references).toHaveLength(1);
+    expect((await findReferences(code, "add", Number.NaN)).references).toHaveLength(all);
+  });
 });
 
 describe("generate tests", () => {
