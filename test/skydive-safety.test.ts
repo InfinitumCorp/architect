@@ -235,6 +235,11 @@ describe('skydive redact', () => {
     expect(redact('net user bob /domain')).toBe('net user bob /domain');
     expect(redact('net user')).toBe('net user');
     expect(redact('winrs -r:h -u:bob -p:hunter2secret dir')).toBe('winrs -r:h -u:bob -p:' + MARK + ' dir');
+    expect(redact('snmpwalk -v3 -u bob -A hunter2secret -X privsecret1 host')).toBe('snmpwalk -v3 -u bob -A ' + MARK + ' -X ' + MARK + ' host');
+    expect(redact('snmpwalk -v2c -c public host')).toBe('snmpwalk -v2c -c public host');
+    expect(redact('az login -u bob -p hunter2secret')).toBe('az login -u bob -p ' + MARK);
+    expect(redact('useradd -p hunter2secret bob')).toBe('useradd -p ' + MARK + ' bob');
+    expect(redact('useradd -m bob')).toBe('useradd -m bob');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
