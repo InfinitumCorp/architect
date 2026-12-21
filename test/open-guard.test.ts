@@ -83,10 +83,10 @@ describe("open server over HTTP", () => {
 });
 
 describe("isLoopbackAddress", () => {
-  it.each(["127.0.0.1", "127.5.5.5", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "::ffff:7f00:1"])("accepts %s", (a) => {
+  it.each(["127.0.0.1", "127.5.5.5", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::1%lo", "::FFFF:127.0.0.1", "0::1"])("accepts %s", (a) => {
     expect(isLoopbackAddress(a)).toBe(true);
   });
-  it.each(["", "127.999.1.1", "127.0.0.1.evil.com", "::2", "::ffff:8.8.8.8", "10.0.0.1", "localhost"])("rejects %s", (a) => {
+  it.each(["", "127.999.1.1", "127.0.0.1.evil.com", "::2", "::ffff:8.8.8.8", "10.0.0.1", "localhost", "::ffff:7f00:1:1", "1::1", "::1::1"])("rejects %s", (a) => {
     expect(isLoopbackAddress(a)).toBe(false);
   });
 });
