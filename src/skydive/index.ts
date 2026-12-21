@@ -41,3 +41,5 @@ export * as act from './act/index.js';
 export * as server from './server/index.js';
 export * from './types.js';
 export * as firstModel from './firstModel.js';
+export * as settings from './settings.js';
+export * as toml from './toml.js';
