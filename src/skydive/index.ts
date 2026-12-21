@@ -31,3 +31,6 @@ export * as platforms from './platforms.js';
 export * as clock from './clock.js';
 export * as tasks from './tasks.js';
 export * as capture from './capture/index.js';
+export * as appNotes from './appNotes.js';
+export * as datadir from './datadir.js';
+export * as appStatus from './appStatus.js';
