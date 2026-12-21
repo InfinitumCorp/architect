@@ -128,7 +128,7 @@ export class OntologyStore {
 
     // Validate params
     for (const [pName, pDef] of Object.entries(actionDef.parameters) as [string, any]) {
-      const val = params[pName];
+      const val = params?.[pName];
       if (pDef.required && (val === undefined || val === null)) throw new Error(`Action param '${pName}' is required`);
     }
 
