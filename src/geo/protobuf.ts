@@ -6,11 +6,11 @@ export interface ProtoField {
   value: number | Uint8Array;
 }
 
-function readVarint(buf: Uint8Array, offset: number): [number, number] {
+function readVarint(buf: Uint8Array, offset: number, end = buf.length): [number, number] {
   let value = 0;
   let shift = 0;
   let o = offset;
-  while (o < buf.length && shift <= 49) {
+  while (o < end && shift <= 49) {
     const byte = buf[o++]!;
     value += (byte & 0x7f) * 2 ** shift;
     if ((byte & 0x80) === 0) return [value, o];
@@ -63,16 +63,16 @@ export function readMessage(buf: Uint8Array, start = 0, end = buf.length): Proto
   const fields: ProtoField[] = [];
   let o = start;
   while (o < end) {
-    const [tag, next] = readVarint(buf, o);
+    const [tag, next] = readVarint(buf, o, end);
     o = next;
     const field = Math.floor(tag / 8);
     const wire = tag % 8;
     if (wire === 0) {
-      const [value, after] = readVarint(buf, o);
+      const [value, after] = readVarint(buf, o, end);
       fields.push({ field, wire, value });
       o = after;
     } else if (wire === 2) {
-      const [len, after] = readVarint(buf, o);
+      const [len, after] = readVarint(buf, o, end);
       o = after;
       if (len < 0 || o + len > end) throw new Error("truncated protobuf length");
       fields.push({ field, wire, value: buf.subarray(o, o + len) });
