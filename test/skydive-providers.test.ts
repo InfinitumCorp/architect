@@ -60,6 +60,9 @@ describe('config', () => {
     expect(isLoopback('0:0:0:0:0:0:0:2')).toBe(false);
     expect(isLoopback('::ffff:7f00:1')).toBe(true);
     expect(isLoopback('::ffff:808:808')).toBe(false);
+    expect(isLoopback('0:0:0:0:0:ffff:7f00:1')).toBe(true);
+    expect(isLoopback('0:0:0:0:0:ffff:127.0.0.1')).toBe(true);
+    expect(isLoopback('0:0:0:0:0:ffff:808:808')).toBe(false);
     expect(isLoopback('example.com')).toBe(false);
   });
   it('registry rejects unknown vendors and missing models', () => {
