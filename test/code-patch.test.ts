@@ -216,3 +216,25 @@ describe("hunk edge cases", () => {
     expect(apply("a\n", "--- a/f\n+++ b/f\n@@ -1 +0,0 @@\n-a\n")).toBe("");
   });
 });
+
+describe("git-style preambles and headers", () => {
+  it("ignores diff --git/index lines and tab-separated timestamps in headers", () => {
+    const d = [
+      "diff --git a/f b/f",
+      "index 111..222 100644",
+      "--- a/f\t2026-01-01 00:00:00",
+      "+++ b/f\t2026-01-02 00:00:00",
+      "@@ -1 +1 @@",
+      "-a",
+      "+b",
+      "",
+    ].join("\n");
+    expect(patchPaths(d)).toEqual(["f"]);
+    expect(applyPatch(d, new Map([["f", "a\n"]]))[0].after).toBe("b\n");
+  });
+  it("applies a second file after a git preamble between files", () => {
+    const d = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\ndiff --git a/y b/y\nindex 1..2 100644\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-3\n+4\n";
+    const out = applyPatch(d, new Map([["x", "1\n"], ["y", "3\n"]]));
+    expect(out.map((f) => f.after)).toEqual(["2\n", "4\n"]);
+  });
+});
