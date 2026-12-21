@@ -112,7 +112,15 @@ function ipv4Bytes(ip: string): Uint8Array {
   return Uint8Array.from(ip.split(".").map((p) => Number(p)));
 }
 
-function ipv6Bytes(ip: string): Uint8Array {
+function ipv6Bytes(input: string): Uint8Array {
+  let ip = input.split("%")[0]!;
+  // Expand a trailing dotted IPv4 (e.g. 64:ff9b::1.2.3.4) into two hex groups.
+  const dot = ip.lastIndexOf(".");
+  if (dot >= 0) {
+    const cut = ip.lastIndexOf(":", dot) + 1;
+    const q = ip.slice(cut).split(".").map((p) => Number(p));
+    ip = ip.slice(0, cut) + ((q[0]! << 8) | q[1]!).toString(16) + ":" + ((q[2]! << 8) | q[3]!).toString(16);
+  }
   const [head, tail] = ip.split("::");
   const left = head ? head.split(":").filter(Boolean) : [];
   const right = tail ? tail.split(":").filter(Boolean) : [];
