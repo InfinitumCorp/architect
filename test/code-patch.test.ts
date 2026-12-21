@@ -138,3 +138,17 @@ describe("pure insertion hunks", () => {
     expect(() => applyHunks("a\nb\n", parsePatch(diff(9))[0].hunks)).toThrow(/does not match/);
   });
 });
+
+describe("CRLF and whole-content removal", () => {
+  const head = "--- a/f.txt\n+++ b/f.txt\n";
+  it("keeps CRLF endings on a CRLF file that has no final newline", () => {
+    const d = `${head}@@ -1,2 +1,2 @@\n a\n-b\n+c\n\\ No newline at end of file\n`;
+    expect(applyHunks("a\r\nb", parsePatch(d)[0].hunks)).toBe("a\r\nc");
+  });
+  it("lets a hunk remove every line of a file", () => {
+    expect(applyHunks("a\n", parsePatch(`${head}@@ -1,1 +0,0 @@\n-a\n`)[0].hunks)).toBe("");
+  });
+  it("refuses a change to an empty file when the hunk expects content", () => {
+    expect(() => applyHunks("", parsePatch(`${head}@@ -1 +1 @@\n-a\n+b\n`)[0].hunks)).toThrow(/does not match/);
+  });
+});
