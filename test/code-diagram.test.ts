@@ -27,6 +27,19 @@ describe("import diagram", () => {
     expect(specs.sort()).toEqual(["../b", "./a", "./c", "./d.js"]);
   });
 
+  it("reads multi-line and type-only imports, and ignores bare packages and absolute paths", () => {
+    const specs = importEdges(
+      'import type { A } from "./types";\nimport {\n  b,\n  c,\n} from "../multi";\nexport type { D } from "./d";\nimport f from "/abs/f";\nimport g from "@scope/pkg";',
+    );
+    expect(specs.sort()).toEqual(["../multi", "./d", "./types"]);
+  });
+
+  it("does not resolve past the project root or to non-source files", () => {
+    const known = new Set(["a.ts", "data.json"]);
+    expect(resolveImport("a.ts", "../outside", known)).toBeUndefined();
+    expect(resolveImport("a.ts", "./data.json", known)).toBeUndefined();
+  });
+
   it("resolves extensionless, .js-style, and index specifiers within the project only", () => {
     const known = new Set(["src/main.ts", "src/lib/util.ts", "src/lib/index.ts", "src/lib/x.ts"]);
     expect(resolveImport("src/main.ts", "./lib/util.js", known)).toBe("src/lib/util.ts");
