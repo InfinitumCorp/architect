@@ -67,6 +67,12 @@ describe('config', () => {
     expect(isLoopback('::0:1')).toBe(true);
     expect(isLoopback('::ffff:7f00:0001')).toBe(true);
     expect(isLoopback('::2')).toBe(false);
+    expect(isLoopback('::1%lo')).toBe(true);
+    expect(isLoopback('::ffff:7f00:1%eth0')).toBe(true);
+    expect(isLoopback('fe80::1%1')).toBe(false);
+    expect(isLoopback('::FFFF:127.0.0.1')).toBe(true);
+    expect(isLoopback('LOCALHOST.')).toBe(true);
+    expect(isLoopback('127.999.0.1')).toBe(false);
     expect(isLoopback('example.com')).toBe(false);
   });
   it('registry rejects unknown vendors and missing models', () => {
