@@ -80,4 +80,10 @@ describe("unified patch edge cases", () => {
     const before = "// top\nconst x = 1;\nconst y = 2;\nexport {};\n";
     expect(() => applyPatch(twice, new Map([["src/a.ts", before]]))).toThrow(/more than once/);
   });
+
+  it("picks the repeated-text match nearest the stated line", () => {
+    const d = ["--- a/r.ts", "+++ b/r.ts", "@@ -4,1 +4,1 @@", "-x", "+y", ""].join("\n");
+    const before = "x\nk\nk\nx\nk\nx";
+    expect(applyPatch(d, new Map([["r.ts", before]]))[0].after).toBe("x\nk\nk\ny\nk\nx");
+  });
 });

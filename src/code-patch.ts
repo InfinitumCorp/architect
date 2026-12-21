@@ -71,7 +71,7 @@ export function applyHunks(original: string, hunks: Hunk[]): string {
     const oldLines = h.lines.filter((l) => l.op !== "+").map((l) => l.text);
     // A pure insertion has no context to match, so it anchors on its stated line.
     const at = oldLines.length
-      ? findMatch(src, oldLines, pos)
+      ? findMatch(src, oldLines, pos, h.oldStart - 1)
       : Math.min(Math.max(pos, h.oldStart), src.length);
     if (at < 0) throw new Error(`hunk at line ${h.oldStart} does not match the file`);
     out.push(...src.slice(pos, at));
@@ -89,11 +89,14 @@ export function applyHunks(original: string, hunks: Hunk[]): string {
   return out.join("\n");
 }
 
-function findMatch(src: string[], want: string[], from: number): number {
+/** Where `want` matches at or after `from`; with repeated text, the match nearest the stated line wins. */
+function findMatch(src: string[], want: string[], from: number, hint: number): number {
+  let best = -1;
   for (let s = from; s + want.length <= src.length; s++) {
-    if (want.every((w, k) => src[s + k] === w)) return s;
+    if (want.every((w, k) => src[s + k] === w) && (best < 0 || Math.abs(s - hint) < Math.abs(best - hint))) best = s;
+    if (best >= 0 && s > hint) break;
   }
-  return -1;
+  return best;
 }
 
 /** The paths a patch touches, in order, so the caller can read their current text first. */
