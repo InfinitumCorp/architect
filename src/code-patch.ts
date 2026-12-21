@@ -30,8 +30,28 @@ const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 /** Path from a ---/+++ header: strips the a/ b/ prefix and any trailing tab-separated timestamp. */
 function headerPath(line: string): string {
-  const raw = line.slice(4).split("\t")[0].trim();
+  let raw = line.slice(4).split("\t")[0].trim();
+  // git quotes paths holding non-ASCII or special characters: "a/caf\303\251.txt"
+  if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) raw = unquoteGitPath(raw.slice(1, -1));
   return raw.replace(/^[ab]\//, "");
+}
+
+/** Undo git's C-style quoting (\", \\, \n, \t and octal bytes, which together form UTF-8). */
+function unquoteGitPath(s: string): string {
+  const bytes: number[] = [];
+  const esc: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '"': 34, "\\": 92 };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const oct = c === "\\" ? /^[0-3][0-7]{2}/.exec(s.slice(i + 1, i + 4)) : null;
+    if (oct) {
+      bytes.push(parseInt(oct[0], 8));
+      i += 3;
+    } else if (c === "\\" && s[i + 1] in esc) {
+      bytes.push(esc[s[i + 1]]);
+      i++;
+    } else bytes.push(...Buffer.from(c, "utf8"));
+  }
+  return Buffer.from(bytes).toString("utf8");
 }
 
 /** Split a unified diff into per-file hunk lists. Throws a readable Error on malformed input. */

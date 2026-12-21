@@ -183,3 +183,10 @@ describe("duplicate paths (dot-dot and backslash spellings)", () => {
     expect(() => applyPatch(entry("src/a.ts", "y") + entry("src\\a.ts", "z"), cur)).toThrow(/more than once/);
   });
 });
+
+describe("git-quoted paths", () => {
+  it("unquotes octal-escaped UTF-8 and escaped quotes in headers", () => {
+    const d = ['--- "a/caf\\303\\251 \\"x\\".txt"', '+++ "b/caf\\303\\251 \\"x\\".txt"', "@@ -1 +1 @@", "-a", "+b", ""].join("\n");
+    expect(patchPaths(d)).toEqual(['café "x".txt']);
+  });
+});
