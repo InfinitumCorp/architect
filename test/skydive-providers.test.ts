@@ -55,6 +55,9 @@ describe('config', () => {
     expect(() => checkBaseUrl('x', 'http://localhost:11434/v1', {})).not.toThrow();
     expect(isLoopback('[::1]')).toBe(true);
     expect(isLoopback('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopback(new URL('http://[::ffff:127.0.0.1]:8000').hostname)).toBe(true);
+    expect(isLoopback('::ffff:7f00:1')).toBe(true);
+    expect(isLoopback('::ffff:808:808')).toBe(false);
     expect(isLoopback('example.com')).toBe(false);
   });
   it('registry rejects unknown vendors and missing models', () => {

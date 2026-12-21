@@ -42,7 +42,10 @@ export function isLoopback(host: string | null | undefined): boolean {
   if (kind === 6) {
     if (name === '::1') return true;
     const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(name);
-    return m ? m[1].startsWith('127.') : false;
+    if (m) return m[1].startsWith('127.');
+    // URL parsing normalises ::ffff:127.0.0.1 to ::ffff:7f00:1 (hex groups).
+    const h = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(name);
+    return h ? (parseInt(h[1], 16) >> 8) === 127 : false;
   }
   return false;
 }
