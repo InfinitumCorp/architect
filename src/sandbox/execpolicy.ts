@@ -342,7 +342,7 @@ function baseCommand(argv: string[]): string[] {
     while (i < argv.length && (KEYWORDS.has(argv[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i]))) i++;
     const head = programName(argv[i] ?? "");
     // Two-word package runners: `pnpm dlx vercel`, `npm exec -- wrangler deploy`.
-    const runner = PACKAGE_RUNNERS[head]?.includes(argv[i + 1] ?? "") ?? false;
+    const runner = (Object.hasOwn(PACKAGE_RUNNERS, head) && PACKAGE_RUNNERS[head]?.includes(argv[i + 1] ?? "")) || false;
     if (!runner && !WRAPPERS.has(head)) break;
     fromRegistry ||= runner || head === "npx" || head === "bunx";
     i += runner ? 2 : 1;
@@ -376,7 +376,7 @@ export function ruleMatches(rule: CommandRule, argv: string[]): boolean {
       continue;
     }
     // A subcommand token must be the next word that is not a flag.
-    const takesValue = VALUE_OPTIONS[argv[0].toLowerCase()] ?? [];
+    const takesValue = (Object.hasOwn(VALUE_OPTIONS, argv[0].toLowerCase()) ? VALUE_OPTIONS[argv[0].toLowerCase()] : []);
     while (at < argv.length && argv[at].startsWith("-")) at += takesValue.includes(argv[at]) ? 2 : 1;
     if (at >= argv.length || !tokenMatches(token, argv[at])) return false;
     at++;

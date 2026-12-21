@@ -37,7 +37,10 @@ const TYPES: Record<string, string> = {
   exe: "application/vnd.microsoft.portable-executable",
   apk: "application/vnd.android.package-archive",
 };
-const typeOf = (name: string) => TYPES[name.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
+const typeOf = (name: string) => {
+  const ext = name.split(".").pop()!.toLowerCase();
+  return Object.hasOwn(TYPES, ext) ? TYPES[ext] : "application/octet-stream";
+};
 
 /** Percent-decode a path part; a malformed one becomes "%", which no file name matches. */
 function decodePart(part: string): string {
