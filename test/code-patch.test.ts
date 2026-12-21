@@ -337,3 +337,15 @@ describe("ambiguous lines and repeated text", () => {
     expect(() => applyPatch(d, new Map([["t", "a\nb\n"]]))).toThrow(/does not match/);
   });
 });
+
+describe("empty existing files", () => {
+  it("fills an existing empty file from a -0,0 insertion hunk", () => {
+    const d = ["--- a/e.txt", "+++ b/e.txt", "@@ -0,0 +1,2 @@", "+one", "+two", ""].join("\n");
+    expect(applyPatch(d, new Map([["e.txt", ""]]))[0].after).toBe("one\ntwo\n");
+  });
+
+  it("refuses a creating diff when the file exists but is empty", () => {
+    const d = ["--- /dev/null", "+++ b/e.txt", "@@ -0,0 +1 @@", "+one", ""].join("\n");
+    expect(() => applyPatch(d, new Map([["e.txt", ""]]))).toThrow(/already exists/);
+  });
+});
