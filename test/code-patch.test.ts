@@ -309,4 +309,9 @@ describe("file creation and adjacent hunks", () => {
   it("refuses a hunk that was meant for a file whose header lacks a hunk", () => {
     expect(() => parsePatch("--- a/t\n+++ b/t\n")).toThrow(/no file headers/);
   });
+
+  it("reads a count-less hunk header as a single line on each side", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -2 +2 @@", "-b", "+B", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\nc\n"]]))[0].after).toBe("a\nB\nc\n");
+  });
 });
