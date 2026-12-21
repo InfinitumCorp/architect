@@ -15,6 +15,8 @@ export interface PatchFile {
 
 interface Hunk {
   oldStart: number;
+  oldCount: number;
+  newCount: number;
   lines: Array<{ op: " " | "-" | "+"; text: string }>;
 }
 
@@ -30,7 +32,11 @@ function headerPath(line: string): string {
 export function parsePatch(diff: string): Array<{ path: string; creates: boolean; hunks: Hunk[] }> {
   const lines = String(diff ?? "").replace(/\r\n/g, "\n").split("\n");
   // The empty string after the final newline is not a context line: drop trailing blanks.
-  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  let trimmed = 0;
+  while (lines.length && lines[lines.length - 1] === "") {
+    lines.pop();
+    trimmed++;
+  }
   const files: Array<{ path: string; creates: boolean; hunks: Hunk[] }> = [];
   let cur: { path: string; creates: boolean; hunks: Hunk[] } | null = null;
   let hunk: Hunk | null = null;
@@ -50,7 +56,7 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
     } else if (line.startsWith("@@")) {
       const m = HUNK_RE.exec(line);
       if (!m || !cur) throw new Error("a hunk header must follow a file header");
-      hunk = { oldStart: Number(m[1]), lines: [] };
+      hunk = { oldStart: Number(m[1]), oldCount: m[2] === undefined ? 1 : Number(m[2]), newCount: m[4] === undefined ? 1 : Number(m[4]), lines: [] };
       cur.hunks.push(hunk);
     } else if (hunk && (line.startsWith(" ") || line.startsWith("-") || line.startsWith("+"))) {
       hunk.lines.push({ op: line[0] as " " | "-" | "+", text: line.slice(1) });
@@ -59,6 +65,20 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
     }
   }
   if (!files.length) throw new Error("the patch has no file headers");
+  // A hunk shorter than its header claims is a truncated patch; applying it would silently drop
+  // changes. Blank context lines at the very end of the text may have been trimmed above: restore them.
+  const last = files[files.length - 1].hunks.at(-1);
+  const count = (h: Hunk) => ({
+    o: h.lines.filter((l) => l.op !== "+").length,
+    n: h.lines.filter((l) => l.op !== "-").length,
+  });
+  trimmed = Math.max(0, trimmed - 1); // the first is just the final newline
+  while (last && trimmed-- > 0 && (count(last).o < last.oldCount || count(last).n < last.newCount)) last.lines.push({ op: " ", text: "" });
+  for (const f of files)
+    for (const h of f.hunks) {
+      const { o, n } = count(h);
+      if (o !== h.oldCount || n !== h.newCount) throw new Error(`hunk at line ${h.oldStart} does not match its header counts`);
+    }
   return files;
 }
 

@@ -97,3 +97,13 @@ it("applies a patch to a CRLF file and keeps its line endings", () => {
   const d = "--- a/w.txt\n+++ b/w.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n";
   expect(applyPatch(d, new Map([["w.txt", "a\r\nb\r\nc\r\n"]]))[0].after).toBe("a\r\nB\r\nc\r\n");
 });
+
+it("refuses a truncated hunk whose lines fall short of its header counts", () => {
+  const d = "--- a/t\n+++ b/t\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n";
+  expect(() => applyPatch(d, new Map([["t", "a\nb\nc"]]))).toThrow(/header counts/);
+});
+
+it("still accepts a final blank context line trimmed from the end of the diff", () => {
+  const d = "--- a/t\n+++ b/t\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n\n";
+  expect(applyPatch(d, new Map([["t", "a\nb\n\nz"]]))[0].after).toBe("a\nB\n\nz");
+});
