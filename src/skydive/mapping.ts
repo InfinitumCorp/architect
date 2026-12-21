@@ -54,7 +54,7 @@ export class Mapping {
   }
 
   scaleDelta(dx: number, dy: number): [number, number] {
-    if (Number.isNaN(dx) || Number.isNaN(dy)) throw new RangeError('Mapping.scaleDelta: deltas must not be NaN');
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw new RangeError('Mapping.scaleDelta: deltas must be finite');
     return [(dx * this.widthPt) / this.shotW, (dy * this.heightPt) / this.shotH];
   }
 }
