@@ -54,6 +54,7 @@ export class Mapping {
   }
 
   scaleDelta(dx: number, dy: number): [number, number] {
+    if (Number.isNaN(dx) || Number.isNaN(dy)) throw new RangeError('Mapping.scaleDelta: deltas must not be NaN');
     return [(dx * this.widthPt) / this.shotW, (dy * this.heightPt) / this.shotH];
   }
 }

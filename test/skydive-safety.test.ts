@@ -160,6 +160,12 @@ describe('skydive mapping', () => {
     expect(() => m.toGlobal(NaN, 0)).toThrow(RangeError);
     expect(() => m.toGlobal(0, NaN)).toThrow(RangeError);
   });
+  it('rejects NaN deltas in scaleDelta', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(() => m.scaleDelta(NaN, 1)).toThrow(RangeError);
+    expect(() => m.scaleDelta(1, NaN)).toThrow(RangeError);
+    expect(m.scaleDelta(2, 3)).toEqual([2, 3]);
+  });
 });
 
 describe('skydive risk reader and gate', () => {
