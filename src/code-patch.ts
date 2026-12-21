@@ -106,7 +106,15 @@ export function patchPaths(diff: string): string[] {
  * to its present content (null when the file is missing). Nothing is written here.
  */
 export function applyPatch(diff: string, current: ReadonlyMap<string, string | null>): PatchFile[] {
-  return parsePatch(diff).map((f) => {
+  const parsed = parsePatch(diff);
+  const seen = new Set<string>();
+  for (const f of parsed) {
+    // Each entry is applied to the file's current text, so a repeated path would silently drop the
+    // earlier entry's changes when written. Refuse it.
+    if (seen.has(f.path)) throw new Error(`${f.path} appears more than once in the patch`);
+    seen.add(f.path);
+  }
+  return parsed.map((f) => {
     const before = current.get(f.path) ?? null;
     if (!f.creates && before === null) throw new Error(`${f.path} does not exist`);
     if (f.creates && before !== null) throw new Error(`${f.path} already exists`);

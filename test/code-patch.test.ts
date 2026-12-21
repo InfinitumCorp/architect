@@ -74,4 +74,10 @@ describe("unified patch edge cases", () => {
     const diff = ["--- a/a", "+++ b/a", "@@ -1 +1 @@", "-1", "+2", "--- a/b", "+++ b/b", "@@ -1 +1 @@", "-x", "+y", ""].join("\n");
     expect(patchPaths(diff)).toEqual(["a", "b"]);
   });
+
+  it("refuses a patch that lists the same file twice", () => {
+    const twice = DIFF + DIFF;
+    const before = "// top\nconst x = 1;\nconst y = 2;\nexport {};\n";
+    expect(() => applyPatch(twice, new Map([["src/a.ts", before]]))).toThrow(/more than once/);
+  });
 });
