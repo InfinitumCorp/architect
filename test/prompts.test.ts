@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { performSystem } from "../src/prompts.js";
+import { interpolate, performSystem } from "../src/prompts.js";
 import type { Run, ScoreStep } from "../src/types.js";
 
 const steps = [
@@ -26,5 +26,12 @@ describe("step prompt", () => {
     expect(text).not.toContain("Read greet.js and already added farewell()   <- this step");
     expect(text).toMatch(/do only the step marked "<- this step" \(Add farewell\)/);
     expect(text).toMatch(/without redoing it/);
+  });
+});
+
+describe("interpolate", () => {
+  it("fills own inputs and leaves unknown or inherited names untouched", () => {
+    expect(interpolate("{{a}} {{ b }} {{missing}}", { a: "1", b: "2" })).toBe("1 2 {{missing}}");
+    expect(interpolate("{{constructor}} {{toString}} {{__proto__}}", {})).toBe("{{constructor}} {{toString}} {{__proto__}}");
   });
 });

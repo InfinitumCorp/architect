@@ -88,10 +88,10 @@ function check(schema: Schema, value: unknown, path: string, errors: string[]): 
     if (schema.maxProperties !== undefined && keys.length > schema.maxProperties) {
       errors.push(`${path || '/'}: more than ${schema.maxProperties} properties`);
     }
-    for (const r of schema.required ?? []) if (!(r in obj)) errors.push(`${path || '/'}: missing required '${r}'`);
+    for (const r of schema.required ?? []) if (!Object.hasOwn(obj, r)) errors.push(`${path || '/'}: missing required '${r}'`);
     const props: Schema = schema.properties ?? {};
     for (const k of keys) {
-      if (k in props) check(props[k], obj[k], `${path}/${k}`, errors);
+      if (Object.hasOwn(props, k)) check(props[k], obj[k], `${path}/${k}`, errors);
       else if (schema.additionalProperties === false) errors.push(`${path || '/'}: unknown field '${k}'`);
       else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
         check(schema.additionalProperties, obj[k], `${path}/${k}`, errors);
@@ -107,7 +107,7 @@ export interface ValidationResult {
 
 /** Validate any value against a `$defs` entry (e.g. 'SessionCreate'). */
 export function validateDef(name: string, value: unknown): ValidationResult {
-  const def = PROTOCOL['$defs'][name];
+  const def = Object.hasOwn(PROTOCOL["$defs"], name) ? PROTOCOL["$defs"][name] : undefined;
   if (!def) throw new Error(`unknown protocol definition ${name}`);
   const errors: string[] = [];
   check(def, value, '', errors);

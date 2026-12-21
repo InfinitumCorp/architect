@@ -60,7 +60,7 @@ const AUTONOMY_TEXT: Record<Autonomy, string> = {
 };
 
 export function interpolate(text: string, inputs: Record<string, string>): string {
-  return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key: string) => inputs[key] ?? m);
+  return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key: string) => (Object.hasOwn(inputs, key) ? inputs[key] : m));
 }
 
 export function performSystem(run: Run, step: ScoreStep, instruments: Instrument[]): string {
