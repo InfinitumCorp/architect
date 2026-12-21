@@ -106,7 +106,7 @@ export class Config {
   }
 
   apiKey(vendor: string): string | null {
-    for (const name of this.keyEnvs[vendor] ?? []) {
+    for (const name of (Object.hasOwn(this.keyEnvs, vendor) ? this.keyEnvs[vendor] : [])) {
       const v = this.env[name];
       if (v) return v;
     }
@@ -115,13 +115,13 @@ export class Config {
 
   /** Name of the env var that supplies the key (never the value). */
   apiKeySource(vendor: string): string | null {
-    for (const name of this.keyEnvs[vendor] ?? []) if (this.env[name]) return name;
+    for (const name of (Object.hasOwn(this.keyEnvs, vendor) ? this.keyEnvs[vendor] : [])) if (this.env[name]) return name;
     return null;
   }
 
   baseUrlUnchecked(vendor: string): string {
     const env = this.env[`FREEFALL_${vendor.toUpperCase().replace(/-/g, '_')}_BASE_URL`];
-    return (env || this.baseUrls[vendor] || '').replace(/\/+$/, '');
+    return (env || (Object.hasOwn(this.baseUrls, vendor) ? this.baseUrls[vendor] : "") || '').replace(/\/+$/, '');
   }
 
   baseUrl(vendor: string): string {

@@ -32,3 +32,15 @@ describe("price lookup", () => {
     }
   });
 });
+
+describe("provider config vendor lookup", () => {
+  it("treats inherited Object.prototype vendor names as unknown", async () => {
+    const { Config } = await import("../src/skydive/providers/config.js");
+    const cfg = new Config({ env: {} });
+    for (const vendor of ["constructor", "__proto__", "toString"]) {
+      expect(cfg.apiKey(vendor)).toBeNull();
+      expect(cfg.apiKeySource(vendor)).toBeNull();
+      expect(cfg.baseUrlUnchecked(vendor)).toBe("");
+    }
+  });
+});
