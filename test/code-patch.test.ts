@@ -320,3 +320,20 @@ describe("file creation and adjacent hunks", () => {
     expect(applyPatch(d, new Map([["t", "a\nb\nc\n"]]))[0].after).toBe("a\nB\nc\n");
   });
 });
+
+describe("ambiguous lines and repeated text", () => {
+  it("treats a removed line starting with '-- ' as content, not a file header", () => {
+    const d = ["--- a/q.sql", "+++ b/q.sql", "@@ -1,2 +1,2 @@", " select 1;", "--- old comment", "+-- new comment", ""].join("\n");
+    expect(applyPatch(d, new Map([["q.sql", "select 1;\n-- old comment\n"]]))[0].after).toBe("select 1;\n-- new comment\n");
+  });
+
+  it("picks the repeated block nearest the stated line", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -4,1 +4,1 @@", "-x", "+y", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "x\nx\nx\nx\nx\n"]]))[0].after).toBe("x\nx\nx\ny\nx\n");
+  });
+
+  it("refuses an insertion anchored past the end of the file", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -5,0 +6 @@", "+z", ""].join("\n");
+    expect(() => applyPatch(d, new Map([["t", "a\nb\n"]]))).toThrow(/does not match/);
+  });
+});
