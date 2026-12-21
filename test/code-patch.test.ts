@@ -250,3 +250,16 @@ describe("hunk header counts", () => {
     expect(() => applyPatch(d, new Map([["t", "a\nb\n"]]))).toThrow(/header counts/);
   });
 });
+
+describe("mixed line endings", () => {
+  const d = ["--- a/t", "+++ b/t", "@@ -1,3 +1,3 @@", " a", "-b", "+B", " c", ""].join("\n");
+
+  it("refuses a hunk whose context lines carry a stray CR in a mixed-ending file", () => {
+    expect(() => applyPatch(d, new Map([["t", "a\r\nb\nc\r\n"]]))).toThrow(/does not match/);
+  });
+
+  it("edits a mixed-ending file untouched elsewhere when the hunk's lines are LF", () => {
+    const out = applyPatch(d, new Map([["t", "a\nb\nc\nd\r\n"]]));
+    expect(out[0].after).toBe("a\nB\nc\nd\r\n");
+  });
+});
