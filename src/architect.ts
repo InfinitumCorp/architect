@@ -1261,7 +1261,7 @@ const INSTRUMENT_ALIASES: Record<string, string> = {
  * project workspace when it names none. Without tools a step can only claim it did the work.
  */
 export function stepInstruments(names: string[], installed: Set<string>): string[] {
-  const out = [...new Set(names.map((n) => (installed.has(n) ? n : INSTRUMENT_ALIASES[n.toLowerCase()] ?? n)))].filter((n) => installed.has(n));
+  const out = [...new Set(names.map((n) => (installed.has(n) ? n : Object.hasOwn(INSTRUMENT_ALIASES, n.toLowerCase()) ? INSTRUMENT_ALIASES[n.toLowerCase()]! : n)))].filter((n) => installed.has(n));
   return out.length || !installed.has("workspace") ? out : ["workspace"];
 }
 

@@ -85,4 +85,11 @@ describe("table lookups guarded by input validation", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("maps instrument aliases but ignores inherited prototype names", async () => {
+    const { stepInstruments } = await import("../src/architect.js");
+    const installed = new Set(["workspace", "repo"]);
+    expect(stepInstruments(["Shell", "git"], installed)).toEqual(["workspace", "repo"]);
+    expect(stepInstruments(["constructor", "__proto__", "toString"], installed)).toEqual(["workspace"]);
+  });
 });
