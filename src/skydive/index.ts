@@ -19,6 +19,7 @@ export * from './session.js';
 export * from './prompt.js';
 export * as providers from './providers/index.js';
 export * as decide from './decide/index.js';
+export * as point from './point/index.js';
 export * from './elements.js';
 export * as privacy from './privacy.js';
 export * from './fieldGuard.js';
