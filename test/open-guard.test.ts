@@ -32,6 +32,14 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host: "localhost:7337", "sec-fetch-site": "cross-site" })).toMatch(/cross-origin/);
   });
 
+  it.each(["same-origin", "none"])("accepts an Origin-less request with Sec-Fetch-Site %s", (site) => {
+    expect(check({ host: "localhost:7337", "sec-fetch-site": site })).toBeUndefined();
+  });
+
+  it.each(["::ffff:10.0.0.5", "::ffff:8.8.8.8", "192.168.1.9", "fe80::1"])("refuses a connection from %s", (remote) => {
+    expect(check({ host: "localhost:7337" }, remote)).toMatch(/only this computer/);
+  });
+
   it("refuses a DNS name pointed at this machine", () => {
     expect(check({ host: "evil.example:7337", origin: "http://evil.example:7337" })).toMatch(/localhost/);
   });
