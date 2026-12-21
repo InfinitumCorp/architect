@@ -17,6 +17,8 @@ interface Hunk {
   oldStart: number;
   oldCount: number;
   newCount: number;
+  /** The new text's last line has no trailing newline (a "\ No newline" marker followed a + or context line). */
+  noEol?: boolean;
   lines: Array<{ op: " " | "-" | "+"; text: string }>;
 }
 
@@ -60,6 +62,8 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
       cur.hunks.push(hunk);
     } else if (hunk && (line.startsWith(" ") || line.startsWith("-") || line.startsWith("+"))) {
       hunk.lines.push({ op: line[0] as " " | "-" | "+", text: line.slice(1) });
+    } else if (hunk && line.startsWith("\\") && hunk.lines.length && hunk.lines[hunk.lines.length - 1].op !== "-") {
+      hunk.noEol = true;
     } else if (hunk && line === "") {
       hunk.lines.push({ op: " ", text: "" });
     }
@@ -116,6 +120,8 @@ export function applyHunks(original: string, hunks: Hunk[]): string {
     pos = p;
   }
   out.push(...src.slice(pos));
+  // A created file has no trailing "" element to carry its final newline: add it unless the diff says not to.
+  if (original === "" && out.length && !hunks[hunks.length - 1].noEol) out.push("");
   return out.join("\n");
 }
 

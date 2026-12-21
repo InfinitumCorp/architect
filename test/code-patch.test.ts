@@ -37,7 +37,7 @@ describe("unified patch (terminal inline diffs)", () => {
     const diff = ["--- /dev/null", "+++ b/notes/new.md", "@@ -0,0 +1,2 @@", "+# Notes", "+ok", ""].join("\n");
     const [f] = applyPatch(diff, new Map([["notes/new.md", null]]));
     expect(f.before).toBeNull();
-    expect(f.after).toBe("# Notes\nok");
+    expect(f.after).toBe("# Notes\nok\n");
   });
 
   it("refuses to create a file that already exists", () => {
@@ -111,4 +111,10 @@ it("still accepts a final blank context line trimmed from the end of the diff", 
 it("ignores the '\\ No newline at end of file' marker instead of treating it as content", () => {
   const d = "--- a/n\n+++ b/n\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+B\n\\ No newline at end of file\n";
   expect(applyPatch(d, new Map([["n", "a\nb"]]))[0].after).toBe("a\nB");
+});
+
+it("ends a created file with a newline unless the diff marks it as missing", () => {
+  const mk = (extra: string) => `--- /dev/null\n+++ b/n\n@@ -0,0 +1,2 @@\n+a\n+b\n${extra}`;
+  expect(applyPatch(mk(""), new Map([["n", null]]))[0].after).toBe("a\nb\n");
+  expect(applyPatch(mk("\\ No newline at end of file\n"), new Map([["n", null]]))[0].after).toBe("a\nb");
 });
