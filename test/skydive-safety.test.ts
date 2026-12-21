@@ -245,6 +245,10 @@ describe('skydive redact', () => {
     expect(redact('sshpass -phunter2secret ssh h')).toBe('sshpass -p' + MARK + ' ssh h');
     expect(redact('mysqlsh -u root -phunter2secret')).toBe('mysqlsh -u root -p' + MARK);
     expect(redact('sqlplus scott/hunter2secret@db')).toBe('sqlplus scott/' + MARK + '@db');
+    expect(redact('curl --cert client.pem:hunter2secret https://a.b')).toBe('curl --cert client.pem:' + MARK + ' https://a.b');
+    expect(redact('curl -E client.pem https://a.b')).toBe('curl -E client.pem https://a.b');
+    expect(redact('keytool -list -keystore k -storepass hunter2secret')).toBe('keytool -list -keystore k -storepass ' + MARK);
+    expect(redact('keytool -importkeystore -destkeypass hunter2secret -x')).toBe('keytool -importkeystore -destkeypass ' + MARK + ' -x');
     expect(redact('sqlplus / as sysdba')).toBe('sqlplus / as sysdba');
     expect(redact('sqlplus -S @/tmp/x.sql')).toBe('sqlplus -S @/tmp/x.sql');
     expect(redact('rdesktop -u bob -p hunter2secret host')).toBe('rdesktop -u bob -p ' + MARK + ' host');

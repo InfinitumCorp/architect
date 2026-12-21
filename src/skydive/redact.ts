@@ -129,6 +129,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/(\bConvertTo-SecureString\b[^\r\n|;&]*?\s(?:-String[ \t]+|-s[ \t]+)?)(?![-$])(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})(?=[^\r\n|;&]*\s-AsPlainText\b)/gi, '$1' + MARK],
   [/(\brdesktop\b[^\r\n|;&]*?\s-p[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bimapsync\b[^\r\n|;&]*?\s--password[12][ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
+  [/(\bcurl\b[^\r\n|;&]*?\s(?:-E|--cert)[ \t]+["']?[^\s"':]+:)(?:[^\s"']{4,})/g, '$1' + MARK],
+  [/(\bkeytool\b[^\r\n|;&]*?\s-(?:src|dest)?(?:store|key)pass[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\bsshpass\b[^\r\n|;&]*?\s-p)(?![ \t-])(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
   [/(\b(?:sqlplus|sqlldr|rman|expdp|impdp)\b[^\r\n|;&]*?\s[^\s"'\/@-][^\s"'\/@]*\/)[^\s"'@]{4,}(?=@|\s|$)/gi, '$1' + MARK],
   [/(\bsqlcmd\b[^\r\n|;&]*?\s-P[ \t]+)(?!-)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s"']{4,})/g, '$1' + MARK],
