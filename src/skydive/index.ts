@@ -27,3 +27,7 @@ export * as routines from './routines.js';
 export * as egress from './egress.js';
 export * as instant from './instant.js';
 export { TLDS } from './tlds.js';
+export * as platforms from './platforms.js';
+export * as clock from './clock.js';
+export * as tasks from './tasks.js';
+export * as capture from './capture/index.js';
