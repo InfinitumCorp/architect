@@ -107,3 +107,8 @@ it("still accepts a final blank context line trimmed from the end of the diff", 
   const d = "--- a/t\n+++ b/t\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n\n";
   expect(applyPatch(d, new Map([["t", "a\nb\n\nz"]]))[0].after).toBe("a\nB\n\nz");
 });
+
+it("ignores the '\\ No newline at end of file' marker instead of treating it as content", () => {
+  const d = "--- a/n\n+++ b/n\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+B\n\\ No newline at end of file\n";
+  expect(applyPatch(d, new Map([["n", "a\nb"]]))[0].after).toBe("a\nB");
+});
