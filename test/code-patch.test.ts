@@ -190,3 +190,21 @@ describe("git-quoted paths", () => {
     expect(patchPaths(d)).toEqual(['café "x".txt']);
   });
 });
+
+describe("hunk edge cases", () => {
+  const apply = (orig: string, d: string) => applyHunks(orig, parsePatch(d)[0].hunks);
+  it("inserts after the stated line for a zero-length old range", () => {
+    expect(apply("a\nb\n", "--- a/f\n+++ b/f\n@@ -1,0 +2 @@\n+X\n")).toBe("a\nX\nb\n");
+  });
+  it("keeps CRLF and honours a no-newline marker on both sides", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n";
+    expect(apply("a\r\nb", d)).toBe("a\r\nc");
+  });
+  it("adds a final newline when only the old side lacked one", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n";
+    expect(apply("a\nb", d)).toBe("a\nb\n");
+  });
+  it("empties a file when every line is removed", () => {
+    expect(apply("a\n", "--- a/f\n+++ b/f\n@@ -1 +0,0 @@\n-a\n")).toBe("");
+  });
+});
