@@ -50,6 +50,17 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host: "evil.example:7337", origin: "http://evil.example:7337" })).toMatch(/localhost/);
   });
 
+  it.each(["localhost.:7337", "LOCALHOST", "10.0.0.5:7337", "[fe80::1]:7337"])("accepts the local-name or literal-IP Host %s", (host) => {
+    expect(check({ host })).toBeUndefined();
+  });
+
+  it.each([".", ":7337", "[::1", "[::1]evil.com", "localhost:80:x", "localhost:abc", "localhost.evil.example"])(
+    "refuses the malformed or non-local Host %j",
+    (host) => {
+      expect(check({ host })).toMatch(/localhost/);
+    },
+  );
+
   it("compares Origin to Host case-insensitively and exactly", () => {
     expect(check({ host: "LocalHost:7337", origin: "http://localhost:7337" })).toBeUndefined();
     expect(check({ host: "localhost:7337", origin: "http://LOCALHOST:7337" })).toBeUndefined();
