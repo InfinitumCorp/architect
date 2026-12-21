@@ -66,4 +66,13 @@ describe("geo protobuf codec", () => {
     expect(fields.map((f) => f.field)).toEqual([2]);
     expect(() => readMessage(buf, 0, a.length - 1)).toThrow();
   });
+
+  it("accepts 10-byte varints (negative int64) but rejects longer ones", () => {
+    const neg = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
+    const fields = readMessage(Uint8Array.from([1 << 3, ...neg, (2 << 3) | 0, 7]));
+    expect(fields.map((f) => f.field)).toEqual([1, 2]);
+    expect(fieldVarint(fields, 2)).toBe(7);
+    const tooLong = Array(11).fill(0xff);
+    expect(() => readMessage(Uint8Array.from([1 << 3, ...tooLong, 1]))).toThrow(/varint/);
+  });
 });

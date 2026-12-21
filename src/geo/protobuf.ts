@@ -10,7 +10,9 @@ function readVarint(buf: Uint8Array, offset: number, end = buf.length): [number,
   let value = 0;
   let shift = 0;
   let o = offset;
-  while (o < end && shift <= 49) {
+  // A protobuf varint is at most 10 bytes (negative int32/int64 use all 10).
+  // Bits past 2^53 lose precision, which is acceptable for skipped/unknown fields.
+  while (o < end && shift <= 63) {
     const byte = buf[o++]!;
     value += (byte & 0x7f) * 2 ** shift;
     if ((byte & 0x80) === 0) return [value, o];
