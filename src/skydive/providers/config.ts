@@ -40,7 +40,7 @@ export function isLoopback(host: string | null | undefined): boolean {
   const kind = isIP(name);
   if (kind === 4) return name.startsWith('127.');
   if (kind === 6) {
-    if (name === '::1') return true;
+    if (name === '::1' || /^(0{1,4}:){7}0{0,3}1$/.test(name)) return true; // incl. expanded 0:0:0:0:0:0:0:1
     const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(name);
     if (m) return m[1].startsWith('127.');
     // URL parsing normalises ::ffff:127.0.0.1 to ::ffff:7f00:1 (hex groups).
