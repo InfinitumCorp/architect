@@ -36,6 +36,14 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host: "evil.example:7337", origin: "http://evil.example:7337" })).toMatch(/localhost/);
   });
 
+  it("compares Origin to Host case-insensitively and exactly", () => {
+    expect(check({ host: "LocalHost:7337", origin: "http://localhost:7337" })).toBeUndefined();
+    expect(check({ host: "localhost:7337", origin: "http://LOCALHOST:7337" })).toBeUndefined();
+    expect(check({ host: "localhost:7337", origin: "http://localhost:7337.evil.com" })).toMatch(/cross-origin/);
+    expect(check({ host: "localhost:7337", origin: "http://localhost" })).toMatch(/cross-origin/);
+    expect(check({ host: "localhost:7337", origin: "https://chrome-extension.evil.com" })).toMatch(/cross-origin/);
+  });
+
   it.each(["localhost.:7337", "LOCALHOST:7337", "[::1]", "a.b.localhost.:80"])("accepts Host %s", (host) => {
     expect(check({ host })).toBeUndefined();
   });
