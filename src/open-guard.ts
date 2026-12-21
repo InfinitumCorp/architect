@@ -51,6 +51,7 @@ function isLocalName(host: string): boolean {
   const close = host.indexOf("]");
   if (host.startsWith("[") && close < 0) return false; // unterminated bracket: not a valid Host
   if (host.startsWith("[") && !/^(:\d*)?$/.test(host.slice(close + 1))) return false; // "[::1]evil.com": junk after the bracket
+  if (!host.startsWith("[") && !/^[^:]*(:\d*)?$/.test(host)) return false; // "localhost:80:x", "localhost:abc": malformed port
   const name = (host.startsWith("[") ? host.slice(1, close) : host.split(":")[0]!).toLowerCase().replace(/\.$/, "");
   return name === "localhost" || name.endsWith(".localhost") || isIP(name) !== 0;
 }

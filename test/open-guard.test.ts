@@ -40,7 +40,7 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host })).toBeUndefined();
   });
 
-  it.each(["localhost.evil.example", "evil.localhost.example:80", "127.0.0.1.evil.com", "[::1", "[::1]evil.com", "[::1]:80x", "::1", "999.1.1.1"])(
+  it.each(["localhost.evil.example", "evil.localhost.example:80", "127.0.0.1.evil.com", "[::1", "[::1]evil.com", "[::1]:80x", "localhost:80:x", "localhost:abc", "::1", "999.1.1.1"])(
     "refuses Host %s",
     (host) => {
       expect(check({ host })).toMatch(/localhost/);
