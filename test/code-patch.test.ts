@@ -275,3 +275,30 @@ describe("trailing content preservation", () => {
     expect(applyPatch(d, new Map([["t", "a\nb\nc"]]))[0].after).toBe("a\nc");
   });
 });
+
+describe("file creation and adjacent hunks", () => {
+  it("creates a file without a final newline when the diff says so", () => {
+    const d = ["--- /dev/null", "+++ b/t", "@@ -0,0 +1,2 @@", "+a", "+b", "\\ No newline at end of file", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", null]]))[0].after).toBe("a\nb");
+  });
+
+  it("keeps an added blank line inside a created file", () => {
+    const d = ["--- /dev/null", "+++ b/t", "@@ -0,0 +1,3 @@", "+a", "+", "+b", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", null]]))[0].after).toBe("a\n\nb\n");
+  });
+
+  it("appends after the last line of a newline-terminated file", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -2,1 +2,2 @@", " b", "+c", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\n"]]))[0].after).toBe("a\nb\nc\n");
+  });
+
+  it("adds a final newline plus a line when the old last line had none", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,1 +1,2 @@", "-a", "\\ No newline at end of file", "+a", "+b", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a"]]))[0].after).toBe("a\nb\n");
+  });
+
+  it("applies back-to-back hunks that touch consecutive lines", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,1 +1,1 @@", "-a", "+A", "@@ -2,1 +2,1 @@", "-b", "+B", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\n"]]))[0].after).toBe("A\nB\n");
+  });
+});
