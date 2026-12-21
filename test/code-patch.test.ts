@@ -368,3 +368,20 @@ describe("mixed hunk kinds", () => {
     expect(applyPatch(d, new Map([["m.txt", "a\nb\nc\nd\n"]]))[0].after).toBe("A\nb\nc\nX\nd\n");
   });
 });
+
+describe("deletion hunks", () => {
+  it("removes trailing lines and keeps the final newline", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -2,2 +1,0 @@", "-b", "-c", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\nc\n"]]))[0].after).toBe("a\n");
+  });
+
+  it("removes every line, leaving an empty file", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -1,3 +0,0 @@", "-a", "-b", "-c", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\nc\n"]]))[0].after).toBe("");
+  });
+
+  it("adds a final newline when replacing an unterminated last line with a terminated one", () => {
+    const d = ["--- a/t", "+++ b/t", "@@ -3 +3 @@", "-c", "\\ No newline at end of file", "+C", ""].join("\n");
+    expect(applyPatch(d, new Map([["t", "a\nb\nc"]]))[0].after).toBe("a\nb\nC\n");
+  });
+});
