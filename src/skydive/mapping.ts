@@ -27,7 +27,12 @@ export class Mapping {
     readonly widthPt: number,
     readonly heightPt: number,
     readonly displayId = 0,
-  ) {}
+  ) {
+    // Zero/negative/non-finite dimensions would yield NaN/Infinity pointer coordinates (division by zero).
+    for (const [name, v] of [['shotW', shotW], ['shotH', shotH], ['widthPt', widthPt], ['heightPt', heightPt]] as const) {
+      if (!(Number.isFinite(v) && v > 0)) throw new RangeError(`Mapping: ${name} must be a positive finite number`);
+    }
+  }
 
   static forFrame(frame: FrameInfo): Mapping {
     const d = frame.display ?? { displayId: 0, x: 0, y: 0, widthPt: frame.width, heightPt: frame.height, scale: 1 };

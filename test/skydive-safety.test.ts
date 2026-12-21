@@ -168,6 +168,11 @@ describe('skydive mapping', () => {
     expect(() => m.scaleDelta(1, -Infinity)).toThrow(RangeError);
     expect(m.scaleDelta(2, 3)).toEqual([2, 3]);
   });
+  it('rejects degenerate frame/display dimensions', () => {
+    expect(() => Mapping.forFrame({ width: 0, height: 10 })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: NaN })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: 0, y: 0, widthPt: 0, heightPt: 5, scale: 1 } })).toThrow(RangeError);
+  });
 });
 
 describe('skydive risk reader and gate', () => {
