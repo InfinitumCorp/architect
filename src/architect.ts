@@ -796,8 +796,9 @@ ${knowledgePrompt(known)}`;
       const results: ToolResultBlockParam[] = [];
       for (const use of uses) {
         const input = (use.input ?? {}) as Record<string, unknown>;
-        if (CONTROL_TOOLS[use.name] && allowed.has(use.name)) {
-          if (CONTROL_TOOLS[use.name]!.terminal) {
+        const control = Object.hasOwn(CONTROL_TOOLS, use.name) ? CONTROL_TOOLS[use.name] : undefined;
+        if (control && allowed.has(use.name)) {
+          if (control.terminal) {
             if (use.name === "step_complete" && specs.length && actions === 0 && earlyFinishRefusals < 2) {
               earlyFinishRefusals++;
               results.push({
