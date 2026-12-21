@@ -217,6 +217,14 @@ describe("hunk edge cases", () => {
     const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n";
     expect(apply("a\nb", d)).toBe("a\nb\n");
   });
+  it("appends lines after an unterminated last line and terminates the file", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n a\n-b\n\\ No newline at end of file\n+b\n+c\n";
+    expect(apply("a\nb", d)).toBe("a\nb\nc\n");
+  });
+  it("strips the final newline when only the new side lacks one", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+a\n\\ No newline at end of file\n";
+    expect(apply("a\n", d)).toBe("a");
+  });
   it("empties a file when every line is removed", () => {
     expect(apply("a\n", "--- a/f\n+++ b/f\n@@ -1 +0,0 @@\n-a\n")).toBe("");
   });
