@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   unquote,
   normalizeKey, parseCombo, flagsFor, MODIFIERS, KEY_CODES,
-  parseLine, parseAll, LineParser, isCommand, gridToPx, modelSpace, linkError, NORM1000, quote,
+  parseLine, parseAll, LineParser, isCommand, gridToPx, gridLenToPx, modelSpace, linkError, NORM1000, quote,
   describeCommand, elementDescribe,
 } from '../src/skydive/index.js';
 
@@ -289,6 +289,8 @@ describe('skydive command grammar', () => {
   it('converts the 0-1000 grid to frame pixels', () => {
     expect(gridToPx(500, 800)).toBe(400);
     expect(gridToPx(2000, 800)).toBe(799);
+    expect(gridToPx(NaN, 800)).toBe(0);
+    expect(gridLenToPx(NaN, 800)).toBe(1);
     const [c] = parseAll('click 500 500\nscroll 500 500 0 -3\ninspect 0 0 500 500', { width: 800, height: 400, space: NORM1000 }) as any[];
     expect(c.args).toMatchObject({ x: 400, y: 200 });
     expect(c.raw).toBe('click 400 200 left');
