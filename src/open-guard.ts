@@ -48,6 +48,8 @@ function sameOrigin(origin: string, host: string): boolean {
 
 /** A Host header that DNS cannot point somewhere else: localhost or a literal IP address. */
 function isLocalName(host: string): boolean {
-  const name = (host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.split(":")[0]!).toLowerCase();
+  const close = host.indexOf("]");
+  if (host.startsWith("[") && close < 0) return false; // unterminated bracket: not a valid Host
+  const name = (host.startsWith("[") ? host.slice(1, close) : host.split(":")[0]!).toLowerCase().replace(/\.$/, "");
   return name === "localhost" || name.endsWith(".localhost") || isIP(name) !== 0;
 }

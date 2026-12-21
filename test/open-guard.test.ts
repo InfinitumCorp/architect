@@ -36,6 +36,17 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host: "evil.example:7337", origin: "http://evil.example:7337" })).toMatch(/localhost/);
   });
 
+  it.each(["localhost.:7337", "LOCALHOST:7337", "[::1]", "a.b.localhost.:80"])("accepts Host %s", (host) => {
+    expect(check({ host })).toBeUndefined();
+  });
+
+  it.each(["localhost.evil.example", "evil.localhost.example:80", "127.0.0.1.evil.com", "[::1", "::1", "999.1.1.1"])(
+    "refuses Host %s",
+    (host) => {
+      expect(check({ host })).toMatch(/localhost/);
+    },
+  );
+
   it("refuses other machines unless the network is explicitly opened", () => {
     expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9")).toMatch(/this computer/);
     expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toBeUndefined();
