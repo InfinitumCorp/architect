@@ -60,3 +60,29 @@ describe("openai finish_reason mapping", () => {
     }
   });
 });
+
+describe("table lookups guarded by input validation", () => {
+  it("rejects inherited Object.prototype names as language codes", async () => {
+    const { languageName } = await import("../src/skydive/prompt.js");
+    for (const code of ["constructor", "toString", "__proto__"]) {
+      expect(() => languageName(code)).toThrow(/unknown language/);
+    }
+    expect(languageName("pt-BR")).toBe("Portuguese");
+  });
+
+  it("ignores lowercase prototype-named .env keys without throwing", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { loadFolderEnv } = await import("../src/folder-env.js");
+    const dir = mkdtempSync(join(tmpdir(), "proto-env-"));
+    try {
+      writeFileSync(join(dir, ".env"), "constructor=x\ntoString=y\n");
+      const env: NodeJS.ProcessEnv = {};
+      expect(loadFolderEnv(dir, env).sort()).toEqual(["constructor", "toString"]);
+      expect(Object.keys(env)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
