@@ -62,3 +62,16 @@ describe("unified patch (terminal inline diffs)", () => {
     expect(() => parsePatch("just some prose")).toThrow(/no file headers/);
   });
 });
+
+describe("unified patch edge cases", () => {
+  it("treats a removed line starting with '-- ' as content, not a file header", () => {
+    const diff = ["--- a/q.sql", "+++ b/q.sql", "@@ -1,2 +1,2 @@", "--- old comment", "+-- new comment", " select 1;", ""].join("\n");
+    const [f] = applyPatch(diff, new Map([["q.sql", "-- old comment\nselect 1;"]]));
+    expect(f.after).toBe("-- new comment\nselect 1;");
+  });
+
+  it("parses multiple files in one patch", () => {
+    const diff = ["--- a/a", "+++ b/a", "@@ -1 +1 @@", "-1", "+2", "--- a/b", "+++ b/b", "@@ -1 +1 @@", "-x", "+y", ""].join("\n");
+    expect(patchPaths(diff)).toEqual(["a", "b"]);
+  });
+});

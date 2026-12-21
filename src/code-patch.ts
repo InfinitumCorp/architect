@@ -36,10 +36,11 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
   let hunk: Hunk | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.startsWith("--- ")) {
+    // A removed line whose text starts with "-- " (SQL/Lua comment) reads "--- ..." too; a real file
+    // header is always followed by +++ and then a hunk header.
+    if (line.startsWith("--- ") && (lines[i + 1] ?? "").startsWith("+++ ") && (lines[i + 2] ?? "").startsWith("@@")) {
       const from = headerPath(line);
       const next = lines[i + 1] ?? "";
-      if (!next.startsWith("+++ ")) throw new Error("a --- line must be followed by +++");
       const to = headerPath(next);
       if (to === "/dev/null") throw new Error(`deleting ${from} is not supported by an inline patch`);
       cur = { path: to, creates: from === "/dev/null", hunks: [] };
