@@ -134,6 +134,14 @@ describe("pure insertion hunks", () => {
   it("inserts after its stated line", () => {
     expect(applyHunks("a\nb\n", parsePatch(diff(1))[0].hunks)).toBe("a\nx\nb\n");
   });
+  it("inserts at the very top for a '-0,0' range", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -0,0 +1,2 @@\n+x\n+y\n";
+    expect(applyPatch(d, new Map([["f", "a\nb\n"]]))[0].after).toBe("x\ny\na\nb\n");
+  });
+  it("keeps a missing final newline when the hunk does not touch the end marker", () => {
+    const d = "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n";
+    expect(applyPatch(d, new Map([["f", "a\nb"]]))[0].after).toBe("a\nc");
+  });
   it("refuses an insertion past the end of the file", () => {
     expect(() => applyHunks("a\nb\n", parsePatch(diff(9))[0].hunks)).toThrow(/does not match/);
   });
