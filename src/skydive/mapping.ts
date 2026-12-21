@@ -32,6 +32,8 @@ export class Mapping {
     for (const [name, v] of [['shotW', shotW], ['shotH', shotH], ['widthPt', widthPt], ['heightPt', heightPt]] as const) {
       if (!(Number.isFinite(v) && v > 0)) throw new RangeError(`Mapping: ${name} must be a positive finite number`);
     }
+    // Origins may be negative (secondary displays) but must be finite, or every mapped point becomes NaN.
+    if (!Number.isFinite(originX) || !Number.isFinite(originY)) throw new RangeError('Mapping: origin must be finite');
   }
 
   static forFrame(frame: FrameInfo): Mapping {

@@ -172,6 +172,8 @@ describe('skydive mapping', () => {
     expect(() => Mapping.forFrame({ width: 0, height: 10 })).toThrow(RangeError);
     expect(() => Mapping.forFrame({ width: 10, height: NaN })).toThrow(RangeError);
     expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: 0, y: 0, widthPt: 0, heightPt: 5, scale: 1 } })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: NaN, y: 0, widthPt: 5, heightPt: 5, scale: 1 } })).toThrow(RangeError);
+    expect(() => new Mapping(10, 10, 0, Infinity, 5, 5)).toThrow(RangeError);
   });
 });
 
