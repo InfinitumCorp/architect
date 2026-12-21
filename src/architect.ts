@@ -1273,7 +1273,7 @@ export function validImages(images: unknown): ImageAttachment[] {
     const o = (img ?? {}) as Record<string, unknown>;
     const mediaType = String(o.mediaType ?? "");
     const base64 = String(o.base64 ?? "").replace(/^data:[^,]*,/, "");
-    if (!IMAGE_TYPES[mediaType]) throw new Error(`image ${i + 1}: use PNG, JPEG, WebP or GIF`);
+    if (!Object.hasOwn(IMAGE_TYPES, mediaType)) throw new Error(`image ${i + 1}: use PNG, JPEG, WebP or GIF`);
     if (!base64 || base64.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) throw new Error(`image ${i + 1} is empty, too large or not base64`);
     return { mediaType, base64 };
   });

@@ -12,3 +12,13 @@ describe("inherited Object.prototype names are not table hits", () => {
     }
   });
 });
+
+describe("image media type validation", () => {
+  it("rejects inherited Object.prototype names as media types", async () => {
+    const { validImages } = await import("../src/architect.js");
+    for (const mediaType of ["constructor", "__proto__", "toString"]) {
+      expect(() => validImages([{ mediaType, base64: "AAAA" }])).toThrow(/use PNG/);
+    }
+    expect(validImages([{ mediaType: "image/png", base64: "AAAA" }])).toHaveLength(1);
+  });
+});
