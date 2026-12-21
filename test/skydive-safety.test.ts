@@ -242,6 +242,9 @@ describe('skydive redact', () => {
     expect(redact('useradd -m bob')).toBe('useradd -m bob');
     expect(redact('ipmitool -I lanplus -H h -U admin -P hunter2secret chassis status')).toBe('ipmitool -I lanplus -H h -U admin -P ' + MARK + ' chassis status');
     expect(redact('ipmitool -H h -U admin -E chassis status')).toBe('ipmitool -H h -U admin -E chassis status');
+    expect(redact('ConvertTo-SecureString "hunter2secret" -AsPlainText -Force')).toBe('ConvertTo-SecureString ' + MARK + ' -AsPlainText -Force');
+    expect(redact('ConvertTo-SecureString -String hunter2secret -AsPlainText -Force')).toBe('ConvertTo-SecureString -String ' + MARK + ' -AsPlainText -Force');
+    expect(redact('$x | ConvertTo-SecureString')).toBe('$x | ConvertTo-SecureString');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
     expect(redact('htpasswd -bc .htpasswd bob hunter2secret')).toBe('htpasswd -bc .htpasswd bob ' + MARK);
