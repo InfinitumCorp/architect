@@ -231,6 +231,9 @@ describe('skydive redact', () => {
     expect(redact('net use Z: \\\\srv\\share hunter2secret /user:bob')).toBe('net use Z: \\\\srv\\share ' + MARK + ' /user:bob');
     expect(redact('net use \\\\srv\\share /user:bob hunter2secret')).toBe('net use \\\\srv\\share /user:bob ' + MARK);
     expect(redact('net use Z: \\\\srv\\share /delete')).toBe('net use Z: \\\\srv\\share /delete');
+    expect(redact('net user bob hunter2secret /add')).toBe('net user bob ' + MARK + ' /add');
+    expect(redact('net user bob /domain')).toBe('net user bob /domain');
+    expect(redact('net user')).toBe('net user');
     expect(redact('winrs -r:h -u:bob -p:hunter2secret dir')).toBe('winrs -r:h -u:bob -p:' + MARK + ' dir');
     expect(redact('openssl enc -k hunter2secret')).toBe('openssl enc -k ' + MARK);
     expect(redact('ssh-keygen -N hunter2secret -f k')).toBe('ssh-keygen -N ' + MARK + ' -f k');
