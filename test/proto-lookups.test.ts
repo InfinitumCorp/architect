@@ -44,3 +44,19 @@ describe("provider config vendor lookup", () => {
     }
   });
 });
+
+describe("openai finish_reason mapping", () => {
+  it("maps inherited Object.prototype finish reasons to end_turn", async () => {
+    const { OpenAICompatBrain } = await import("../src/brains/openai.js");
+    for (const reason of ["constructor", "__proto__", "toString"]) {
+      const f = (async () =>
+        new Response(JSON.stringify({ model: "m", choices: [{ message: { content: "hi" }, finish_reason: reason }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as unknown as typeof fetch;
+      const b = new OpenAICompatBrain({ baseUrl: "http://x/v1", model: "m", fetch: f });
+      const r = await b.turn({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] });
+      expect(r.stop_reason).toBe("end_turn");
+    }
+  });
+});
