@@ -14,6 +14,8 @@ describe('skydive keys', () => {
     expect(normalizeKey('nonsense')).toBeNull();
     expect(parseCombo('cmd+shift+t')).toEqual(['cmd', 'shift', 't']);
     expect(parseCombo('cmd++')).toEqual(['cmd', '+']);
+    expect(parseCombo('cmd + +', 'darwin')).toEqual(['cmd', '+']);
+    expect(parseCombo(' + + ', 'darwin')).toBeNull();
     expect(parseCombo('+')).toBeNull();
     expect(parseCombo('cmd+bogus')).toBeNull();
     expect(KEY_CODES.return).toBe(36);

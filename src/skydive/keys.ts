@@ -53,8 +53,10 @@ export function normalizeKey(name: string, platform: NodeJS.Platform = process.p
 export function parseCombo(combo: string, platform: NodeJS.Platform = process.platform): string[] | null {
   const text = combo.trim();
   if (text === '+') return null;
-  let parts = text.replace(/ /g, '').split('+');
-  if (parts.length && parts[parts.length - 1] === '' && text.endsWith('++')) {
+  const compact = text.replace(/ /g, '');
+  if (compact === '+') return null;
+  let parts = compact.split('+');
+  if (parts.length && parts[parts.length - 1] === '' && compact.endsWith('++')) {
     parts = [...parts.slice(0, -2), '+'];
   }
   const keys: string[] = [];
