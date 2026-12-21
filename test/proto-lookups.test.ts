@@ -22,3 +22,13 @@ describe("image media type validation", () => {
     expect(validImages([{ mediaType: "image/png", base64: "AAAA" }])).toHaveLength(1);
   });
 });
+
+describe("price lookup", () => {
+  it("falls back to default pricing for inherited Object.prototype model names", async () => {
+    const { priceFor, costOf } = await import("../src/usage.js");
+    for (const model of ["constructor", "__proto__", "toString"]) {
+      expect(priceFor(model)).toEqual(priceFor("claude-opus-5-5"));
+      expect(() => costOf({ inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, model)).not.toThrow();
+    }
+  });
+});
