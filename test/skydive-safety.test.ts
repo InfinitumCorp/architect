@@ -183,6 +183,14 @@ describe('skydive mapping', () => {
     expect(m.toShot(10, 5)).toBeNull();
     expect(m.toShot(9.9, 0)).toEqual([9, 0]);
   });
+  it('toShot never returns a pixel index outside the screenshot', () => {
+    const m = Mapping.forFrame({ width: 3, height: 3, display: { displayId: 1, x: 0, y: 0, widthPt: 0.3, heightPt: 0.3, scale: 1 } });
+    const edge = 0.3 - Number.EPSILON / 4; // largest-ish value still < widthPt
+    const r = m.toShot(Math.min(edge, 0.29999999999999993), 0.29999999999999993);
+    expect(r).not.toBeNull();
+    expect(r![0]).toBeLessThanOrEqual(2);
+    expect(r![1]).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('skydive risk reader and gate', () => {

@@ -57,7 +57,11 @@ export class Mapping {
     const lx = gx - this.originX;
     const ly = gy - this.originY;
     if (!(lx >= 0 && lx < this.widthPt && ly >= 0 && ly < this.heightPt)) return null;
-    return [Math.trunc((lx * this.shotW) / this.widthPt), Math.trunc((ly * this.shotH) / this.heightPt)];
+    // Float rounding can push a point just inside the edge up to shotW; clamp to the last valid pixel.
+    return [
+      Math.min(Math.trunc((lx * this.shotW) / this.widthPt), this.shotW - 1),
+      Math.min(Math.trunc((ly * this.shotH) / this.heightPt), this.shotH - 1),
+    ];
   }
 
   scaleDelta(dx: number, dy: number): [number, number] {
