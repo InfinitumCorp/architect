@@ -60,6 +60,15 @@ describe("a server with no token only trusts this computer", () => {
     expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toBeUndefined();
     expect(check({ host: "box:7337", origin: "https://evil.example" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toMatch(/cross-origin/);
   });
+
+  it("keeps refusing cross-site fetches without an Origin even on an open network, and only \"1\" opens it", () => {
+    const open = { ARCHITECT_OPEN_NETWORK: "1" };
+    expect(check({ host: "box:7337", "sec-fetch-site": "cross-site" }, "192.168.1.9", open)).toMatch(/cross-origin/);
+    expect(check({ host: "box:7337", "sec-fetch-site": "same-origin" }, "192.168.1.9", open)).toBeUndefined();
+    for (const v of ["true", "0", "", " 1"]) {
+      expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: v })).toMatch(/this computer/);
+    }
+  });
 });
 
 describe("open server over HTTP", () => {
