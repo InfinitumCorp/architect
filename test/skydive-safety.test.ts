@@ -154,6 +154,12 @@ describe('skydive mapping', () => {
     expect(m.scaleDelta(10, 10)).toEqual([19.2, 21.6]);
     expect(Mapping.forFrame({ width: 10, height: 10 }).toGlobal(0, 0)).toEqual([0.5, 0.5]);
   });
+  it('clamps infinite pixels to the screenshot edge and rejects NaN', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(m.toGlobal(Infinity, -Infinity)).toEqual([9.5, 0.5]);
+    expect(() => m.toGlobal(NaN, 0)).toThrow(RangeError);
+    expect(() => m.toGlobal(0, NaN)).toThrow(RangeError);
+  });
 });
 
 describe('skydive risk reader and gate', () => {

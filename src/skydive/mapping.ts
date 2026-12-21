@@ -35,6 +35,8 @@ export class Mapping {
   }
 
   toGlobal(x: number, y: number): [number, number] {
+    // Math.min/max propagate NaN, which would otherwise reach the pointer as NaN coordinates.
+    if (Number.isNaN(x) || Number.isNaN(y)) throw new RangeError('Mapping.toGlobal: coordinates must not be NaN');
     const cx = Math.min(Math.max(x, 0), this.shotW - 1);
     const cy = Math.min(Math.max(y, 0), this.shotH - 1);
     return [
