@@ -152,3 +152,14 @@ describe("CRLF and whole-content removal", () => {
     expect(() => applyHunks("", parsePatch(`${head}@@ -1 +1 @@\n-a\n+b\n`)[0].hunks)).toThrow(/does not match/);
   });
 });
+
+describe("blank separator lines", () => {
+  it("does not treat a blank line between files as context of the previous hunk", () => {
+    const d = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n\n--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-c\n+d\n";
+    expect(parsePatch(d).map((f) => f.path)).toEqual(["a.txt", "c.txt"]);
+  });
+  it("still reads a blank line inside an incomplete hunk as blank context", () => {
+    const d = "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a\n\n-c\n+d\n";
+    expect(applyHunks("a\n\nc\n", parsePatch(d)[0].hunks)).toBe("a\n\nd\n");
+  });
+});

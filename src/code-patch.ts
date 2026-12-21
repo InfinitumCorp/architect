@@ -69,7 +69,11 @@ export function parsePatch(diff: string): Array<{ path: string; creates: boolean
       if (op !== "-") hunk.noEol = true;
       if (op !== "+") hunk.oldNoEol = true;
     } else if (hunk && line === "") {
-      hunk.lines.push({ op: " ", text: "" });
+      // An empty line is a blank context line (whitespace stripped by an editor) only while the hunk is
+      // still short of its header counts; once complete it is just a separator before the next file.
+      const o = hunk.lines.filter((l) => l.op !== "+").length;
+      const n = hunk.lines.filter((l) => l.op !== "-").length;
+      if (o < hunk.oldCount || n < hunk.newCount) hunk.lines.push({ op: " ", text: "" });
     }
   }
   if (!files.length) throw new Error("the patch has no file headers");
