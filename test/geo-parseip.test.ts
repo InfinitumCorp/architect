@@ -12,4 +12,11 @@ describe("parseIp", () => {
     expect(Array.from(parseIp("fe80::1%eth0")!.bytes.slice(14))).toEqual([0, 1]);
     expect(parseIp("::ffff:1.2.3.4")).toEqual({ family: 4, bytes: Uint8Array.from([1, 2, 3, 4]) });
   });
+  it("maps hex-form and expanded IPv4-mapped addresses to IPv4", () => {
+    const want = { family: 4, bytes: Uint8Array.from([1, 2, 3, 4]) };
+    expect(parseIp("::ffff:102:304")).toEqual(want);
+    expect(parseIp("[::ffff:102:304]")).toEqual(want);
+    expect(parseIp("0:0:0:0:0:ffff:1.2.3.4")).toEqual(want);
+    expect(parseIp("::fffe:102:304")!.family).toBe(6);
+  });
 });
