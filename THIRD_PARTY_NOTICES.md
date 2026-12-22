@@ -596,6 +596,11 @@ unmodified in `third_party/freefall/`.
   Also `safety/egress.py` (`egress.ts`), the sensitive-field lists and `fast_name_ok`/`fast_field` of
   `safety/gate.py` (`fieldGuard.ts`), and `tasks/routines.py` plus `server/routines.py` (`routines.ts`;
   replay runs against an abstract host interface instead of the Python brain object).
+  Also `types.py` (`types.ts`), `act/events.py` and `act/executor.py` (`act/events.ts`, `act/executor.ts`;
+  input backend is an interface, dry-run backend records events), and the pure helpers of
+  `server/dispatch.py` and `server/session.py` (`server/dispatch.ts`, `server/session.ts`, `server/png.ts`;
+  `copy` crops encode PNG with node:zlib from a decoded RGB raster supplied by the caller, and the
+  long-lived WebSocket Session class stays with the app server).
   - Source: https://github.com/walidboulanouar/freefall
   - License: MIT (`third_party/freefall/LICENSE.walidboulanouar-freefall`)
   - Copyright (c) 2026 Freefall contributors
