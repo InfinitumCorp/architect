@@ -361,7 +361,7 @@ describe('server/session: helpers', () => {
   });
 
   it('failureMessage covers every ending without echoing secrets', () => {
-    expect(failureMessage({ status: 'error', error: 'bad key sk-ant-123456789012345678901234567890' })).toMatch(/^Task failed/);
+    expect(failureMessage({ status: 'error', error: 'bad key ' + ['sk', 'test', '0'.repeat(24)].join('-') })).toMatch(/^Task failed/);
     expect(failureMessage({ status: 'error', error: 'nope', failedModel: 'OpenAI' })).toBe('Model call failed (OpenAI): nope');
     expect(failureMessage({ status: 'max_turns', turns: 1 })).toBe('Stopped after 1 turn without finishing');
     expect(failureMessage({ status: 'max_turns', turns: 3 })).toBe('Stopped after 3 turns without finishing');
