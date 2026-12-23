@@ -7,7 +7,7 @@
  */
 import { blipDelay, nextStep, unreadableReply } from './providers/types.js';
 
-export interface RunResult {
+export interface LoopResult {
   status: 'done' | 'stopped' | 'timeout' | 'error' | 'max_turns' | 'asked' | 'unverified';
   summary: string;
   error: string | null;
@@ -64,12 +64,12 @@ export interface RunDeps {
 
 const errText = (e: unknown, limit = 300) => `${(e as Error)?.name ?? 'Error'}: ${String((e as Error)?.message ?? e)}`.slice(0, limit);
 
-export async function runLoop(d: RunDeps): Promise<RunResult> {
+export async function runLoop(d: RunDeps): Promise<LoopResult> {
   const print = d.print ?? (() => {});
   const log = d.log ?? (() => {});
   const sleep = d.sleep ?? ((s: number) => new Promise<void>((r) => setTimeout(r, s * 1000)));
   const cfg = d.cfg;
-  const result: RunResult = { status: 'max_turns', summary: '', error: null, turns: 0, commands: 0, verifiedP: null };
+  const result: LoopResult = { status: 'max_turns', summary: '', error: null, turns: 0, commands: 0, verifiedP: null };
   const start = d.now();
   let turn = 0;
   let reread = false;
