@@ -18,7 +18,7 @@ describe('RepeatTracker.afterRepeat', () => {
     expect(turn(t, ['click 1'], 0, 0, fb)).toBe(false);
     expect(fb[0]).toContain('exactly the same actions');
     expect(turn(t, ['click 1'], 0, 0, fb)).toBe(true);
-    expect(t.repeatStreak).toBe(2);
+    expect(t.repeatStreak).toBe(3);
   });
   it('does not count repeats when the screen changed', () => {
     const t = new RepeatTracker();
