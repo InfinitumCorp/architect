@@ -50,3 +50,4 @@ export * as framesHeld from './framesHeld.js';
 export * from './inspect.js';
 export * from './turn.js';
 export * from './run.js';
+export * from './agent.js';
