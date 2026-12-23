@@ -379,7 +379,7 @@ export class OpenAICompatBrain implements Brain {
       }
       content.push({ type: "tool_use", id: call.id || `call_${content.length}`, name: call.function.name, input } as unknown as ContentBlock);
     }
-    const stop = content.some((c) => c.type === "tool_use") ? "tool_use" : (STOP[choice.finish_reason ?? ""] ?? "end_turn");
+    const stop = content.some((c) => c.type === "tool_use") ? "tool_use" : ((Object.hasOwn(STOP, choice.finish_reason ?? "") ? STOP[choice.finish_reason!] : undefined) ?? "end_turn");
     return { content, stop_reason: stop, usage, model };
   }
 }

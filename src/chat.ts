@@ -28,6 +28,13 @@ export const MODES = {
 } as const;
 export type ModeKey = keyof typeof MODES;
 
+/** The mode named by a slash command ("/plan" -> "plan"); inherited names like "/constructor" are not modes. */
+export function modeFromCommand(cmd: string): ModeKey | undefined {
+  if (!cmd.startsWith("/")) return undefined;
+  const key = cmd.slice(1).toLowerCase();
+  return Object.hasOwn(MODES, key) ? (key as ModeKey) : undefined;
+}
+
 const HELP = `${C.bold}Commands${C.off}
   /plan /ask /auto /rehearse   switch mode
   /model [id]                  show or pick the model
@@ -190,9 +197,9 @@ export async function chat(opts: ChatOptions): Promise<void> {
         return true;
       }
     }
-    const key = cmd!.slice(1).toLowerCase();
-    if (cmd!.startsWith("/") && key in MODES) {
-      mode = key as ModeKey;
+    const picked = modeFromCommand(cmd!);
+    if (picked) {
+      mode = picked;
       const rest = args.join(" ");
       console.log(`${C.dim}Mode: ${MODES[mode].name} (${MODES[mode].hint})${C.off}\n`);
       if (rest) await perform(rest).catch(report);

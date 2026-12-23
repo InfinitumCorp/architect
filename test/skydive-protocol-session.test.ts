@@ -120,6 +120,8 @@ describe('skydive session dispatch', () => {
     expect(() => routineCatalog({ routines: [{ name: 'a', plan }, { name: ' A ', plan }] })).toThrow(/already used by routine 1/);
     expect(() => routineCatalog({ routines: [{ name: 'a' }] })).toThrow(/exactly name and plan/);
     expect(() => routineCatalog({ routines: [{ name: 'x'.repeat(81), plan }] })).toThrow(/at most 80/);
+    expect(() => routineCatalog({ routines: [{ name: 'a\u200Bb', plan }] })).toThrow(/printable/);
+    expect(() => routineCatalog({ routines: [{ name: 'a\u2028b', plan }] })).toThrow(/printable/);
     expect(() => routineCatalog({ routines: [{ name: 'a', plan: {} }] })).toThrow(/list of steps/);
     expect(routineCatalog({ routines: [] }).size).toBe(0);
   });

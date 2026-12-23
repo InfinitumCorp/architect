@@ -55,6 +55,24 @@ describe('config', () => {
     expect(() => checkBaseUrl('x', 'http://localhost:11434/v1', {})).not.toThrow();
     expect(isLoopback('[::1]')).toBe(true);
     expect(isLoopback('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopback(new URL('http://[::ffff:127.0.0.1]:8000').hostname)).toBe(true);
+    expect(isLoopback('0:0:0:0:0:0:0:1')).toBe(true);
+    expect(isLoopback('0:0:0:0:0:0:0:2')).toBe(false);
+    expect(isLoopback('::ffff:7f00:1')).toBe(true);
+    expect(isLoopback('::ffff:808:808')).toBe(false);
+    expect(isLoopback('0:0:0:0:0:ffff:7f00:1')).toBe(true);
+    expect(isLoopback('0:0:0:0:0:ffff:127.0.0.1')).toBe(true);
+    expect(isLoopback('0:0:0:0:0:ffff:808:808')).toBe(false);
+    expect(isLoopback('0::1')).toBe(true);
+    expect(isLoopback('::0:1')).toBe(true);
+    expect(isLoopback('::ffff:7f00:0001')).toBe(true);
+    expect(isLoopback('::2')).toBe(false);
+    expect(isLoopback('::1%lo')).toBe(true);
+    expect(isLoopback('::ffff:7f00:1%eth0')).toBe(true);
+    expect(isLoopback('fe80::1%1')).toBe(false);
+    expect(isLoopback('::FFFF:127.0.0.1')).toBe(true);
+    expect(isLoopback('LOCALHOST.')).toBe(true);
+    expect(isLoopback('127.999.0.1')).toBe(false);
     expect(isLoopback('example.com')).toBe(false);
   });
   it('registry rejects unknown vendors and missing models', () => {

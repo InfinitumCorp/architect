@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  unquote,
   normalizeKey, parseCombo, flagsFor, MODIFIERS, KEY_CODES,
-  parseLine, parseAll, LineParser, isCommand, gridToPx, modelSpace, linkError, NORM1000, quote,
+  parseLine, parseAll, LineParser, isCommand, gridToPx, gridLenToPx, modelSpace, linkError, NORM1000, quote,
   describeCommand, elementDescribe,
 } from '../src/skydive/index.js';
 
@@ -14,6 +15,8 @@ describe('skydive keys', () => {
     expect(normalizeKey('nonsense')).toBeNull();
     expect(parseCombo('cmd+shift+t')).toEqual(['cmd', 'shift', 't']);
     expect(parseCombo('cmd++')).toEqual(['cmd', '+']);
+    expect(parseCombo('cmd + +', 'darwin')).toEqual(['cmd', '+']);
+    expect(parseCombo(' + + ', 'darwin')).toBeNull();
     expect(parseCombo('+')).toBeNull();
     expect(parseCombo('cmd+bogus')).toBeNull();
     expect(KEY_CODES.return).toBe(36);
@@ -213,6 +216,8 @@ describe('skydive command grammar', () => {
     expect((parseLine('type #3 hi', { elements: table }) as any).reason).toMatch(/quoted text/);
     expect(elementDescribe({ role: 'AXTextField', ancestor: 'Form' })).toBe('textfield in "Form"');
     expect(quote('a"b')).toBe('"a\\"b"');
+    expect(quote('a\rb')).toBe('"a\\rb"');
+    expect(unquote(quote('a\r\nb\t'))).toBe('a\r\nb\t');
   });
   it('rejects malformed mailto query strings and header injection', () => {
     for (const u of ['mailto:a@b.com?&subject=x', 'mailto:a@b.com?subject=x&', 'mailto:a@b.com?=x', 'mailto:a@b.com?subject', 'mailto:a@b.com?subject=x%0D%0ABcc:c@d.com']) {
@@ -284,6 +289,8 @@ describe('skydive command grammar', () => {
   it('converts the 0-1000 grid to frame pixels', () => {
     expect(gridToPx(500, 800)).toBe(400);
     expect(gridToPx(2000, 800)).toBe(799);
+    expect(gridToPx(NaN, 800)).toBe(0);
+    expect(gridLenToPx(NaN, 800)).toBe(1);
     const [c] = parseAll('click 500 500\nscroll 500 500 0 -3\ninspect 0 0 500 500', { width: 800, height: 400, space: NORM1000 }) as any[];
     expect(c.args).toMatchObject({ x: 400, y: 200 });
     expect(c.raw).toBe('click 400 200 left');

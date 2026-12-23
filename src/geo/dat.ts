@@ -104,7 +104,14 @@ export function parseIp(input: string): { family: 4 | 6; bytes: Uint8Array } | n
   const mapped = host.startsWith("::ffff:") ? host.slice("::ffff:".length) : "";
   if (mapped && isIP(mapped) === 4) return { family: 4, bytes: ipv4Bytes(mapped) };
   if (isIP(host) === 4) return { family: 4, bytes: ipv4Bytes(host) };
-  if (isIP(host) === 6) return { family: 6, bytes: ipv6Bytes(host) };
+  if (isIP(host) === 6) {
+    const bytes = ipv6Bytes(host);
+    // IPv4-mapped (::ffff:0:0/96) in any spelling, e.g. the hex form URL hostnames normalize to.
+    if (bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
+      return { family: 4, bytes: bytes.slice(12) };
+    }
+    return { family: 6, bytes };
+  }
   return null;
 }
 
@@ -112,7 +119,15 @@ function ipv4Bytes(ip: string): Uint8Array {
   return Uint8Array.from(ip.split(".").map((p) => Number(p)));
 }
 
-function ipv6Bytes(ip: string): Uint8Array {
+function ipv6Bytes(input: string): Uint8Array {
+  let ip = input.split("%")[0]!;
+  // Expand a trailing dotted IPv4 (e.g. 64:ff9b::1.2.3.4) into two hex groups.
+  const dot = ip.lastIndexOf(".");
+  if (dot >= 0) {
+    const cut = ip.lastIndexOf(":", dot) + 1;
+    const q = ip.slice(cut).split(".").map((p) => Number(p));
+    ip = ip.slice(0, cut) + ((q[0]! << 8) | q[1]!).toString(16) + ":" + ((q[2]! << 8) | q[3]!).toString(16);
+  }
   const [head, tail] = ip.split("::");
   const left = head ? head.split(":").filter(Boolean) : [];
   const right = tail ? tail.split(":").filter(Boolean) : [];

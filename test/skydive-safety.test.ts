@@ -68,6 +68,14 @@ describe('skydive stream guard', () => {
     expect(g.text).toBe('click 1 2x\nmove 2 2\n');
     expect(g.missing).toBe(0);
   });
+  it('diverges on a non-integer or non-finite offset or attempt', () => {
+    for (const d of [new Delta('x', NaN), new Delta('x', 0.5), new Delta('x', Infinity), new Delta('x', 0, NaN)]) {
+      const g = new StreamGuard();
+      expect(g.feed(d)).toBe('');
+      expect(g.diverged).toMatch(/non-integer/);
+      expect(g.text).toBe('');
+    }
+  });
   it('a restarted attempt passes only new text and diverges on a different plan', () => {
     const g = new StreamGuard();
     g.feed(new Delta('click 1 2\n', 0, 0));
@@ -104,6 +112,24 @@ describe('skydive kill switch', () => {
     expect(k.reason).toBe('Esc pressed twice');
     k.trigger('other');
     expect(k.reason).toBe('Esc pressed twice');
+  });
+  it('treats the window boundary as inclusive and ignores a backwards clock', () => {
+    const k = new KillSwitch(1);
+    expect(k.onEscape(5)).toBe(false);
+    expect(k.onEscape(4)).toBe(false); // clock went backwards: re-arm, no stop
+    expect(k.onEscape(5)).toBe(true); // exactly windowS after the re-armed press
+  });
+  it('recovers from a NaN timestamp and keeps a manual trigger reason', () => {
+    const k = new KillSwitch();
+    expect(k.onEscape(NaN)).toBe(false);
+    expect(k.onEscape(1)).toBe(false);
+    expect(k.stopped).toBe(false);
+    expect(k.onEscape(1.5)).toBe(true);
+    const m = new KillSwitch();
+    m.trigger('manual');
+    expect(m.onEscape(1)).toBe(false);
+    expect(m.onEscape(1.2)).toBe(true);
+    expect(m.reason).toBe('manual');
   });
 });
 
@@ -154,6 +180,43 @@ describe('skydive mapping', () => {
     expect(m.scaleDelta(10, 10)).toEqual([19.2, 21.6]);
     expect(Mapping.forFrame({ width: 10, height: 10 }).toGlobal(0, 0)).toEqual([0.5, 0.5]);
   });
+  it('clamps infinite pixels to the screenshot edge and rejects NaN', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(m.toGlobal(Infinity, -Infinity)).toEqual([9.5, 0.5]);
+    expect(() => m.toGlobal(NaN, 0)).toThrow(RangeError);
+    expect(() => m.toGlobal(0, NaN)).toThrow(RangeError);
+  });
+  it('rejects non-finite deltas in scaleDelta', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(() => m.scaleDelta(NaN, 1)).toThrow(RangeError);
+    expect(() => m.scaleDelta(1, NaN)).toThrow(RangeError);
+    expect(() => m.scaleDelta(Infinity, 1)).toThrow(RangeError);
+    expect(() => m.scaleDelta(1, -Infinity)).toThrow(RangeError);
+    expect(m.scaleDelta(2, 3)).toEqual([2, 3]);
+  });
+  it('rejects degenerate frame/display dimensions', () => {
+    expect(() => Mapping.forFrame({ width: 0, height: 10 })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: NaN })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: 0, y: 0, widthPt: 0, heightPt: 5, scale: 1 } })).toThrow(RangeError);
+    expect(() => Mapping.forFrame({ width: 10, height: 10, display: { displayId: 1, x: NaN, y: 0, widthPt: 5, heightPt: 5, scale: 1 } })).toThrow(RangeError);
+    expect(() => new Mapping(10, 10, 0, Infinity, 5, 5)).toThrow(RangeError);
+  });
+  it('toShot returns null for non-finite or out-of-range global points', () => {
+    const m = Mapping.forFrame({ width: 10, height: 10 });
+    expect(m.toShot(NaN, 1)).toBeNull();
+    expect(m.toShot(1, Infinity)).toBeNull();
+    expect(m.toShot(-Infinity, 1)).toBeNull();
+    expect(m.toShot(10, 5)).toBeNull();
+    expect(m.toShot(9.9, 0)).toEqual([9, 0]);
+  });
+  it('toShot never returns a pixel index outside the screenshot', () => {
+    const m = Mapping.forFrame({ width: 3, height: 3, display: { displayId: 1, x: 0, y: 0, widthPt: 0.3, heightPt: 0.3, scale: 1 } });
+    const edge = 0.3 - Number.EPSILON / 4; // largest-ish value still < widthPt
+    const r = m.toShot(Math.min(edge, 0.29999999999999993), 0.29999999999999993);
+    expect(r).not.toBeNull();
+    expect(r![0]).toBeLessThanOrEqual(2);
+    expect(r![1]).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('skydive risk reader and gate', () => {
@@ -165,6 +228,9 @@ describe('skydive risk reader and gate', () => {
     expect(risky('Ѕеnd')).toBe(true);
     expect(risky('Enviar')).toBe(true);
     expect(risky('发送')).toBe(true);
+    expect(risky('Sen\u{E0041}d')).toBe(true); // tag character
+    expect(risky('Sen\u2028d')).toBe(true);
+    expect(risky('De\u{E0100}lete')).toBe(true); // variation selector supplement
     expect(risky('Open settings')).toBe(false);
     expect(risky('postcard payload spending')).toBe(false);
     expect(normalize('ＡＢＣ')).toBe('abc');

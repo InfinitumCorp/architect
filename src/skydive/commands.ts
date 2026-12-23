@@ -73,7 +73,7 @@ export const isCommand = (p: Parsed): p is Command => 'verb' in p;
 export const asWritten = (c: Command): string => c.source || c.raw;
 
 export function quote(text: string): string {
-  const s = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+  const s = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
   return `"${s}"`;
 }
 
@@ -148,7 +148,7 @@ export function unquote(text: string): string {
       const ch = body[i];
       if (ch === '\\' && i + 1 < body.length) {
         const nxt = body[i + 1];
-        const map: Record<string, string> = { n: '\n', t: '\t', '"': '"', "'": "'", '\\': '\\' };
+        const map: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', "'": "'", '\\': '\\' };
         out.push(map[nxt] ?? '\\' + nxt);
         i += 2;
         continue;
@@ -430,11 +430,12 @@ export type CoordinateSpace = (typeof COORDINATE_SPACES)[number];
 export const GRID = 1000;
 
 export function gridToPx(value: number, size: number): number {
-  const v = Math.max(0, Math.min(GRID - 1, value));
+  const v = Number.isNaN(value) ? 0 : Math.max(0, Math.min(GRID - 1, value));
   return Math.max(0, Math.min(size - 1, Math.trunc((v / GRID) * size)));
 }
 export function gridLenToPx(value: number, size: number): number {
-  return Math.max(1, pyRound((Math.max(0, Math.min(GRID, value)) / GRID) * size));
+  const v = Number.isNaN(value) ? 0 : Math.max(0, Math.min(GRID, value));
+  return Math.max(1, pyRound((v / GRID) * size));
 }
 
 /** Canonical line for a pointer command (used after a coordinate change). */

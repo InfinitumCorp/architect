@@ -204,4 +204,18 @@ describe('skydive egress', () => {
     expect(egress.sttIsLocal('whisper-local:base', settings())).toBe(true);
     expect(egress.sttIsLocal('openai:whisper-1', settings())).toBe(false);
   });
+  it('allow-list matching is exact on vendor, ignores blank entries, and a pinned model does not allow others', () => {
+    const s = settings({ allowedProviders: ['  ', 'openai:gpt-5'] });
+    expect(egress.check('provider', 'openai:gpt-5', s)).toBe('openai:gpt-5');
+    expect(() => egress.check('provider', 'openai:gpt-4', s)).toThrow(/not allowed/);
+    expect(() => egress.check('provider', '   ', s)).toThrow(/invalid provider/);
+    expect(() => egress.check('provider', 'openrouterx:foo', settings())).toThrow(/not allowed/); // prefix is not a match
+  });
+  it('sttIsLocal honours localSpeech and loopback openai-compatible, but not a remote one', () => {
+    expect(egress.sttIsLocal('off', settings())).toBe(true);
+    expect(egress.sttIsLocal('parakeet:v3', settings())).toBe(false);
+    expect(egress.sttIsLocal('parakeet:v3', settings({ localSpeech: new Set(['parakeet:v3']) }))).toBe(true);
+    const remote = settings({}, { FREEFALL_OPENAI_COMPATIBLE_BASE_URL: 'https://api.example.com/v1' });
+    expect(egress.sttIsLocal('openai-compatible:m', remote)).toBe(false);
+  });
 });

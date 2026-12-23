@@ -26,7 +26,7 @@ export class OntologyRegistry {
     if (!def.name || !/^[A-Z][a-zA-Z0-9]*$/.test(def.name)) {
       throw new Error(`Invalid ObjectType name: ${def.name}. Must be PascalCase.`);
     }
-    if (!def.primaryKey || !def.properties[def.primaryKey]) {
+    if (!def.primaryKey || !Object.hasOwn(def.properties, def.primaryKey)) {
       throw new Error(`PrimaryKey '${def.primaryKey}' must be defined in properties.`);
     }
     if (def.version < 1) {

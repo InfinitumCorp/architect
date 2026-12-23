@@ -796,8 +796,9 @@ ${knowledgePrompt(known)}`;
       const results: ToolResultBlockParam[] = [];
       for (const use of uses) {
         const input = (use.input ?? {}) as Record<string, unknown>;
-        if (CONTROL_TOOLS[use.name] && allowed.has(use.name)) {
-          if (CONTROL_TOOLS[use.name]!.terminal) {
+        const control = Object.hasOwn(CONTROL_TOOLS, use.name) ? CONTROL_TOOLS[use.name] : undefined;
+        if (control && allowed.has(use.name)) {
+          if (control.terminal) {
             if (use.name === "step_complete" && specs.length && actions === 0 && earlyFinishRefusals < 2) {
               earlyFinishRefusals++;
               results.push({
@@ -1261,7 +1262,7 @@ const INSTRUMENT_ALIASES: Record<string, string> = {
  * project workspace when it names none. Without tools a step can only claim it did the work.
  */
 export function stepInstruments(names: string[], installed: Set<string>): string[] {
-  const out = [...new Set(names.map((n) => (installed.has(n) ? n : INSTRUMENT_ALIASES[n.toLowerCase()] ?? n)))].filter((n) => installed.has(n));
+  const out = [...new Set(names.map((n) => (installed.has(n) ? n : Object.hasOwn(INSTRUMENT_ALIASES, n.toLowerCase()) ? INSTRUMENT_ALIASES[n.toLowerCase()]! : n)))].filter((n) => installed.has(n));
   return out.length || !installed.has("workspace") ? out : ["workspace"];
 }
 
@@ -1273,7 +1274,7 @@ export function validImages(images: unknown): ImageAttachment[] {
     const o = (img ?? {}) as Record<string, unknown>;
     const mediaType = String(o.mediaType ?? "");
     const base64 = String(o.base64 ?? "").replace(/^data:[^,]*,/, "");
-    if (!IMAGE_TYPES[mediaType]) throw new Error(`image ${i + 1}: use PNG, JPEG, WebP or GIF`);
+    if (!Object.hasOwn(IMAGE_TYPES, mediaType)) throw new Error(`image ${i + 1}: use PNG, JPEG, WebP or GIF`);
     if (!base64 || base64.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) throw new Error(`image ${i + 1} is empty, too large or not base64`);
     return { mediaType, base64 };
   });

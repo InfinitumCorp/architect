@@ -33,4 +33,16 @@ describe("server robustness", () => {
     }
     expect((await fetch(`${base}/v1/runs?limit=1`, { headers: auth })).status).toBe(200);
   });
+
+  it("does not treat inherited Object.prototype names as /podium assets", async () => {
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      const r = await fetch(`${base}/podium/${name}`);
+      expect(r.status, name).not.toBe(200);
+      expect(r.status, name).toBeLessThan(500);
+      await r.body?.cancel();
+    }
+    const ok = await fetch(`${base}/podium/app.js`);
+    expect(ok.status).toBe(200);
+    await ok.body?.cancel();
+  });
 });

@@ -24,7 +24,7 @@ const PRICES: Record<string, [number, number, number, number]> = {
 };
 
 export function priceFor(model: string): [number, number, number, number] {
-  return PRICES[model] ?? PRICES["claude-opus-5-5"]!;
+  return (Object.hasOwn(PRICES, model) ? PRICES[model] : undefined) ?? PRICES["claude-opus-5-5"]!;
 }
 
 export function emptyUsage(): RunUsage {

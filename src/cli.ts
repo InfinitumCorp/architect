@@ -358,7 +358,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     browserBackend === "playwright-mcp" ? await PlaywrightMcpInstrument.start(browserOpts) : undefined;
 
   const sessionMode = (values.mode ?? "ask") as ModeKey;
-  if (session && !(sessionMode in MODES)) throw new Error(`--mode must be one of ${Object.keys(MODES).join(", ")}`);
+  if (session && !Object.hasOwn(MODES, sessionMode)) throw new Error(`--mode must be one of ${Object.keys(MODES).join(", ")}`);
   const folder = path.resolve(values.workspace ?? ".");
   if (session) await ignoreDataDir(path.resolve(values.data ?? ".architect"));
 

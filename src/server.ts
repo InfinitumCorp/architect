@@ -371,7 +371,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
         "app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8",
         "icon.svg": "image/svg+xml", "manifest.webmanifest": "application/manifest+json",
       };
-      if (req.method === "GET" && parts.length === 2 && parts[0] === "podium" && assets[parts[1]]) {
+      if (req.method === "GET" && parts.length === 2 && parts[0] === "podium" && Object.hasOwn(assets, parts[1])) {
         const data = await readFile(path.join(here, "..", "podium", parts[1]));
         res.writeHead(200, { "content-type": assets[parts[1]] });
         res.end(data);

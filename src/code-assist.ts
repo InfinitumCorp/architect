@@ -526,6 +526,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export async function findReferences(code: CodebaseService, name: string, max = 200): Promise<{ name: string; references: Reference[]; truncated: boolean }> {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error("name must be a single identifier");
+  max = Number.isFinite(max) ? Math.min(Math.max(Math.floor(max), 1), 1000) : 200;
   const ignored = await aiIgnored(code.root);
   const hits = (await code.search(`\\b${escapeRe(name)}\\b`, { regex: true, ignoreCase: false, max: max * 3 + 50 })).filter((h) => !ignored(h.path));
   const cache = new Map<string, Set<number>>();

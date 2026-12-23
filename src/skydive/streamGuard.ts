@@ -41,6 +41,9 @@ export class StreamGuard {
       this.got += chunk;
       return this.emit();
     }
+    if (!Number.isInteger(chunk.offset) || !Number.isInteger(chunk.attempt)) {
+      return this.stop('a chunk with a non-integer offset or attempt');
+    }
     if (chunk.attempt < this.attempt) {
       this.repeats++;
       return '';

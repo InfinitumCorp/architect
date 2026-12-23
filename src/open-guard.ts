@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
+import { isLoopback } from "./skydive/providers/config.js";
 
 /**
  * Protects a server that has neither a machine token nor Cumulus ID owners. Such a server trusts
@@ -32,7 +33,7 @@ export function openRequestProblem(
 }
 
 export function isLoopbackAddress(address: string): boolean {
-  return address === "::1" || /^(::ffff:)?127\.\d+\.\d+\.\d+$/i.test(address);
+  return isIP(address) !== 0 && isLoopback(address);
 }
 
 /** The page's own server, or a browser extension (which the person installed and granted this host). */
@@ -47,6 +48,10 @@ function sameOrigin(origin: string, host: string): boolean {
 
 /** A Host header that DNS cannot point somewhere else: localhost or a literal IP address. */
 function isLocalName(host: string): boolean {
-  const name = (host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.split(":")[0]!).toLowerCase();
+  const close = host.indexOf("]");
+  if (host.startsWith("[") && close < 0) return false; // unterminated bracket: not a valid Host
+  if (host.startsWith("[") && !/^(:\d*)?$/.test(host.slice(close + 1))) return false; // "[::1]evil.com": junk after the bracket
+  if (!host.startsWith("[") && !/^[^:]*(:\d*)?$/.test(host)) return false; // "localhost:80:x", "localhost:abc": malformed port
+  const name = (host.startsWith("[") ? host.slice(1, close) : host.split(":")[0]!).toLowerCase().replace(/\.$/, "");
   return name === "localhost" || name.endsWith(".localhost") || isIP(name) !== 0;
 }
