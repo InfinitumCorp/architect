@@ -7,7 +7,7 @@
  * will leave the pointer, keyboard focus and held keys, so this tracks that
  * planned state; call plan() once per command, in command order.
  */
-import { asWritten, Command, Element, elementName, MAX_LABEL_CHARS, quote } from './commands.js';
+import { asWritten, Command, Element, elementName, elementRole, MAX_LABEL_CHARS, quote } from './commands.js';
 import { keepsApp, movesFocus, TEXT_ROLES } from './loopRules.js';
 
 export const FOCUS_KEYS: ReadonlySet<string> = new Set(['return', 'space']);
@@ -74,6 +74,15 @@ export class PlanTracker {
       if (f) out.push(f);
     }
     return out;
+  }
+
+  /** For a pixel click, the smallest element under the point (`button "Delete"`), for the safety gate; "" otherwise. */
+  under(cmd: Command): string {
+    if (!this.table || (cmd.verb !== 'click' && cmd.verb !== 'double') || !('x' in cmd.args)) return '';
+    const el = this.hit(cmd.args.x, cmd.args.y);
+    if (!el) return '';
+    const name = elementName(el);
+    return `${elementRole(el)}${name ? ' ' + quote(name.slice(0, 80)) : ''}`;
   }
 
   /** `point X Y` on a table element becomes `point #N` so the client flies to the element's exact frame. */
