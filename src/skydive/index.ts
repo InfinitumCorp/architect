@@ -47,3 +47,4 @@ export * from './planTracker.js';
 export * as frameChange from './frameChange.js';
 export * as turnRules from './turnRules.js';
 export * as framesHeld from './framesHeld.js';
+export * from './inspect.js';
