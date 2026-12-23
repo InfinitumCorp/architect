@@ -47,6 +47,41 @@ export class RepeatTracker {
     const prev = this.prevActions.slice(0, i + 1);
     return prev.length === this.turnActions.length && prev.every((v, k) => v === this.turnActions[k]);
   }
+
+  /** Number of actions skipped as a repeat this turn (loop.py _repeat_blocked). */
+  repeatBlocked = 0;
+
+  /**
+   * After a turn: update the streak and warn on the first repeat (loop.py
+   * Brain._after_repeat). Returns true when every action was skipped, i.e. the
+   * run is stuck. A repeat counts only when the screen did not change.
+   */
+  afterRepeat(changes0: number | null, changesNow: number, feedback: string[]): boolean {
+    const acts = this.turnActions;
+    if (acts.length === 0) return false;
+    const moved = changes0 !== null && changesNow > changes0;
+    const same = acts.length === this.prevActions.length && acts.every((v, k) => v === this.prevActions[k]);
+    if (same && !moved) this.repeatStreak += 1;
+    else this.repeatStreak = 0;
+    this.prevActions = [...acts];
+    if (this.repeatBlocked && this.repeatBlocked === acts.length) {
+      this.repeatStreak += 1;
+      return true;
+    }
+    if (this.repeatStreak === 1) {
+      feedback.push(
+        'You wrote exactly the same actions as last turn: ' + acts.join('; ') + '. They did not finish ' +
+          'the task. Do something different, or say what is blocking you. The same actions again will be skipped.',
+      );
+    }
+    return false;
+  }
+
+  /** Reset per-turn state at the start of a turn. */
+  startTurn(): void {
+    this.turnActions = [];
+    this.repeatBlocked = 0;
+  }
 }
 
 function numRect(v: unknown): [number, number, number, number] | null {
