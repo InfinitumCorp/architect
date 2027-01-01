@@ -966,7 +966,7 @@
     try {
       const bytes = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const s = JSON.parse(new TextDecoder().decode(bytes));
-      if (s.token && s.until > Date.now()) sessionStorage.setItem("cumulus-id/cndctr/", JSON.stringify({ token: s.token, profile: s.profile || null, until: s.until }));
+      if (s.token && s.until > Date.now()) sessionStorage.setItem("cumulus-id:architect", JSON.stringify({ token: s.token, profile: s.profile || null, until: s.until }));
     } catch {}
   })();
   try { localStorage.removeItem("conductor.token"); } catch {} // the old pasted API token is no longer used

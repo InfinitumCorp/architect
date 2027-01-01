@@ -8,7 +8,7 @@
  * installs two things:
  *   1. the `conductor` skill (SKILL.md): when and how OpenClaw should delegate coding work;
  *   2. the `conductor` MCP server in OpenClaw's registry (`openclaw mcp add`), which runs
- *      `conductor mcp` and talks to an Conductor server (`conductor serve`, or rchtch.app).
+ *      `conductor mcp` and talks to a Conductor server (`conductor serve`, or rchtch.app).
  *
  * Approvals stay with people: the MCP server cannot approve Conductor's risky actions, so a
  * chat assistant can never wave through its own pushes, deploys or deletions.

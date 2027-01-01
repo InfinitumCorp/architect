@@ -35,7 +35,7 @@ export interface UnsafeSql {
  */
 export function postgresCaller(sql: UnsafeSql): RpcCaller {
   return async (fn, args) => {
-    if (!CONDUCTOR_FNS.has(fn)) throw new Error(`not an Conductor function: ${fn}`);
+    if (!CONDUCTOR_FNS.has(fn)) throw new Error(`not a Conductor function: ${fn}`);
     const names = Object.keys(args);
     for (const n of names) if (!/^p_[a-z0-9_]+$/.test(n)) throw new Error(`bad argument name ${n}`);
     const params = names.map((n) => {

@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Cleartext is allowed so the app can reach an Conductor server on this phone (adb reverse) or the local network. -->
+    <!-- Cleartext is allowed so the app can reach a Conductor server on this phone (adb reverse) or the local network. -->
     <application
         android:name=".ConductorApp"
         android:label="Conductor"

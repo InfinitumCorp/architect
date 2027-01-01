@@ -79,7 +79,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   server.registerTool(
     "conductor_run",
     {
-      title: "Start an Conductor run",
+      title: "Start a Conductor run",
       description:
         "Give Conductor, a coding agent, a task in plain language: fix a bug, build a feature, write tests, review or explain code, " +
         "or drive a browser. It plans the work, edits and runs code in its workspace, and verifies the result. " +

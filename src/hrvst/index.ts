@@ -5,7 +5,7 @@ export type { ObservationStatus, PlaceClass } from "./types.js";
 import type { Run } from "../types.js";
 
 /**
- * Classify an Conductor run into an HRVST place class from its goal. Coding and browser tasks are
+ * Classify a Conductor run into an HRVST place class from its goal. Coding and browser tasks are
  * ordinary public work ("field"); a task that clearly concerns a restricted or military context is
  * classified so the restricted-place and no-military rules apply to its observation.
  */

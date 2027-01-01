@@ -91,7 +91,7 @@
 - Cognito: no sign-in surface names it; test/store-rules.test.ts enforces this. Only server-side rejection tests of Cognito-issued tokens remain (test/cid.test.ts, test/extension.test.ts).
 - [HRVST] usage: web/hrvst-usage.js is byte-identical to HRVST's src/collector/hrvst-usage.js. src/hrvst-usage.ts relays through this server with the person's Cumulus ID bearer and stays idle until HRVST_USAGE_ENDPOINT is set (no production host invented). Always on, no opt-in switch.
 - AdMob: AdsConfig wired (ADS_ENABLED = true) with CONDUCTOR's in-repo app and banner IDs; the interstitial uses the official Google TEST ID, marked TEST.
-- Android manifest keeps `usesCleartextTraffic="true"` on purpose: the app reaches an Conductor server on the phone (adb reverse) or the local network. Tightening it for release is a product decision for William, not changed here.
+- Android manifest keeps `usesCleartextTraffic="true"` on purpose: the app reaches a Conductor server on the phone (adb reverse) or the local network. Tightening it for release is a product decision for William, not changed here.
 - Consent gate (STORE-LAUNCH-RULES §5): still pending William's decision. No HRVST code removed or weakened.
 - Gate: tsc --noEmit clean; vitest 82 files passed, 434 tests passed, 2 skipped; Android assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION in logcat.
 
