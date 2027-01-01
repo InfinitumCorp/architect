@@ -21,7 +21,7 @@ describe("postgresCaller", () => {
 
   it("refuses anything but the conductor functions and odd argument names", async () => {
     const call = postgresCaller(fakeSql(null));
-    await expect(call("pg_read_file", { p_x: "1" })).rejects.toThrow(/not an Conductor function/);
+    await expect(call("pg_read_file", { p_x: "1" })).rejects.toThrow(/not a Conductor function/);
     await expect(call("architect_get_run", { "p_id); drop table x; --": "1" })).rejects.toThrow(/bad argument name/);
   });
 

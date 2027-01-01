@@ -152,7 +152,7 @@ export type Sampler = (task: EvalTask, sample: number) => Promise<string>;
 const SYSTEM =
   "Complete the Python function. Reply with only the code that continues the given prompt (the function body), in one ```python block. No explanations.";
 
-/** A sampler that asks an Conductor brain, with no tools. */
+/** A sampler that asks a Conductor brain, with no tools. */
 export function brainSampler(brain: Brain): Sampler {
   return async (task) => {
     const res = await brain.turn({ system: SYSTEM, messages: [{ role: "user", content: task.prompt }], tools: [] });

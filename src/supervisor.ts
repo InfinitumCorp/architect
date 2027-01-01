@@ -8,7 +8,7 @@
  *  - awslabs/cli-agent-orchestrator: a supervisor owns the sessions of the agents it starts, tracks
  *    which are live, and reclaims what a crashed one left behind.
  *
- * Here the unit of work is an Conductor run. Folders live at <baseDir>/runs/<runId>; the
+ * Here the unit of work is a Conductor run. Folders live at <baseDir>/runs/<runId>; the
  * supervisor's own records live at <baseDir>/leases, outside every run's folder, so a command in
  * one run can neither see nor change another run's files or the supervisor's bookkeeping.
  */

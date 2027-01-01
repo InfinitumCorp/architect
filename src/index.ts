@@ -111,7 +111,7 @@ export interface CreateConductorOptions extends Partial<Omit<ConductorOptions, "
   github?: false;
 }
 
-/** An Conductor with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
+/** A Conductor with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
 export function createConductor(opts: CreateConductorOptions = {}): Conductor {
   const dataDir = path.resolve(opts.dataDir ?? process.env.CONDUCTOR_DATA_DIR ?? ".conductor");
   // inf512-v1 encryption at rest; without INF512_MASTER_KEY this is a pass-through (plaintext).
