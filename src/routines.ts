@@ -6,7 +6,7 @@
  *
  * Storage is a per-data-directory JSON silo (mirroring src/memory.ts and the HRVST collector) — no
  * production host or secret is invented. Automatic ticking is OFF unless the server is explicitly told
- * to tick (ARCHITECT_ROUTINES_TICK), so nothing runs on its own unasked; "run now" always works.
+ * to tick (CONDUCTOR_ROUTINES_TICK), so nothing runs on its own unasked; "run now" always works.
  */
 import { capPerOwner } from "./fs-safe.js";
 import { randomUUID } from "node:crypto";

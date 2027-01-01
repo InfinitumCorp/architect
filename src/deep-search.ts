@@ -1,6 +1,6 @@
 /**
  * DeepSearch for VEIL (like Grok's DeepSearch): instead of one query, the answer model plans a few
- * distinct searches, Architect runs them all through Infinitum Search, merges and de-duplicates the
+ * distinct searches, Conductor runs them all through Infinitum Search, merges and de-duplicates the
  * sources, and the model writes one answer citing them by number.
  *
  *   POST /v1/search/deep { query, context?, deeper? } -> { query, plan, answer, cited, sources, steps, rounds }

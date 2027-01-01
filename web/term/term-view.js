@@ -1,4 +1,4 @@
-// The ARCHITECT terminal view: a full-screen, monospace coding chat in the project folder,
+// The CONDUCTOR terminal view: a full-screen, monospace coding chat in the project folder,
 // like Claude Code or Qwen Code. DOM wiring only; the logic lives in the sibling term-*.js modules.
 import { parseInput, completeSlash, completeFile, activeMention, InputHistory } from "./term-input.js";
 import { formatFooter, nextPermissionMode } from "./term-render.js";
@@ -9,8 +9,8 @@ import { splitDiffBlocks, diffSummary } from "./term-diff.js";
 import { parseUnifiedDiff } from "./term-render.js";
 import { parseTodoMarkdown, formatTodoLines } from "./term-todo.js";
 
-const SESSIONS_KEY = "architect.term.sessions.v1";
-const MEMORY_KEY = "architect.term.memory.v1";
+const SESSIONS_KEY = "conductor.term.sessions.v1";
+const MEMORY_KEY = "conductor.term.memory.v1";
 const CONTEXT_LIMIT = 200_000;
 const HELP = [
   "Commands: /help /clear /model [id] /compact /resume [id] /init /memory [note] /permissions [mode] /exit",
@@ -18,7 +18,7 @@ const HELP = [
   "!command runs one shell command in the project folder (this computer only). @path attaches a file to your message.",
 ].join("\n");
 const INIT_PROMPT =
-  "Draft an ARCHITECT.md for this project: what it does, its stack, the commands to build, test and run it, and the conventions to follow. Keep it under 80 lines and in Markdown.";
+  "Draft an CONDUCTOR.md for this project: what it does, its stack, the commands to build, test and run it, and the conventions to follow. Keep it under 80 lines and in Markdown.";
 
 /** Saved sessions from storage. Unreadable entries are dropped. */
 export function loadSessions(storage) {
@@ -325,7 +325,7 @@ ${reply.text}` },
         if (!st.session.messages.length) return sys("Nothing to compact yet.");
         return ask([...st.session.messages, { role: "user", text: "Summarize this conversation in under 200 words so we can continue from it." }], { compact: true });
       case "init":
-        sys("Drafting ARCHITECT.md. The reply is text: save it as ARCHITECT.md in the project folder.");
+        sys("Drafting CONDUCTOR.md. The reply is text: save it as CONDUCTOR.md in the project folder.");
         return sendText(INIT_PROMPT);
       case "resume": {
         const list = loadSessions(storage);
@@ -457,7 +457,7 @@ ${reply.text}` },
     if (e.target === root.querySelector("#term-out")) input.focus();
   });
 
-  sys("ARCHITECT terminal. Type a request, /help for commands, or !command for a shell command in the project folder.");
+  sys("CONDUCTOR terminal. Type a request, /help for commands, or !command for a shell command in the project folder.");
   drawFooter();
   return { focus: () => input.focus(), stop: stopRun, state: st, setModel: (id) => { st.model = id; drawFooter(); sys(`Model set to ${id}.`); } };
 }

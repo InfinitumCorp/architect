@@ -2,7 +2,7 @@
  * Problems, like the Problems panel and Cursor's @Lint Errors: the project's current type errors from
  * its own TypeScript compiler (`node_modules/typescript`, run with `--noEmit`, so nothing is written).
  * Only the project's installed compiler is used; nothing is downloaded and no npm script is run.
- * Files in .architectignore / .cursorignore are left out.
+ * Files in .conductorignore / .cursorignore are left out.
  */
 import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
@@ -19,7 +19,7 @@ export interface Diagnostic {
 }
 
 export interface DiagnosticsResult {
-  /** The checker that ran, or null when the project has none Architect can run. */
+  /** The checker that ran, or null when the project has none Conductor can run. */
   tool: "tsc" | null;
   diagnostics: Diagnostic[];
   /** More problems than were returned. */

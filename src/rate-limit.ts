@@ -79,7 +79,7 @@ export class FixedWindowRateLimiter {
 }
 
 /**
- * The default per-key limit for `/v1`: `ARCHITECT_RATE_LIMIT_PER_MIN` when it is a positive
+ * The default per-key limit for `/v1`: `CONDUCTOR_RATE_LIMIT_PER_MIN` when it is a positive
  * integer, otherwise 600 a minute (generous for the IDE's polling). `off` or `0` disables it.
  */
 export function apiRateLimitFromEnv(value: string | undefined): number | undefined {

@@ -1,4 +1,4 @@
-// :\ARCHITECT\ on Cloudflare Workers. See src/worker.ts.
+// /CNDCTR/ on Cloudflare Workers. See src/worker.ts.
 // Production domain: rchtch.app (custom domain, approved 2026-11-07).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -23,7 +23,7 @@
   "ai": { "binding": "AI", "remote": true },
   // The free model at /free/v1 (src/free.ts): at most 20 requests a minute per address.
   "ratelimits": [{ "name": "FREE_RATE", "namespace_id": "4317", "simple": { "limit": 20, "period": 60 } }],
-  // Architect Desktop builds, served publicly at /download (src/downloads.ts).
+  // Conductor Desktop builds, served publicly at /download (src/downloads.ts).
   "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "architect-downloads" }],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "537874bc5c0a494b870ddc39bd008cb4" }],
   // AI_BUDGET: the account-wide free Workers AI ledger, owned by the conjure-llm Worker.
@@ -45,8 +45,8 @@
     "VEIL_SEARCH_URL": "https://infinitumveil.app/api/search"
   },
   "observability": { "enabled": true }
-  // People sign in with Cumulus ID: set ARCHITECT_CID_OWNERS (who may use /v1) as a var or secret;
+  // People sign in with Cumulus ID: set CONDUCTOR_CID_OWNERS (who may use /v1) as a var or secret;
   // CID_ISSUER overrides https://id.cumuluscloud.app/realms/cumulus (e.g. a mirror).
-  // Secrets (wrangler secret put): ARCHITECT_API_TOKEN (machines only), SUPABASE_SERVICE_ROLE_KEY,
-  // and a model: GEMINI_API_KEY (Google free tier, used first), ANTHROPIC_API_KEY or OMNIROUTE_URL / ARCHITECT_OPENAI_* settings.
+  // Secrets (wrangler secret put): CONDUCTOR_API_TOKEN (machines only), SUPABASE_SERVICE_ROLE_KEY,
+  // and a model: GEMINI_API_KEY (Google free tier, used first), ANTHROPIC_API_KEY or OMNIROUTE_URL / CONDUCTOR_OPENAI_* settings.
 }

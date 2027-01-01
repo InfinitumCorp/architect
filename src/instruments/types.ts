@@ -40,7 +40,7 @@ export interface ToolOutput {
   isError?: boolean;
 }
 
-/** A capability Architect can play. */
+/** A capability Conductor can play. */
 export interface Instrument {
   name: string;
   description: string;

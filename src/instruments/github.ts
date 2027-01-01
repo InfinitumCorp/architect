@@ -6,7 +6,7 @@ import type { Instrument, ToolContext, ToolOutput, ToolSpec } from "./types.js";
 
 /**
  * Cloud coding on GitHub: the agent reads and searches a repository, commits its edits to its own
- * branch (architect/<run id>), shows the diff, and opens a pull request — which, like every
+ * branch (conductor/<run id>), shows the diff, and opens a pull request — which, like every
  * irreversible action, waits for a person's approval. Works in the Cloudflare Worker (fetch only).
  */
 export interface GitHubOptions {
@@ -18,7 +18,7 @@ export interface GitHubOptions {
   api?: string;
 }
 
-const RULE_FILES = ["ARCHITECT.md", "AGENTS.md", "CLAUDE.md", ".cursorrules", "GROK.md"];
+const RULE_FILES = ["CONDUCTOR.md", "ARCHITECT.md", "AGENTS.md", "CLAUDE.md", ".cursorrules", "GROK.md"];
 
 const toB64 = (text: string) => {
   const bytes = new TextEncoder().encode(text);
@@ -104,7 +104,7 @@ export class GitHubInstrument implements Instrument {
         accept: "application/vnd.github+json",
         authorization: `Bearer ${this.opts.token}`,
         "x-github-api-version": "2022-11-28",
-        "user-agent": "architect-agent",
+        "user-agent": "conductor-agent",
         ...(init.body ? { "content-type": "application/json" } : {}),
       },
     });
@@ -140,7 +140,7 @@ export class GitHubInstrument implements Instrument {
 
   /** The run's branch, created from the default branch on first write. */
   private async branch(repo: string, runId: string, create: boolean): Promise<{ name: string; exists: boolean; base: string }> {
-    const name = `architect/${runId}`;
+    const name = `conductor/${runId}`;
     const base = await this.defaultBranch(repo);
     const key = `${repo}#${runId}`;
     if (this.branches.has(key)) return { name, exists: true, base };
@@ -189,7 +189,7 @@ export class GitHubInstrument implements Instrument {
       const f = await this.readFileAt(repo, name, base).catch(() => undefined);
       if (f?.text.trim()) parts.push(`--- ${repo}/${name} ---\n${truncate(f.text.trim(), 8_000)}`);
     }
-    // .cursor/rules and .architect/rules (top level of each, up to 20 files): always rules in full, the rest listed.
+    // .cursor/rules and .conductor/rules (top level of each, up to 20 files): always rules in full, the rest listed.
     const rules: ProjectRule[] = [];
     for (const dir of RULE_DIRS) {
       const list = await this.gh(`/repos/${repo}/contents/${GitHubInstrument.path(dir)}?ref=${encodeURIComponent(base)}`).catch(() => undefined);
@@ -207,7 +207,7 @@ export class GitHubInstrument implements Instrument {
 
   private ignoreCache = new Map<string, { at: number; p: Promise<(rel: string) => boolean> }>();
 
-  /** The repository's .architectignore / .cursorignore at a ref, as a predicate (cached for a minute). */
+  /** The repository's .conductorignore / .cursorignore at a ref, as a predicate (cached for a minute). */
   private ignored(repo: string, ref: string): Promise<(rel: string) => boolean> {
     const key = `${repo}@${ref}`;
     const cached = this.ignoreCache.get(key);
@@ -254,7 +254,7 @@ export class GitHubInstrument implements Instrument {
         return { text: items.map((i: any) => (i.type === "dir" ? `${i.name}/` : i.name)).join("\n") || "(empty)" };
       }
       case "repo_read": {
-        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
+        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .conductorignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         return f ? { text: truncate(f.text, 40_000) } : { text: `${path} does not exist on ${ref}.`, isError: true };
       }
@@ -268,7 +268,7 @@ export class GitHubInstrument implements Instrument {
       }
       case "repo_edit": {
         // The diff returned below would show an excluded file's lines to the model.
-        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .architectignore / .cursorignore.`, isError: true };
+        if ((await this.excluded(repo, b))(path)) return { text: `${path} is excluded from AI by the repository's .conductorignore / .cursorignore.`, isError: true };
         const f = await this.readFileAt(repo, path, ref);
         if (!f) return { text: `${path} does not exist; create it with repo_write.`, isError: true };
         const oldS = String(input.old_string);
@@ -328,7 +328,7 @@ export class GitHubInstrument implements Instrument {
           .map((c: any) => ({ path: c.path, line: c.line, side: "RIGHT", body: String(c.body).slice(0, 4_000) }));
         const r = await this.gh(`/repos/${repo}/pulls/${n}/reviews`, {
           method: "POST",
-          body: JSON.stringify({ event: "COMMENT", body: `${String(input.body).slice(0, 20_000)}\n\nReviewed by :\\ARCHITECT\\ run ${ctx.runId}.`, comments }),
+          body: JSON.stringify({ event: "COMMENT", body: `${String(input.body).slice(0, 20_000)}\n\nReviewed by /CNDCTR/ run ${ctx.runId}.`, comments }),
         });
         if (r.status !== 200) return { text: `Could not post the review: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`, isError: true };
         ctx.addEvidence({ kind: "url", label: "pull request review", content: r.data.html_url ?? `https://github.com/${repo}/pull/${n}` });
@@ -338,7 +338,7 @@ export class GitHubInstrument implements Instrument {
         if (!b.exists) return { text: "Nothing to propose: make changes first.", isError: true };
         const r = await this.gh(`/repos/${repo}/pulls`, {
           method: "POST",
-          body: JSON.stringify({ title: String(input.title).slice(0, 200), body: `${String(input.body ?? "")}\n\nOpened by :\\ARCHITECT\\ run ${ctx.runId}.`, head: b.name, base: b.base }),
+          body: JSON.stringify({ title: String(input.title).slice(0, 200), body: `${String(input.body ?? "")}\n\nOpened by /CNDCTR/ run ${ctx.runId}.`, head: b.name, base: b.base }),
         });
         if (r.status !== 201) return { text: `Could not open the pull request: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`, isError: true };
         ctx.addEvidence({ kind: "url", label: "pull request", content: r.data.html_url });

@@ -6,14 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountDeletionNotice, DELETE_CONFIRMATION, DELETION_CONTACT } from "../src/account.js";
 import { ActivityLog } from "../src/activity.js";
 import { AgentSkillStore } from "../src/agent-skills.js";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { BotStore } from "../src/bots.js";
 import type { Brain } from "../src/brain.js";
 import { ConnectionStore } from "../src/connections.js";
 import { HrvstCollector } from "../src/hrvst/index.js";
 import { MemoryStore } from "../src/memory.js";
 import { RoutineStore } from "../src/routines.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { UserRulesStore } from "../src/user-rules.js";
 
 let dir: string;
@@ -33,12 +33,12 @@ beforeAll(async () => {
   skills = new AgentSkillStore(dir);
   bots = new BotStore(dir);
   connections = new ConnectionStore(dir);
-  const architect = new Architect({
+  const conductor = new Conductor({
     brain, instruments: [], dataDir: dir,
     memory, skills, bots, connections, routines: new RoutineStore(dir), activity: new ActivityLog(dir),
     userRules: new UserRulesStore(dir), hrvst: new HrvstCollector(dir),
   });
-  server = createArchitectServer({ architect, token: "t", workspace: dir });
+  server = createConductorServer({ conductor, token: "t", workspace: dir });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });

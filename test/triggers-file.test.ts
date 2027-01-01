@@ -16,7 +16,7 @@ const signal = { product: "shop", type: "low", payload: {}, receivedAt: "" };
 const rule = { product: "shop", type: "*", goal: "Restock" };
 
 const load = async (body: string) => {
-  const file = path.join(dir, "architect.triggers.json");
+  const file = path.join(dir, "conductor.triggers.json");
   await writeFile(file, body);
   return TriggerRouter.fromFile(file);
 };
@@ -33,7 +33,7 @@ describe("trigger rules file", () => {
   });
 
   it("accepts the example file", async () => {
-    await expect(TriggerRouter.fromFile("architect.triggers.example.json")).resolves.toBeInstanceOf(TriggerRouter);
+    await expect(TriggerRouter.fromFile("conductor.triggers.example.json")).resolves.toBeInstanceOf(TriggerRouter);
   });
 
   it.each([
@@ -45,7 +45,7 @@ describe("trigger rules file", () => {
     ["broken JSON", "[{"],
     ["nothing", ""],
   ])("refuses a file with %s", async (_what, body) => {
-    await expect(load(body)).rejects.toThrow("architect.triggers.json must be a JSON array of rules");
+    await expect(load(body)).rejects.toThrow("conductor.triggers.json must be a JSON array of rules");
   });
 });
 

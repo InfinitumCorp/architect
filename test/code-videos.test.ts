@@ -6,7 +6,7 @@ import { ImageError } from "../src/code-images.js";
 import { generateProjectVideo, MAX_VIDEO_SECONDS, validateVideoRequest, videoConfig, videoStem } from "../src/code-videos.js";
 
 const MP4 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 9, 8, 7]);
-const env = { ARCHITECT_VIDEO_ENDPOINT: "https://video.example/v1/", ARCHITECT_VIDEO_MODEL: "vid-1", ARCHITECT_VIDEO_KEY: "k-video" } as NodeJS.ProcessEnv;
+const env = { CONDUCTOR_VIDEO_ENDPOINT: "https://video.example/v1/", CONDUCTOR_VIDEO_MODEL: "vid-1", CONDUCTOR_VIDEO_KEY: "k-video" } as NodeJS.ProcessEnv;
 
 let dir: string;
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "code-videos-")); });
@@ -24,7 +24,7 @@ function fakeFetch(respond: (url: string) => Response | Promise<Response>) {
 describe("video generation config", () => {
   it("stays idle until both the endpoint and the model are set", () => {
     expect(videoConfig({} as NodeJS.ProcessEnv)).toBeUndefined();
-    expect(videoConfig({ ARCHITECT_VIDEO_ENDPOINT: "https://x.example" } as NodeJS.ProcessEnv)).toBeUndefined();
+    expect(videoConfig({ CONDUCTOR_VIDEO_ENDPOINT: "https://x.example" } as NodeJS.ProcessEnv)).toBeUndefined();
     expect(videoConfig(env)).toEqual({ endpoint: "https://video.example/v1", model: "vid-1", key: "k-video" });
   });
 
@@ -55,20 +55,20 @@ describe("video request validation", () => {
 });
 
 describe("generating a video", () => {
-  it("posts to the configured endpoint and saves inline MP4 bytes under .architect/videos", async () => {
+  it("posts to the configured endpoint and saves inline MP4 bytes under .conductor/videos", async () => {
     const f = fakeFetch(() => new Response(JSON.stringify({ data: [{ b64_json: MP4.toString("base64") }] }), { status: 200 }));
     const out = await generateProjectVideo(dir, { prompt: "A red fox, slow pan", size: "1080p", seconds: 8 }, {
       env, fetchImpl: f.impl, now: new Date("2026-12-03T05:06:07.000Z"),
     });
     expect(out).toEqual({
-      path: ".architect/videos/20261203-050607-a-red-fox-slow-pan.mp4",
+      path: ".conductor/videos/20261203-050607-a-red-fox-slow-pan.mp4",
       bytes: MP4.length, model: "vid-1", size: "1080p", seconds: 8,
     });
     expect(f.calls[0]!.url).toBe("https://video.example/v1/videos/generations");
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer k-video");
     expect(JSON.parse(String(f.calls[0]!.init.body))).toMatchObject({ model: "vid-1", size: "1080p", seconds: 8, n: 1 });
     expect(await readFile(path.join(dir, out.path))).toEqual(MP4);
-    expect(await readdir(path.join(dir, ".architect", "videos"))).toContain(path.basename(out.path));
+    expect(await readdir(path.join(dir, ".conductor", "videos"))).toContain(path.basename(out.path));
   });
 
   it("downloads a provider URL over https and keeps only the bytes", async () => {
@@ -89,7 +89,7 @@ describe("generating a video", () => {
 
   it("does not send an Authorization header when no key is configured", async () => {
     const f = fakeFetch(() => new Response(JSON.stringify({ data: [{ b64_json: MP4.toString("base64") }] })));
-    await generateProjectVideo(dir, { prompt: "no key" }, { env: { ...env, ARCHITECT_VIDEO_KEY: "" } as NodeJS.ProcessEnv, fetchImpl: f.impl });
+    await generateProjectVideo(dir, { prompt: "no key" }, { env: { ...env, CONDUCTOR_VIDEO_KEY: "" } as NodeJS.ProcessEnv, fetchImpl: f.impl });
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBeUndefined();
   });
 

@@ -21,7 +21,7 @@ beforeAll(async () => {
   await writeFile(path.join(dir, "README.md"), "# Demo app\n");
   await writeFile(path.join(dir, "package.json"), '{"scripts":{"test":"vitest"}}');
   await writeFile(path.join(dir, "Makefile"), "SECRETTARGET:\n");
-  await writeFile(path.join(dir, ".architectignore"), "Makefile\nprivate\n");
+  await writeFile(path.join(dir, ".conductorignore"), "Makefile\nprivate\n");
   await mkdir(path.join(dir, "private"));
   await writeFile(path.join(dir, "private", "keys.ts"), "x\n");
 });

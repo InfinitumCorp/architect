@@ -24,9 +24,9 @@ export { lineDiff };
 
 export interface WorkspaceOptions {
   commandTimeoutMs?: number;
-  /** Which commands run, need approval, or never run. Defaults to ARCHITECT_EXECPOLICY or the built-in rules. */
+  /** Which commands run, need approval, or never run. Defaults to CONDUCTOR_EXECPOLICY or the built-in rules. */
   policy?: CommandPolicy;
-  /** A sandbox instance, or a mode for the shared one (default ARCHITECT_SANDBOX, then "auto"). */
+  /** A sandbox instance, or a mode for the shared one (default CONDUCTOR_SANDBOX, then "auto"). */
   sandbox?: CommandSandbox | SandboxMode;
   /** Extra limits for the sandbox (more hosts, more read-only paths). */
   limits?: Partial<SandboxLimits>;
@@ -37,8 +37,8 @@ export interface WorkspaceOptions {
 }
 
 /** Files a coding agent reads as standing project instructions (Claude Code, Cursor, Codex, Grok conventions). */
-export const RULE_FILES = ["ARCHITECT.md", "AGENTS.md", "CLAUDE.md", ".cursorrules", "GROK.md", ".github/copilot-instructions.md"];
-const SKIP_DIRS = ["node_modules", ".git", "dist", "build", ".next", ".architect", "coverage", "target", ".venv", "__pycache__"];
+export const RULE_FILES = ["CONDUCTOR.md", "ARCHITECT.md", "AGENTS.md", "CLAUDE.md", ".cursorrules", "GROK.md", ".github/copilot-instructions.md"];
+const SKIP_DIRS = ["node_modules", ".git", "dist", "build", ".next", ".conductor", "coverage", "target", ".venv", "__pycache__"];
 const skip = (rel: string) => rel.split(/[\\/]/).some((part) => SKIP_DIRS.includes(part));
 
 export interface CommandResult {
@@ -51,7 +51,7 @@ export interface CommandResult {
 
 /**
  * Files and commands, confined to one workspace directory.
- * This is how Architect builds things: write code, run the build and tests, read the output.
+ * This is how Conductor builds things: write code, run the build and tests, read the output.
  * Commands pass the command policy first, then run inside the OS sandbox with the workspace
  * as the only writable folder and network limited to package registries and code hosts.
  */
@@ -164,7 +164,7 @@ export class WorkspaceInstrument implements Instrument {
       const text = await readFile(path.join(root, name), "utf8").catch(() => "");
       if (text.trim()) parts.push(`--- ${name} ---\n${truncate(text.trim(), 8_000)}`);
     }
-    // .cursor/rules and .architect/rules: always rules in full, the rest listed for the agent to read.
+    // .cursor/rules and .conductor/rules: always rules in full, the rest listed for the agent to read.
     const rules = rulesPrompt(await loadRules(root).catch(() => []));
     if (rules) parts.push(rules);
     return parts.join("\n\n");
@@ -194,7 +194,7 @@ export class WorkspaceInstrument implements Instrument {
     return (await sup.acquire(ctx.runId)).root;
   }
 
-  /** Called by Architect when a run ends: the supervisor keeps or removes its folder. */
+  /** Called by Conductor when a run ends: the supervisor keeps or removes its folder. */
   async endRun(runId: string, outcome: string) {
     await this.opts.supervisor?.release(runId, outcome);
   }
@@ -229,7 +229,7 @@ export class WorkspaceInstrument implements Instrument {
       case "workspace_read": {
         const file = await this.resolve(String(input.path), root);
         const relr = path.relative(root, file).replace(/\\/g, "/");
-        if ((await aiIgnored(root))(relr)) return { text: `${relr} is excluded from AI by the project's .architectignore / .cursorignore.`, isError: true };
+        if ((await aiIgnored(root))(relr)) return { text: `${relr} is excluded from AI by the project's .conductorignore / .cursorignore.`, isError: true };
         const info = await stat(file);
         if (info.size > 2_000_000) return { text: "File is larger than 2 MB; read a smaller file.", isError: true };
         return { text: truncate(await readFile(file, "utf8"), 40_000) };
@@ -356,7 +356,7 @@ export class WorkspaceInstrument implements Instrument {
     try {
       wrapped = await sandbox.wrap(command, { cwd, limits: { ...this.opts.limits, ...opts.limits } });
     } catch (err) {
-      return { code: 1, stdout: "", stderr: `[architect] sandbox refused the command: ${String(err)}`, sandbox: sandbox.name };
+      return { code: 1, stdout: "", stderr: `[conductor] sandbox refused the command: ${String(err)}`, sandbox: sandbox.name };
     }
     const timeoutMs = opts.timeoutMs ?? this.opts.commandTimeoutMs ?? 180_000;
     const env = { ...scrubEnv(process.env, [...(this.opts.passEnv ?? []), ...(opts.passEnv ?? [])]), ...wrapped.env };
@@ -364,13 +364,13 @@ export class WorkspaceInstrument implements Instrument {
     const result: CommandResult = {
       code: ran.code,
       stdout: ran.stdout,
-      stderr: ran.timedOut ? `${ran.stderr}\n[architect] command timed out after ${timeoutMs}ms` : ran.stderr,
+      stderr: ran.timedOut ? `${ran.stderr}\n[conductor] command timed out after ${timeoutMs}ms` : ran.stderr,
       sandbox: sandbox.name,
     };
     wrapped.done();
     if (sandbox instanceof RuntimeSandbox) result.stderr = sandbox.annotate(command, result.stderr);
     if (!sandbox.isolating && sandbox.note && sandbox.note !== "sandboxing is off") {
-      result.stderr = `[architect] ${sandbox.note}\n${result.stderr}`;
+      result.stderr = `[conductor] ${sandbox.note}\n${result.stderr}`;
     }
     return result;
   }

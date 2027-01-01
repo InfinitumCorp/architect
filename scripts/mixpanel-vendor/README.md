@@ -12,4 +12,4 @@ Rebuild:
 Options: one page view per load (domain + path; `$current_url`, query string and referrers are dropped) and sessions only. `autocapture: false`, `ip: false`,
 `record_sessions_percent: 0`, no UTM/referrer capture, no feature flags, no remote settings, localStorage
 (no cookies). Off when the token is missing, `MIXPANEL=off` at build time, Global Privacy Control is on,
-or the page runs inside the Android app shell (ArchitectShell/android, where the native Amplitude SDK counts).
+or the page runs inside the Android app shell (ConductorShell/android, where the native Amplitude SDK counts).

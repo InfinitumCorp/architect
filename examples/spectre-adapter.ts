@@ -1,15 +1,15 @@
 /**
- * Example: +SPCTR (Spectre) exposing CRM actions to :\ARCHITECT\, and raising a renewal-risk signal.
+ * Example: +SPCTR (Spectre) exposing CRM actions to /CNDCTR/, and raising a renewal-risk signal.
  *
  *   npx tsx examples/spectre-adapter.ts
- *   # then point Architect at it:
- *   ARCHITECT_PRODUCT_SPECTRE_URL=http://localhost:7401 ARCHITECT_PRODUCT_SPECTRE_TOKEN=dev-spectre node dist/cli.js serve
+ *   # then point Conductor at it:
+ *   CONDUCTOR_PRODUCT_SPECTRE_URL=http://localhost:7401 CONDUCTOR_PRODUCT_SPECTRE_TOKEN=dev-spectre node dist/cli.js serve
  *
  * The CRM here is an in-memory stand-in; a real Spectre wires these actions to its own services.
  */
 import { createServer } from "node:http";
 import { createActionHandler } from "../src/adapter.js";
-import { ArchitectClient } from "../src/sdk.js";
+import { ConductorClient } from "../src/sdk.js";
 
 const accounts = new Map([
   ["acme", { name: "Acme Corp", owner: "dana@acme.example", plan: "Team", usageTrend: "-40% over 60 days", renewal: "2026-12-01" }],
@@ -50,11 +50,11 @@ createServer(async (req, res) => {
   if (await handler(req, res)) return;
   res.writeHead(404).end();
 }).listen(port, async () => {
-  console.log(`Spectre adapter on http://localhost:${port}/architect/v1/actions`);
-  if (process.env.ARCHITECT_URL) {
-    // Spectre spotted something: hand it to Architect as a signal.
-    const architect = new ArchitectClient({ baseUrl: process.env.ARCHITECT_URL, token: process.env.ARCHITECT_TOKEN });
-    const res = await architect.signal("spectre", "renewal_risk", { account: "Acme Corp", owner: "dana@acme.example", reason: "usage down 40% in 60 days" });
+  console.log(`Spectre adapter on http://localhost:${port}/conductor/v1/actions`);
+  if (process.env.CONDUCTOR_URL) {
+    // Spectre spotted something: hand it to Conductor as a signal.
+    const conductor = new ConductorClient({ baseUrl: process.env.CONDUCTOR_URL, token: process.env.CONDUCTOR_TOKEN });
+    const res = await conductor.signal("spectre", "renewal_risk", { account: "Acme Corp", owner: "dana@acme.example", reason: "usage down 40% in 60 days" });
     console.log("signal sent:", res);
   }
 });

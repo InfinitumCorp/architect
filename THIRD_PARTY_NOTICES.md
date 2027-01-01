@@ -1,6 +1,6 @@
 # Third-party notices
 
-:\ARCHITECT\ (Architect) uses the open-source software listed here. Each entry says how it is
+/CNDCTR/ (Conductor) uses the open-source software listed here. Each entry says how it is
 used, its license, its copyright line, and the contents of its NOTICE file where it has one. Full
 license texts are at the end of this file.
 
@@ -10,10 +10,10 @@ are used only for attribution, never as product branding.
 
 How each item reaches a user:
 
-- **Dependency**: installed from npm with Architect.
-- **Optional dependency**: installed with Architect when the platform allows it, and only loaded
+- **Dependency**: installed from npm with Conductor.
+- **Optional dependency**: installed with Conductor when the platform allows it, and only loaded
   when a feature that needs it is turned on.
-- **External tool**: not installed or shipped by Architect. A person installs it; Architect runs
+- **External tool**: not installed or shipped by Conductor. A person installs it; Conductor runs
   it only if it is found.
 - **Design reference**: the idea was studied and reimplemented. No code was copied.
 - **Downloaded dataset**: fetched by `npm run geo:fetch` into `data/geo/` (gitignored). Not shipped
@@ -48,7 +48,7 @@ How each item reaches a user:
   Copyright (c) 2023-2025 The Ratatui Developers
   ```
 
-  (Reproduced for attribution. None of that code, Ratatui-derived or otherwise, is in Architect.)
+  (Reproduced for attribution. None of that code, Ratatui-derived or otherwise, is in Conductor.)
 
 ## openai/symphony (design reference)
 
@@ -90,7 +90,7 @@ How each item reaches a user:
 ## @playwright/mcp
 
 - Use: optional peer dependency, 0.0.84. Alternative browser backend
-  (`src/instruments/playwright-mcp.ts`), used only when `ARCHITECT_BROWSER_BACKEND=playwright-mcp`
+  (`src/instruments/playwright-mcp.ts`), used only when `CONDUCTOR_BROWSER_BACKEND=playwright-mcp`
   and the package is installed. Driven over stdio; not bundled.
 - Source: https://github.com/microsoft/playwright-mcp (npm: `@playwright/mcp`)
 - License: Apache License 2.0
@@ -109,7 +109,7 @@ How each item reaches a user:
 
 ## google/osv-scanner
 
-- Use: external tool, run by `safety_scan` and `architect scan` when installed
+- Use: external tool, run by `safety_scan` and `conductor scan` when installed
   (`src/safety/scanners.ts`).
 - Source: https://github.com/google/osv-scanner
 - License: Apache License 2.0
@@ -118,8 +118,8 @@ How each item reaches a user:
 
 ## awslabs/git-secrets
 
-- Use: external tool, run by `safety_scan` and `architect scan` when installed;
-  `architect scan --install-hooks` runs its own `git secrets --install` to add the pre-commit hook.
+- Use: external tool, run by `safety_scan` and `conductor scan` when installed;
+  `conductor scan --install-hooks` runs its own `git secrets --install` to add the pre-commit hook.
 - Source: https://github.com/awslabs/git-secrets
 - License: Apache License 2.0
 - NOTICE file contents:
@@ -135,7 +135,7 @@ How each item reaches a user:
 
 ## NVIDIA/SkillSpector
 
-- Use: external tool, run by `safety_scan` and `architect scan` when installed and the project
+- Use: external tool, run by `safety_scan` and `conductor scan` when installed and the project
   contains agent skills, plugins or MCP configs. Runs with `--no-llm`.
 - Source: https://github.com/NVIDIA/skillspector
 - License: Apache License 2.0
@@ -144,8 +144,8 @@ How each item reaches a user:
 
 ## NVIDIA/garak
 
-- Use: external tool, run by `safety_scan` and `architect scan` only when installed and
-  `ARCHITECT_GARAK_ARGS` names a model endpoint to probe.
+- Use: external tool, run by `safety_scan` and `conductor scan` only when installed and
+  `CONDUCTOR_GARAK_ARGS` names a model endpoint to probe.
 - Source: https://github.com/NVIDIA/garak
 - License: Apache License 2.0
 - Copyright (c) 2023 Leon Derczynski; Copyright (c) 2023 NVIDIA CORPORATION & AFFILIATES
@@ -206,7 +206,7 @@ Not used: openai/evals datasets (CC-BY-SA and GFDL). None are included.
 
 ## CopilotKit / OpenBot — MIT License
 
-SCALVS's agent capabilities inside Architect (bots, conversations/teams, routines, memory,
+SCALVS's agent capabilities inside Conductor (bots, conversations/teams, routines, memory,
 skills, learning, connections/MCP, the computer, approvals, activity/audit, model choice and
 custom agents) are **adapted from** the open-source OpenBot project by CopilotKit, used under
 the MIT License:
@@ -216,7 +216,7 @@ the MIT License:
 
 The capability model (the shape of bots, schedules, memory, skills, learning, connections,
 computers, approvals, audit events, agents and model connections) is grounded in OpenBot's
-public API contract (`api/openapi/*.yaml` in that repository). Architect re-implements these
+public API contract (`api/openapi/*.yaml` in that repository). Conductor re-implements these
 capabilities in its own TypeScript engine and house style; it does **not** vendor OpenBot's
 application, desktop (Tauri), mobile/Android, or UI code, and does **not** use OpenBot's visual
 design or skins (OpenDuet, OpenDots, OpenFuse). All SCALVS and Infinitum branding is Infinitum's
@@ -567,7 +567,7 @@ SOFTWARE.
 Creative Commons Attribution-ShareAlike 4.0 International.
 Canonical text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
 
-Applies to the unmodified v2fly `geoip.dat` release named above. Architect does not
+Applies to the unmodified v2fly `geoip.dat` release named above. Conductor does not
 adapt that file. ShareAlike applies if you adapt the dataset.
 
 ## CC-BY-4.0

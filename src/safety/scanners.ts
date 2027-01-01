@@ -1,6 +1,6 @@
 /**
- * Safety checks for projects Architect builds. Each one wraps an external open-source scanner that
- * Architect does not install or ship; a check runs only when its tool is found on this machine.
+ * Safety checks for projects Conductor builds. Each one wraps an external open-source scanner that
+ * Conductor does not install or ship; a check runs only when its tool is found on this machine.
  *
  *   osv-scanner   google/osv-scanner (Apache-2.0)   known vulnerabilities in dependencies
  *   git-secrets   awslabs/git-secrets (Apache-2.0)  secrets in files, plus a pre-commit hook
@@ -132,14 +132,14 @@ export const CHECKS: SafetyCheck[] = [
   {
     id: "garak",
     name: "LLM red-teaming (garak)",
-    install: "python -m pip install -U garak  (then set ARCHITECT_GARAK_ARGS, e.g. \"--target_type openai --target_name <model> --probes promptinject\")",
+    install: "python -m pip install -U garak  (then set CONDUCTOR_GARAK_ARGS, e.g. \"--target_type openai --target_name <model> --probes promptinject\")",
     hosts: [],
     probe: "python -m garak --version",
     notApplicable: async (_root, env) =>
-      env.ARCHITECT_GARAK_ARGS ? undefined : "set ARCHITECT_GARAK_ARGS to say which model endpoint to probe",
-    command: (env) => `python -m garak ${env.ARCHITECT_GARAK_ARGS ?? ""}`.trim(),
-    passEnv: (env) => list(env.ARCHITECT_GARAK_PASS_ENV),
-    extraHosts: (env) => list(env.ARCHITECT_GARAK_HOSTS),
+      env.CONDUCTOR_GARAK_ARGS ? undefined : "set CONDUCTOR_GARAK_ARGS to say which model endpoint to probe",
+    command: (env) => `python -m garak ${env.CONDUCTOR_GARAK_ARGS ?? ""}`.trim(),
+    passEnv: (env) => list(env.CONDUCTOR_GARAK_PASS_ENV),
+    extraHosts: (env) => list(env.CONDUCTOR_GARAK_HOSTS),
     interpret: ({ code, stdout, stderr }) => {
       if (code !== 0) return { status: "error", summary: `garak exited with ${code}` };
       const failed = /\bFAIL\b/.test(stdout + stderr);

@@ -51,7 +51,7 @@ describe("extension API client", () => {
 
   it("maps 401 to 'token' and the unconfigured server to 'server'", async () => {
     await expect(readResponse(jsonRes(401, { error: "missing or invalid bearer token" }))).rejects.toMatchObject({ kind: "token" });
-    await expect(readResponse(jsonRes(503, { error: "The server has no ARCHITECT_API_TOKEN secret yet." }))).rejects.toMatchObject({ kind: "server" });
+    await expect(readResponse(jsonRes(503, { error: "The server has no CONDUCTOR_API_TOKEN secret yet." }))).rejects.toMatchObject({ kind: "server" });
     await expect(readResponse(jsonRes(409, { error: "run is performing" }))).rejects.toThrow("run is performing");
   });
 

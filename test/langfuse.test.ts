@@ -30,14 +30,14 @@ describe("Langfuse tracing", () => {
     expect((sent[0]!.init.headers as Record<string, string>)["x-langfuse-ingestion-version"]).toBe("4");
     const body = String(sent[0]!.init.body);
     expect(body).not.toMatch(/private prompt|private reply/);
-    expect(body).toContain("architect-free");
+    expect(body).toContain("conductor-free");
     expect(body).toContain('{\\"input\\":3,\\"output\\":2,\\"total\\":5}');
   });
 
   it("never breaks the call when Langfuse is down", async () => {
     vi.stubGlobal("fetch", async () => { throw new Error("down"); });
     const waits: Promise<unknown>[] = [];
-    const ai = tracedAI(fakeAi(), langfuseFromEnv(KEYS, { product: "architect" }), { waitUntil: (p) => waits.push(p) });
+    const ai = tracedAI(fakeAi(), langfuseFromEnv(KEYS, { product: "conductor" }), { waitUntil: (p) => waits.push(p) });
     expect((await ai.run("m", {})) as { response: string }).toMatchObject({ response: "private reply" });
     await expect(Promise.all(waits)).resolves.toBeDefined();
   });

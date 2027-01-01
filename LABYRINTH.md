@@ -1,4 +1,4 @@
-# Labyrinth connection — ARCHITECT
+# Labyrinth connection — CONDUCTOR
 
 By **Infinitum Corporation®**. This PR adds an explicit private client-artifact
 capability; it does not automatically export exercise, agent or user records.
@@ -24,7 +24,7 @@ The cross-origin popup/PKCE login GUI is a follow-on, not supplied by this SDK.
 
 ## Where it runs
 
-- `architect serve` (local and desktop) and the hosted Worker (rchtch.app) both serve
+- `conductor serve` (local and desktop) and the hosted Worker (rchtch.app) both serve
   `POST /api/labyrinth` through the same relay (`src/labyrinth/proxy.ts`). Both answer 503
   until the operator sets `LBRNTH_ENDPOINT` (a Worker var or secret, a local env var).
 - `GET /v1/models` reports `labyrinth: true` when it is configured, so the app knows to offer it.
@@ -37,7 +37,7 @@ person clicks it, the app:
 1. takes their own Cumulus://ID session (`window.CumulusID.token()`, from the sign-in button;
    if they are not signed in it starts sign-in instead),
 2. exchanges it once for the 15-minute repository-only bearer (`token`), kept in memory only,
-3. finds or creates their private `architect` repository,
+3. finds or creates their private `conductor` repository,
 4. saves `runs/<run id>.json` on `main` against the branch head it just read
    (one retry if the head moved; otherwise the conflict is reported, never overwritten).
 
@@ -46,26 +46,26 @@ walkthrough. The product API token is never sent to Labyrinth, and nothing is ex
 
 ## Saved runs in the app
 
-The **Saved** tab in the side panel (or `/saved`) lists the runs saved to the person's `architect`
+The **Saved** tab in the side panel (or `/saved`) lists the runs saved to the person's `conductor`
 repository, newest save first, from the `main` history (`history`, up to 200 commits; older saves
 still show from the head tree under their run id). Opening one `load`s that file at the branch head
 and shows the task, outcome, plan and walkthrough; **Use this task** puts the task back in the
-composer. Browsing is read-only and only touches the `architect` repository. Opening the tab while
+composer. Browsing is read-only and only touches the `conductor` repository. Opening the tab while
 signed out asks the person to sign in instead of starting sign-in on its own.
 
 ## Explicit save/load SDK
 
-Import `createArchitectLabyrinth` from `src/labyrinth/index.js`
+Import `createConductorLabyrinth` from `src/labyrinth/index.js`
 (also exported by the package root).
 Configure `endpoint` as this product's `/api/labyrinth` and `token` as a callback
 returning the current real Cumulus-issued repository credential. The SDK exposes
 `repositories`, `createRepository`, `save`, `load`, `history` and `diff`.
 Save requires the expected branch head (null only for an empty branch); conflicts
 are not silently overwritten. The central service stores artifacts under
-`products/architect/...`, validates logical paths and retains private version history.
+`products/conductor/...`, validates logical paths and retains private version history.
 HTTP artifacts are UTF-8 strings (JSON is suitable), not automatic binary uploads.
 
-The relay pins product id `architect`, forwards only the explicit bearer and protocol
+The relay pins product id `conductor`, forwards only the explicit bearer and protocol
 headers, caps bodies at 2 MiB, refuses redirects, requires HTTPS except loopback,
 uses a 10-second upstream timeout and returns no-store responses. Copied
 `client.ts`/`proxy.ts` files implement the shared Nexus `@infinitum/lbrnth-client`

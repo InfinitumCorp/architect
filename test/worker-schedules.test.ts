@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
 import { ScriptedBrain } from "./helpers.js";
@@ -27,17 +27,17 @@ const draft: ScoreDraft = {
 };
 
 let dir: string;
-let arch: Architect;
+let arch: ConductorEngine;
 let env: Env;
 let stored: Map<string, unknown>;
 let alarms: number[];
-let conductor: Conductor;
+let conductor: ConductorEngine;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-worker-schedules-"));
-  arch = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-worker-schedules-"));
+  arch = new ConductorEngine({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
   vi.spyOn(arch, "perform").mockImplementation(async (run) => run);
-  env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
+  env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
   stored = new Map();
   const storage = {
     get: async (key: string) => stored.get(key),
@@ -48,7 +48,7 @@ beforeEach(async () => {
   };
   alarms = [];
   conductor = new Conductor({ storage } as never, env);
-  (conductor as unknown as { architect: Architect }).architect = arch;
+  (conductor as unknown as { conductor: ConductorEngine }).conductor = arch;
   env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
   // Workers-only comparison used by the machine token check.
   Object.assign(crypto.subtle, {
@@ -116,7 +116,7 @@ describe("hosted Worker: Autopilot schedules", () => {
   });
 
   it("is closed to guests", async () => {
-    const guest = { "x-architect-guest": "0b8f2a52-7c3e-4a1e-9b0a-1f4d6c2e9a11" };
+    const guest = { "x-conductor-guest": "0b8f2a52-7c3e-4a1e-9b0a-1f4d6c2e9a11" };
     expect((await call("GET", "/v1/schedules", undefined, guest)).status).toBe(401);
     expect((await call("POST", "/v1/schedules", hourly, guest)).status).toBe(401);
     expect((await call("DELETE", "/v1/schedules/hourly-look", undefined, guest)).status).toBe(401);
@@ -126,7 +126,7 @@ describe("hosted Worker: Autopilot schedules", () => {
     await saveScore("look");
     // The Worker sets this header from the verified token and drops any the client sent.
     const asAnn = (method: string, pathname: string, body: unknown) =>
-      conductor.fetch(new Request(`https://rchtch.app${pathname}`, { method, headers: { "x-architect-caller-cid": "cid_ann" }, body: JSON.stringify(body) }));
+      conductor.fetch(new Request(`https://rchtch.app${pathname}`, { method, headers: { "x-conductor-caller-cid": "cid_ann" }, body: JSON.stringify(body) }));
     expect((await asAnn("POST", "/v1/schedules", { ...hourly, owner: "cid_ben" })).status).toBe(201);
     await call("POST", "/v1/schedules", { ...hourly, name: "operators-look" });
     await conductor.alarm();

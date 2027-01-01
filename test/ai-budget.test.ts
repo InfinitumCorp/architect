@@ -1,4 +1,4 @@
-// The shared Workers AI ledger: Architect's Workers AI brain is refused, not billed, past the free allowance.
+// The shared Workers AI ledger: Conductor's Workers AI brain is refused, not billed, past the free allowance.
 import { describe, expect, it } from "vitest";
 import { workersAiFetch } from "../src/brains/workersai.js";
 import { budgetedAI } from "../src/brains/ai-budget.mjs";

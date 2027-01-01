@@ -137,7 +137,7 @@ describe("file outline", () => {
     await mkdir(path.join(d2, "src"));
     await writeFile(path.join(d2, "src", "o.ts"), "export function parseOrder(x: string) {\n  return x;\n}\nexport class OrderBook {}\nexport const total = (a: number) => a;\n");
     await writeFile(path.join(d2, "src", "b.py"), "def place_order(x):\n    pass\n");
-    await writeFile(path.join(d2, ".architectignore"), "src/b.py\n");
+    await writeFile(path.join(d2, ".conductorignore"), "src/b.py\n");
     try {
       const o = await fileOutline(new CodebaseService(d2), "src/o.ts");
       expect(o.path).toBe("src/o.ts");

@@ -1,7 +1,7 @@
 /**
- * Checkpoints for the coding IDE, like Cursor's "restore checkpoint": before Architect writes
+ * Checkpoints for the coding IDE, like Cursor's "restore checkpoint": before Conductor writes
  * accepted AI changes, it saves the files as they were, so a person can roll the project back.
- * Kept as JSON under <project>/.architect/checkpoints (a folder the tree, search and git skip).
+ * Kept as JSON under <project>/.conductor/checkpoints (a folder the tree, search and git skip).
  */
 import { randomBytes } from "node:crypto";
 import { isUtf8 } from "node:buffer";
@@ -26,7 +26,7 @@ const ID = /^cp_[0-9a-f]{12}$/;
 export class CheckpointStore {
   private dir: string;
   constructor(private code: CodebaseService, private rest?: AtRest) {
-    this.dir = path.join(code.root, ".architect", "checkpoints");
+    this.dir = path.join(code.root, ".conductor", "checkpoints");
   }
 
   /** Save the current contents of these files (missing files are remembered as missing). */
@@ -52,7 +52,7 @@ export class CheckpointStore {
     }
     const cp: Checkpoint = { id: `cp_${randomBytes(6).toString("hex")}`, at: new Date().toISOString(), label: label.slice(0, 120), files };
     // Pruning deletes old files here, so a linked folder could remove files outside the project.
-    if (!(await staysInside(this.code.root, this.dir))) throw new Error(".architect/checkpoints leads outside the project");
+    if (!(await staysInside(this.code.root, this.dir))) throw new Error(".conductor/checkpoints leads outside the project");
     await mkdir(this.dir, { recursive: true });
     await writeSealedText(this.rest, path.join(this.dir, `${cp.id}.json`), "checkpoints", cp.id, JSON.stringify(cp));
     await this.prune();

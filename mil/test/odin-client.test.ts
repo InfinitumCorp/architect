@@ -34,7 +34,7 @@ describe("ODIN client", () => {
     await expect(client.pullPlans()).rejects.toThrow(/redirect refused/);
     expect(seen[0]?.redirect).toBe("manual");
     expect(seen[0]?.authorization).toBe("Bearer odin-test-token-1");
-    expect(seen[0]?.url).toBe("http://127.0.0.1:9/architect-mil/v1/plans");
+    expect(seen[0]?.url).toBe("http://127.0.0.1:9/conductor-mil/v1/plans");
   });
 
   it("reads an order reference and ignores extra response fields", async () => {

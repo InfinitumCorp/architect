@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
-<meta name="description" content="Architect is a coding agent: describe a task in plain words and it plans the work, edits the code or drives the browser, checks the result and shows you every change." />
+<meta name="description" content="Conductor is a coding agent: describe a task in plain words and it plans the work, edits the code or drives the browser, checks the result and shows you every change." />
 <meta name="mobile-web-app-capable" content="yes" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -15,7 +15,7 @@
 <script type="module" src="/billing.js"></script>
 <script type="module" src="/term/term-bridge.js"></script>
 <link rel="apple-touch-icon" href="/icon-192.png" />
-<title>:\ARCHITECT\™</title>
+<title>/CNDCTR/™</title>
 <style>
   /* Infinitum house style, matched to infinitumcorporation.ai: Helvetica Neue, weight 400,
      tight tracking, hairline rules. Black / white / grey only — action is ink, never a second hue.
@@ -233,7 +233,7 @@
   .sheet h2 { font-weight:400; letter-spacing:-.03em; margin:0; }
   .sheet table { font-size:14px; border-collapse:collapse; } .sheet td { padding:3px 14px 3px 0; vertical-align:top; }
 
-  architect-plan { display:block; margin-top:10px; }
+  conductor-plan { display:block; margin-top:10px; }
   .plan-list { display:grid; gap:6px; margin-bottom:10px; }
   .plan-option { display:grid; gap:2px; text-align:left; padding:8px 10px; border-radius:var(--radius-md); }
   .plan-option.current { box-shadow:inset 0 0 0 1px var(--ink); font-weight:500; }
@@ -369,7 +369,7 @@
   .diff2 .del { color:var(--muted); background:var(--diff-del); box-shadow:inset 3px 0 0 var(--line-strong); }
   .diff2 .hunk, .diff2 .fileh { color:var(--muted); }
   .diff2 .fileh { background:var(--wash); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-  /* ── Terminal (ARCHITECT coding chat, like Claude Code / Qwen Code) ── */
+  /* ── Terminal (CONDUCTOR coding chat, like Claude Code / Qwen Code) ── */
   #view-term { background:var(--paper); }
   .term { flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; font:13px/1.55 var(--mono); color:var(--ink); }
   .term-out { flex:1; overflow:auto; padding:14px 18px; }
@@ -518,7 +518,7 @@
     .ide-tree, .ide-side { display:none; }
   }
 </style>
-<style id="architect-2026">
+<style id="conductor-2026">
   .plan-card { border:1px solid var(--line); border-radius:var(--radius-lg); padding:4px 4px 8px; margin:10px 0 14px; background:var(--wash); }
   .plan-card .todos { border:0; background:transparent; margin:0; }
   .result.receipt .verdict { font-weight:500; }
@@ -587,7 +587,7 @@
 </style>
 <script>
   (function () {
-    var KEY = "architect.theme", stored = null;
+    var KEY = "conductor.theme", stored = null;
     try { stored = localStorage.getItem(KEY); } catch (e) {}
     var mq = window.matchMedia("(prefers-color-scheme: dark)");
     var start = stored === "dark" || stored === "light" ? stored : mq.matches ? "dark" : "light";
@@ -602,7 +602,7 @@
       b.textContent = label();
       b.setAttribute("aria-pressed", String(document.documentElement.dataset.theme === "dark"));
     }
-    window.__architectThemeToggle = function () {
+    window.__conductorThemeToggle = function () {
       var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem(KEY, next); } catch (e) {}
@@ -614,7 +614,7 @@
       var b = document.createElement("button");
       b.id = "theme-btn"; b.className = "quiet theme-btn"; b.type = "button";
       b.title = "Switch appearance";
-      b.addEventListener("click", window.__architectThemeToggle);
+      b.addEventListener("click", window.__conductorThemeToggle);
       bar.appendChild(b);
       refresh();
     });
@@ -625,7 +625,7 @@
 <a class="skip-link" href="#prompt">Skip to the composer</a>
 <!-- Mobile view switcher: the sidebar nav is in a drawer on phones, so this stays reachable everywhere. -->
 <nav class="views-mobile" id="views-mobile" aria-label="Views">
-  <span class="wordmark-sm">:\ARCHITECT\</span>
+  <span class="wordmark-sm">/CNDCTR/</span>
   <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
   <button type="button" class="view-tab" data-view="code" id="view-code-tab-m" hidden>Code</button>
   <button type="button" class="view-tab" data-view="term" id="view-term-tab-m" hidden>Terminal</button>
@@ -634,7 +634,7 @@
 </nav>
 <div class="app" id="app">
   <aside class="side" aria-label="Sessions">
-    <div class="brand"><h1>:\ARCHITECT\<sup class="tm">™</sup></h1></div>
+    <div class="brand"><h1>/CNDCTR/<sup class="tm">™</sup></h1></div>
     <nav class="views" id="views" aria-label="Views">
       <button type="button" class="view-tab" data-view="build" aria-current="true">Build</button>
       <button type="button" class="view-tab" data-view="code" id="view-code-tab" hidden>Code</button>
@@ -648,11 +648,11 @@
     </div>
     <nav class="sessions" id="sessions" aria-label="Session list"></nav>
     <div class="side-foot">
-      <a class="get" id="get-desktop" href="/download" hidden>Download Architect Desktop</a>
-      <a href="https://rchtch.app/" id="cloud-link" hidden target="_blank" rel="noopener">Open Architect in the cloud</a>
+      <a class="get" id="get-desktop" href="/download" hidden>Download Conductor Desktop</a>
+      <a href="https://rchtch.app/" id="cloud-link" hidden target="_blank" rel="noopener">Open Conductor in the cloud</a>
       <details><summary>Plan and account</summary>
-        <architect-plan class="plan"></architect-plan>
-        <firm-suite class="firm" product="architect" compact></firm-suite>
+        <conductor-plan class="plan"></conductor-plan>
+        <firm-suite class="firm" product="conductor" compact></firm-suite>
       </details>
       <button type="button" class="link" id="help-btn">Keyboard shortcuts</button>
       <a class="link" href="/privacy.html">Privacy</a>
@@ -681,7 +681,7 @@
             <div><label for="budget">Spending limit (USD)</label><input id="budget" inputmode="decimal" placeholder="Optional, e.g. 2.00" /></div>
           </div>
         </div>
-        <form class="box" id="composer" aria-label="Message Architect">
+        <form class="box" id="composer" aria-label="Message Conductor">
           <div class="attach" id="attach" hidden></div>
           <textarea id="prompt" rows="1" placeholder="Describe a task, or / for commands" aria-label="Message"></textarea>
           <div class="row">
@@ -756,7 +756,7 @@
         <button type="button" class="ide-side-tab" data-ide-tab="term" aria-selected="false">Terminal</button>
       </div>
       <div class="ide-side-body" id="ide-composer">
-        <p class="kv">Describe a change across the codebase. Architect proposes a diff you accept or reject — nothing is written until you accept.</p>
+        <p class="kv">Describe a change across the codebase. Conductor proposes a diff you accept or reject — nothing is written until you accept.</p>
         <div id="ide-ctx" class="ide-ctx"></div>
         <textarea id="ide-compose-input" rows="4" placeholder="e.g. Add a /healthz endpoint and a test for it" aria-label="Composer task"></textarea>
         <div class="ide-compose-row">
@@ -798,14 +798,14 @@
     <div class="term-out" id="term-out" role="log" aria-live="polite"></div>
     <div class="term-pop" id="term-pop" hidden></div>
     <div class="term-status" id="term-status" aria-live="off"></div>
-    <form class="term-prompt" id="term-form" onsubmit="return false"><span class="term-ps" aria-hidden="true">›</span><input id="term-in" placeholder="Ask ARCHITECT · /help · !shell · @file" aria-label="Message or command" autocomplete="off" spellcheck="false" /></form>
+    <form class="term-prompt" id="term-form" onsubmit="return false"><span class="term-ps" aria-hidden="true">›</span><input id="term-in" placeholder="Ask CONDUCTOR · /help · !shell · @file" aria-label="Message or command" autocomplete="off" spellcheck="false" /></form>
   </div>
 </section>
 
 <!-- ───────────── Agents: the SCALVS Agent Studio catalogue ───────────── -->
 <section class="view" id="view-agents" aria-label="SCALVS agents">
   <div class="agents">
-    <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Architect plans, acts and verifies as usual, pausing before anything risky.</p></div>
+    <div class="agents-head"><h2>Agents</h2><p>Staff a task with a SCALVS agent. Each one shapes the work with its role; Conductor plans, acts and verifies as usual, pausing before anything risky.</p></div>
     <div class="cfg-tabs" id="cfg-tabs" role="tablist">
       <button type="button" class="cfg-tab" data-cfg="bots" hidden>Bots</button>
       <button type="button" class="cfg-tab" data-cfg="team" aria-selected="true">Team</button>
@@ -897,7 +897,7 @@
 <div class="sheet" id="privacy-sheet" hidden>
   <div>
     <h2>Your data</h2>
-    <p class="kv">Architect's [HRVST] collector is always on. It keeps a privacy-filtered note of each run (contact details stripped). A restricted place is kept local and never sold; the collector refuses military tasking. You can export or erase what it holds at any time.</p>
+    <p class="kv">Conductor's [HRVST] collector is always on. It keeps a privacy-filtered note of each run (contact details stripped). A restricted place is kept local and never sold; the collector refuses military tasking. You can export or erase what it holds at any time.</p>
     <div id="privacy-list" class="kv"></div>
     <div class="choices">
       <button type="button" id="privacy-export">Export my data</button>
@@ -916,7 +916,7 @@
 
 <div class="sheet" id="signin-sheet" hidden>
   <div>
-    <h2>Sign in to :\ARCHITECT\</h2>
+    <h2>Sign in to /CNDCTR/</h2>
     <p>Use your Cumulus ID, Google or Apple account. No Cumulus ID yet? Create one here; you come straight back signed in.</p>
     <div data-cumulus-bar></div>
     <p class="empty" id="signin-msg" role="alert"></p>
@@ -962,22 +962,22 @@
     const m = location.hash.match(/^#cid_handoff=([\w-]+)$/);
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.search);
-    if (!/ArchitectShell\//.test(navigator.userAgent)) return;
+    if (!/ConductorShell\//.test(navigator.userAgent)) return;
     try {
       const bytes = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const s = JSON.parse(new TextDecoder().decode(bytes));
-      if (s.token && s.until > Date.now()) sessionStorage.setItem("cumulus-id:architect", JSON.stringify({ token: s.token, profile: s.profile || null, until: s.until }));
+      if (s.token && s.until > Date.now()) sessionStorage.setItem("cumulus-id/cndctr/", JSON.stringify({ token: s.token, profile: s.profile || null, until: s.until }));
     } catch {}
   })();
-  try { localStorage.removeItem("architect.token"); } catch {} // the old pasted API token is no longer used
+  try { localStorage.removeItem("conductor.token"); } catch {} // the old pasted API token is no longer used
 
   // ---- API ----
   const cidToken = () => (window.CumulusID && window.CumulusID.token()) || "";
   // A guest id keeps signed-out people's data apart from each other (stored in this browser only).
-  const guestId = () => { try { let g = localStorage.getItem("architect.guest"); if (!g || !/^[a-z0-9-]{16,64}$/i.test(g)) { g = crypto.randomUUID(); localStorage.setItem("architect.guest", g); } return g; } catch { return ""; } };
-  const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : { "x-architect-guest": guestId() }; };
+  const guestId = () => { try { let g = localStorage.getItem("conductor.guest"); if (!g || !/^[a-z0-9-]{16,64}$/i.test(g)) { g = crypto.randomUUID(); localStorage.setItem("conductor.guest", g); } return g; } catch { return ""; } };
+  const authHeaders = () => { const t = cidToken(); return t ? { authorization: "Bearer " + t } : { "x-conductor-guest": guestId() }; };
   // [HRVST] usage: an action name and ok/status only — never goals, code, prompts or ids (see /hrvst-boot.js).
-  const usage = (name, props) => { try { window.ArchitectUsage && window.ArchitectUsage.track(name, props); } catch {} };
+  const usage = (name, props) => { try { window.ConductorUsage && window.ConductorUsage.track(name, props); } catch {} };
   // The route's resource and, when it is a known verb, its action. Ids and names people chose never go in.
   const USAGE_VERBS = new Set(["perform", "recover", "encore", "cancel", "play", "import", "approve", "edit", "compose", "apply", "erase", "export", "run", "pool"]);
   const usageRoute = (p, method) => { const seg = String(p).split("?")[0].split("/").filter(Boolean); const res = /^[a-z][a-z-]{0,23}$/.test(seg[1] || "") ? seg[1].replace(/-/g, "_") : "x"; const last = seg[seg.length - 1]; return (method || "GET").toLowerCase() + "." + res + (seg.length > 2 && USAGE_VERBS.has(last) ? "." + last : ""); };
@@ -993,7 +993,7 @@
     const d = await r.json().catch(() => ({}));
     // Only a signed-in person who is refused sees the sheet; signed-out people are guests and are never blocked.
     if (cidToken() && (r.status === 401 || r.status === 403)) {
-      $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "Your Cumulus ID session ended. Sign in again, or keep using Architect as a guest.";
+      $("signin-msg").textContent = r.status === 403 ? d.error || "This Cumulus ID doesn't have access to this server." : "Your Cumulus ID session ended. Sign in again, or keep using Conductor as a guest.";
       $("signin-sheet").hidden = false;
     }
     if (!r.ok) throw new Error(d.error || r.statusText);
@@ -1006,7 +1006,7 @@
       const d = await r.json().catch(() => ({}));
       throw new Error(d.error || r.statusText);
     }
-    await window.ArchitectTerm.readSse(r, onEvent);
+    await window.ConductorTerm.readSse(r, onEvent);
   }
   addEventListener("cumulus-id", (e) => {
     loadMe();
@@ -1020,14 +1020,14 @@
     { key: "auto", name: "Autopilot", autonomy: "autopilot", review: "always_proceed", hint: "runs within standing permissions" },
     { key: "rehearse", name: "Rehearse", autonomy: "rehearsal", review: "always_proceed", hint: "plans and drafts only, changes nothing" },
   ];
-  let mode = MODES.find((m) => m.key === store.get("architect.mode", "ask")) || MODES[0];
-  function setMode(m) { mode = m; store.set("architect.mode", m.key); drawComposer(); }
+  let mode = MODES.find((m) => m.key === store.get("conductor.mode", "ask")) || MODES[0];
+  function setMode(m) { mode = m; store.set("conductor.mode", m.key); drawComposer(); }
   $("mode-btn").onclick = () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
 
   // ---- State ----
   let runs = [], byId = new Map(), session = null, thread = [], approvals = [], events = [], source = null, sourceRun = null;
-  let panelTab = store.get("architect.tab", "changes");
-  let panelOpen = store.get("architect.panel", matchMedia("(min-width: 1181px)").matches ? "1" : "0") === "1";
+  let panelTab = store.get("conductor.tab", "changes");
+  let panelOpen = store.get("conductor.panel", matchMedia("(min-width: 1181px)").matches ? "1" : "0") === "1";
   const LIVE = ["composing", "performing", "verifying", "awaiting_approval"];
   const planWaiting = (r) => r.status === "composed" && r.planReview && r.planReview.required && !r.planReview.approvedAt;
   const needsMe = (r) => r.status === "awaiting_approval" || planWaiting(r);
@@ -1177,7 +1177,7 @@
         parts.push(`<details class="tool ${esc(a.outcome)}"><summary><span class="name">${esc(a.tool)}</span>(<span class="arg">${esc(argOf(a))}</span>)${bad ? ` · ${esc(a.outcome)}` : ""}</summary><div class="out">${esc(short(a.output, 4000)) || "(no output)"}</div></details>`);
       } else if (it.kind === "comment") {
         flushShots();
-        parts.push(`<div class="msg-user steer">${esc(it.c.text)}<span class="meta">${it.c.target === "score" ? "on the plan" : "on " + esc(it.c.target.replace("step:", "step "))} · ${it.c.deliveredAt ? "read by Architect" : "waiting for the next move"}</span></div>`);
+        parts.push(`<div class="msg-user steer">${esc(it.c.text)}<span class="meta">${it.c.target === "score" ? "on the plan" : "on " + esc(it.c.target.replace("step:", "step "))} · ${it.c.deliveredAt ? "read by Conductor" : "waiting for the next move"}</span></div>`);
       } else if (it.kind === "shot") {
         stepHead(it.stepId);
         shots.push(it.e);
@@ -1189,9 +1189,9 @@
     flushShots();
     if (stepNow && st(stepNow).summary && st(stepNow).status !== "running") { parts.push(`<div class="note">${esc(st(stepNow).summary)}</div>`); covered(stepNow); }
     for (const a of approvals.filter((x) => x.runId === r.id)) {
-      parts.push(`<div class="ask"><h3>Architect wants to ${a.tool ? "use " + esc(a.tool) : "continue past a checkpoint"}</h3><div>${esc(a.reason)}</div>
+      parts.push(`<div class="ask"><h3>Conductor wants to ${a.tool ? "use " + esc(a.tool) : "continue past a checkpoint"}</h3><div>${esc(a.reason)}</div>
         ${a.tool ? `<pre>${esc(JSON.stringify(a.input, null, 2))}</pre>` : ""}
-        <div class="choices"><button class="primary" data-approve="${a.id}">Yes, go ahead</button><button data-decline="${a.id}">No, and tell Architect why</button></div></div>`);
+        <div class="choices"><button class="primary" data-approve="${a.id}">Yes, go ahead</button><button data-decline="${a.id}">No, and tell Conductor why</button></div></div>`);
     }
     if (LIVE.includes(r.status) && r.status !== "awaiting_approval") parts.push(`<div class="working">${r.status === "verifying" ? "Checking the result…" : "Working…"}</div>`);
     if (r.error) parts.push(`<div class="err">${esc(r.error)}</div>`);
@@ -1224,7 +1224,7 @@
       ["Check a website", "/browser Open https://example.com and check that the sign-up form works.", "Drives a real browser and records evidence"],
     ];
     return `<div class="welcome"><h2>What should we build?</h2>
-      <p>Describe a task in plain words. Architect plans it, edits the code or drives the browser, checks the result and shows you every change. ${isLocal ? "This desktop session works in the project folder you opened." : "Name a repository (owner/name) for cloud coding: Architect works on its own branch and opens a pull request for your approval."}</p>
+      <p>Describe a task in plain words. Conductor plans it, edits the code or drives the browser, checks the result and shows you every change. ${isLocal ? "This desktop session works in the project folder you opened." : "Name a repository (owner/name) for cloud coding: Conductor works on its own branch and opens a pull request for your approval."}</p>
       <div class="starters">${starters.map(([t, p, d]) => `<button type="button" data-starter="${esc(p)}"><b>${esc(t)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`;
   }
 
@@ -1269,12 +1269,12 @@
     const s = $("state");
     s.textContent = !r ? "" : needsMe(r) ? "needs you" : r.status.replace(/_/g, " ");
     s.className = "state" + (r && (LIVE.includes(r.status) || needsMe(r)) ? " live" : "");
-    document.title = thread.length ? `${ownText(thread[0].score.goal).slice(0, 40)} · :\\ARCHITECT\\` : ":\\ARCHITECT\\™";
+    document.title = thread.length ? `${ownText(thread[0].score.goal).slice(0, 40)} · /CNDCTR/` : "/CNDCTR/™";
   }
 
   // ---- Side panel ----
-  function showPanel(tab) { panelTab = tab || panelTab; panelOpen = true; store.set("architect.tab", panelTab); store.set("architect.panel", "1"); drawPanel(); }
-  function hidePanel() { panelOpen = false; store.set("architect.panel", "0"); drawPanel(); }
+  function showPanel(tab) { panelTab = tab || panelTab; panelOpen = true; store.set("conductor.tab", panelTab); store.set("conductor.panel", "1"); drawPanel(); }
+  function hidePanel() { panelOpen = false; store.set("conductor.panel", "0"); drawPanel(); }
   $("panel-btn").onclick = () => (panelOpen ? hidePanel() : showPanel());
   $("panel-close").onclick = hidePanel;
   document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => showPanel(b.dataset.tab)));
@@ -1435,7 +1435,7 @@
     drawModes();
     $("stop-btn").hidden = !live;
     prompt.placeholder = live || waitingPlan
-      ? "Steer Architect while it works"
+      ? "Steer Conductor while it works"
       : thread.length ? `Follow up, / for commands${caps.files ? ", @ for files" : ""}` : `Describe a task, / for commands${caps.files ? ", @ for files" : ""}${caps.shell ? ", ! to run a command" : ""}`;
     const cost = thread.reduce((n, x) => n + (x.usage ? x.usage.costUsd : 0), 0), calls = thread.reduce((n, x) => n + (x.usage ? x.usage.calls : 0), 0);
     $("status-line").innerHTML = `<span>${esc(mode.hint)}</span>${thread.length ? `<span>$${cost.toFixed(2)} · ${calls} model calls</span>` : ""}<span class="hint-keys"><kbd>Shift Tab</kbd> mode · <kbd>/</kbd> commands${caps.files ? " · <kbd>@</kbd> files" : ""}${caps.shell ? " · <kbd>!</kbd> run" : ""} · <kbd>Shift Enter</kbd> new line</span>`;
@@ -1499,16 +1499,16 @@
     const sel = $("model-sel"), opts = caps.options || [];
     sel.hidden = opts.length < 2;
     sel.innerHTML = opts.map((o) => `<option value="${esc(o.id)}">${esc(o.id === "auto" ? "Model: Auto" : o.tier && o.id !== o.tier ? `${o.label} · ${o.tier}` : o.label)}</option>`).join("");
-    const want = store.get("architect.model", "auto");
+    const want = store.get("conductor.model", "auto");
     sel.value = opts.some((o) => o.id === want) ? want : "auto";
     $("saved-tab").hidden = !caps.labyrinth;
-    if (caps.revenueUrl) document.querySelector("architect-plan")?.setAttribute("revenue-url", caps.revenueUrl);
+    if (caps.revenueUrl) document.querySelector("conductor-plan")?.setAttribute("revenue-url", caps.revenueUrl);
     if (!caps.labyrinth && panelTab === "saved") panelTab = "changes";
     drawPanel();
     drawComposer(); if (thread.length) drawTranscript(false);
   }
   const chosenModel = () => ($("model-sel").hidden ? "auto" : $("model-sel").value || "auto");
-  $("model-sel").onchange = () => store.set("architect.model", $("model-sel").value);
+  $("model-sel").onchange = () => store.set("conductor.model", $("model-sel").value);
 
   // ---- Who is signed in (Cumulus://ID), from the server's point of view, and admin status ----
   let me = { by: "open", admin: false };
@@ -1656,9 +1656,9 @@
       const save = async () => {
         const token = await labToken();
         const repos = await lab({ action: "list" }, token);
-        const repo = repos.find((x) => x.name === "architect") || (await lab({ action: "create", name: "architect" }, token));
+        const repo = repos.find((x) => x.name === "conductor") || (await lab({ action: "create", name: "conductor" }, token));
         const head = (repo.branches && repo.branches.main) ?? null;
-        return lab({ action: "save", repo: repo.id, path: `runs/${r.id}.json`, content: artifact, expectedHead: head, message: `Architect run: ${ownText(r.score.goal).slice(0, 120)}`, branch: "main" }, token);
+        return lab({ action: "save", repo: repo.id, path: `runs/${r.id}.json`, content: artifact, expectedHead: head, message: `Conductor run: ${ownText(r.score.goal).slice(0, 120)}`, branch: "main" }, token);
       };
       // One retry when someone else saved in between (the branch head moved).
       await save().catch((err) => (err.status === 409 ? save() : Promise.reject(err)));
@@ -1672,7 +1672,7 @@
     } finally { btn.disabled = false; }
   }
 
-  // ---- Labyrinth: browse and open saved runs (read-only; reads only the "architect" repository) ----
+  // ---- Labyrinth: browse and open saved runs (read-only; reads only the "conductor" repository) ----
   const saved = { state: "idle", items: [], repo: null, head: null, open: null, error: "" };
   // One entry per saved path, newest save first. History comes newest first; each commit's own
   // change is the paths whose blob differs from its parent's tree. Saves older than the history
@@ -1681,7 +1681,7 @@
     const seen = new Map();
     commits.forEach((c, i) => {
       const before = (commits[i + 1] && commits[i + 1].id === c.parent ? commits[i + 1].tree : null) || {};
-      const task = String(c.message || "").replace(/^Architect run:\s*/, "");
+      const task = String(c.message || "").replace(/^Conductor run:\s*/, "");
       for (const [p, blob] of Object.entries(c.tree || {})) {
         if (!/^runs\/[\w-]+\.json$/.test(p) || seen.has(p) || (i + 1 < commits.length && before[p] === blob)) continue;
         seen.set(p, { path: p, task, at: c.at });
@@ -1696,7 +1696,7 @@
     saved.state = "loading"; saved.error = ""; saved.open = null; drawPanel();
     try {
       const token = await labToken(interactive);
-      const repo = (await lab({ action: "list" }, token)).find((x) => x.name === "architect");
+      const repo = (await lab({ action: "list" }, token)).find((x) => x.name === "conductor");
       saved.repo = repo ? repo.id : null;
       saved.head = repo && repo.branches ? repo.branches.main || null : null;
       saved.items = saved.head ? savedEntries(await lab({ action: "history", repo: saved.repo, branch: "main", limit: 200 }, token)) : [];
@@ -1750,7 +1750,7 @@
   async function decide(id, approved) {
     let note;
     if (!approved) {
-      note = prompt.value.trim() || window.prompt("What should Architect do differently? (optional)") || undefined;
+      note = prompt.value.trim() || window.prompt("What should Conductor do differently? (optional)") || undefined;
       prompt.value = ""; grow();
     }
     await api(`/v1/approvals/${id}`, { method: "POST", body: JSON.stringify({ approved, note, by: "web" }) });
@@ -2108,7 +2108,7 @@
   $("ide-compose-go").onclick = async () => {
     const instruction = $("ide-compose-input").value.trim();
     if (!instruction) return;
-    $("ide-compose-go").disabled = true; $("ide-compose-status").textContent = "Architect is proposing a change…";
+    $("ide-compose-go").disabled = true; $("ide-compose-status").textContent = "Conductor is proposing a change…";
     try {
       const prop = await api("/v1/code/compose", { method: "POST", body: JSON.stringify({ instruction, context: ide.ctx, model: chosenModel() !== "auto" ? chosenModel() : undefined }) });
       $("ide-compose-status").textContent = ""; showProposal(prop, true);
@@ -2231,10 +2231,10 @@
     $("veil-scroll").scrollTop = $("veil-scroll").scrollHeight;
   };
 
-  // ── Terminal (ARCHITECT coding chat in the project folder) ──
+  // ── Terminal (CONDUCTOR coding chat in the project folder) ──
   let termHandle = null;
   function initTerm() {
-    const mount = window.ArchitectTerm && window.ArchitectTerm.mount;
+    const mount = window.ConductorTerm && window.ConductorTerm.mount;
     if (!mount) return setTimeout(initTerm, 200); // the module loads after this script
     if (!termHandle) termHandle = mount({ root: $("view-term"), api, stream: streamApi, caps, onExit: () => setView("build") });
     if (termHandle) termHandle.focus();
@@ -2584,7 +2584,7 @@
     try {
       const d = await api("/v1/hrvst/export");
       const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "architect-hrvst-export.json"; a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "conductor-hrvst-export.json"; a.click();
       URL.revokeObjectURL(a.href); $("privacy-msg").textContent = "Exported.";
     } catch (e) { $("privacy-msg").textContent = e.message; }
   };
@@ -2608,7 +2608,7 @@
     try {
       const d = await api("/v1/hrvst/export?all=1");
       const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "architect-hrvst-export-all.json"; a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "conductor-hrvst-export-all.json"; a.click();
       URL.revokeObjectURL(a.href); $("privacy-msg").textContent = "Exported all owners.";
     } catch (e) { $("privacy-msg").textContent = e.message; }
   };
@@ -2620,7 +2620,7 @@
   refreshViewTabs();
 </script>
 <!-- Cumulus://ID account bar: copy of https://id.cumuluscloud.app/id/bar.js -->
-<script src="/cumulus-bar.js" data-client="architect" data-issuer="https://id.cumuluscloud.app" defer></script>
+<script src="/cumulus-bar.js" data-client="conductor" data-issuer="https://id.cumuluscloud.app" defer></script>
 <!-- Amplitude Browser SDK 2.49.2 (vendored): page views and sessions only, IP off, US region. -->
 <script src="/amplitude.vendor.js" defer></script>
 <script src="/amplitude-boot.js" defer></script>

@@ -15,7 +15,7 @@ export interface AuditRecord extends AuditEvent {
 }
 
 /** First link of every chain. Changing it invalidates ledgers already shipped. */
-export const GENESIS = sha256("architect-mil/audit/v1");
+export const GENESIS = sha256("conductor-mil/audit/v1");
 
 export function appendAudit(audit: AuditRecord[], event: AuditEvent): AuditRecord {
   const index = audit.length;

@@ -4,9 +4,9 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { InputError, NotFoundError } from "../src/policy.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { RunStore } from "../src/store.js";
 import { DurableRunStore } from "../src/stores/durable.js";
 import { SupabaseRunStore } from "../src/stores/supabase.js";
@@ -16,8 +16,8 @@ let dir: string, server: Server, port: number;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "server-missing-run-"));
-  const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: dir });
-  server = createArchitectServer({ architect, cidOwners: ["owner"], cidVerify: async () => null });
+  const conductor = new Conductor({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: dir });
+  server = createConductorServer({ conductor, cidOwners: ["owner"], cidVerify: async () => null });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   port = (server.address() as { port: number }).port;
 });
@@ -29,7 +29,7 @@ afterAll(async () => {
 const call = async (p: string, body?: unknown) => {
   const res = await fetch(`http://127.0.0.1:${port}${p}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json", "x-architect-guest": "alice-0123456789abcdef" },
+    headers: { "content-type": "application/json", "x-conductor-guest": "alice-0123456789abcdef" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, text: await res.text() };

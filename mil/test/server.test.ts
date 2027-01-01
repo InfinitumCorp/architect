@@ -35,7 +35,7 @@ function call(base: string, path: string, init: RequestInit = {}, token = TOKEN)
 describe("HTTP API", () => {
   it("answers health without a token and refuses everything else", async () => {
     const base = await listen();
-    expect(await (await fetch(`${base}/v1/health`)).json()).toEqual({ ok: true, edition: "architect-mil" });
+    expect(await (await fetch(`${base}/v1/health`)).json()).toEqual({ ok: true, edition: "conductor-mil" });
     expect((await call(base, "/v1/plans", {}, "")).status).toBe(401);
     expect((await call(base, "/v1/plans", {}, "short")).status).toBe(401);
   });

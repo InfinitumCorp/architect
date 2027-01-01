@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Architect, THINK } from "../src/architect.js";
+import { Conductor, THINK } from "../src/conductor.js";
 import { EffortBrain, type Brain, type TurnRequest } from "../src/brain.js";
 import { OpenAICompatBrain, reasoningEffort } from "../src/brains/openai.js";
 import { RouterBrain } from "../src/brains/router.js";
@@ -35,7 +35,7 @@ describe("Think mode (Grok's Think)", () => {
       { id: "local/fast", tier: "fast", brain: recorder("fast-model", []) },
       { id: "local/strong", tier: "strong", brain: recorder("strong-model", seen) },
     ]);
-    const a = new Architect({ brain: router, instruments: [] });
+    const a = new Conductor({ brain: router, instruments: [] });
     const ids = a.models().options.map((o) => o.id);
     expect(ids).toEqual(["auto", "fast", "strong", THINK, "local/fast", "local/strong"]);
     const brain = (a as unknown as { brainFor(c?: string): Brain }).brainFor(THINK);
@@ -46,7 +46,7 @@ describe("Think mode (Grok's Think)", () => {
   });
 
   it("is offered beside a single configured model", () => {
-    const a = new Architect({ brain: recorder("only", []), instruments: [] });
+    const a = new Conductor({ brain: recorder("only", []), instruments: [] });
     expect(a.models().options.map((o) => o.id)).toEqual(["auto", THINK]);
   });
 

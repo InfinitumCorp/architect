@@ -23,7 +23,7 @@ import { searchFromEnv } from "./search/search.mjs";
 /** Separates the person's words from the attached file contents in a goal. */
 export const MENTION_MARK = "\n\n--- Files mentioned ---\n";
 
-const SKIP = new Set([".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target"]);
+const SKIP = new Set([".git", "node_modules", ".conductor", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target"]);
 const MAX_FILES = 20_000;
 const PER_FILE = 20_000;
 const TOTAL = 60_000;
@@ -198,7 +198,7 @@ export const fetchLink: LinkFetch = async (raw) => {
   const { assertPublicUrl, fetchPublic } = await import("./instruments/http.js");
   const url = await assertPublicUrl(raw);
   const res = await fetchPublic(url, {
-    headers: { accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.1", "user-agent": "Architect/1.0 (+@link)" },
+    headers: { accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.1", "user-agent": "Conductor/1.0 (+@link)" },
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

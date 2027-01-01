@@ -46,7 +46,7 @@ const ctx = (): ToolContext => ({
 });
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-browser-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-browser-"));
   server = createServer((_, res) => {
     res.writeHead(200, { "content-type": "text/html" });
     res.end(PAGE);

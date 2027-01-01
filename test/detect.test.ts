@@ -79,7 +79,7 @@ describe("LLM harness AutoDetect", () => {
     expect(groq.listed).toBe(true);
     expect(groq.apiKeyEnv).toBe("GROQ_API_KEY");
     expect(JSON.stringify(cloud)).not.toContain("sk-test"); // the secret value never enters the report
-    expect(cloud.find((d) => d.name === "anthropic")!.note).toContain("ARCHITECT_BRAIN=anthropic");
+    expect(cloud.find((d) => d.name === "anthropic")!.note).toContain("CONDUCTOR_BRAIN=anthropic");
     expect(cloud.find((d) => d.name === "google")!.note).toBeTruthy();
   });
 
@@ -105,7 +105,7 @@ describe("LLM harness AutoDetect", () => {
   });
 
   it("caches adopted detections and lets them join the router behind configured sources", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "architect-detect-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "conductor-detect-"));
     try {
       expect(readDetectedCacheSync(dir)).toBeUndefined();
       const stored = writeDetectedCacheSync(dir, [
@@ -119,7 +119,7 @@ describe("LLM harness AutoDetect", () => {
       const cands = autoDetectCandidates(dir, {});
       expect(cands.map((c) => c.id)).toEqual(["auto/local-9#strong", "auto/local-9#balanced", "auto/local-9#fast"]);
       // The off switch silences adoption entirely.
-      expect(autoDetectCandidates(dir, { ARCHITECT_AUTODETECT: "off" })).toHaveLength(0);
+      expect(autoDetectCandidates(dir, { CONDUCTOR_AUTODETECT: "off" })).toHaveLength(0);
 
       // And they land after every explicitly configured model in the routing order.
       const env = { OMNIROUTE_URL: "http://omni.test/v1" };

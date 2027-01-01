@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { encodeGeoIpList, encodeGeoSiteList, loadGeoIpList, loadGeoSiteList, type GeoIpEntry, type GeoSiteEntry } from "../src/geo/dat.js";
 import { GeoHook } from "../src/geo/hook.js";
 import { geoRoutingEnabled, readGeoSettings, writeGeoSettings } from "../src/geo/settings.js";
 import { annotateDecision, gate } from "../src/policy.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 import { assertChecksum, fetchGeoSets, parseSha256Sum } from "../scripts/fetch-geo.mjs";
@@ -104,7 +104,7 @@ describe("geo routing switch", () => {
   });
 
   it("persists the preference and leaves the gate unchanged while off", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-"));
     try {
       const file = path.join(dir, "settings.json");
       expect(readGeoSettings(file).geoRouting).toBe(false);
@@ -129,7 +129,7 @@ describe("geo routing switch", () => {
   it("does not annotate a run while the switch is off", async () => {
     delete process.env.INFINITUM_GEO_ENABLED;
     delete process.env.INFINITUM_GEO_DIR;
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-"));
     try {
       const ws = new WorkspaceInstrument(path.join(dir, "ws"));
       const brain = new ScriptedBrain(
@@ -145,14 +145,14 @@ describe("geo routing switch", () => {
           () => [toolUse("step_complete", { summary: "wrote" })],
         ],
       );
-      const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+      const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
       const notes: string[] = [];
-      architect.on("event", (ev) => {
+      conductor.on("event", (ev) => {
         if (ev.type === "architect.note") notes.push(String(ev.data.text));
       });
-      const run = await architect.run("Note", { autonomy: "rehearsal" });
-      expect(architect.geoRouting).toBe(false);
-      expect(architect.geoRoutingEffective).toBe(false);
+      const run = await conductor.run("Note", { autonomy: "rehearsal" });
+      expect(conductor.geoRouting).toBe(false);
+      expect(conductor.geoRoutingEffective).toBe(false);
       expect(run.actions[0]?.geo).toBeUndefined();
       expect(run.actions[0]?.output).toBe("Rehearsal prepares drafts and never changes anything");
       expect(notes).toEqual([]);
@@ -164,7 +164,7 @@ describe("geo routing switch", () => {
   it("annotates a run from the fixtures when the saved switch is on", async () => {
     delete process.env.INFINITUM_GEO_ENABLED;
     process.env.INFINITUM_GEO_DIR = fixtureDir;
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-"));
     try {
       const ws = new WorkspaceInstrument(path.join(dir, "ws"));
       const brain = new ScriptedBrain(
@@ -180,19 +180,19 @@ describe("geo routing switch", () => {
           () => [toolUse("step_complete", { summary: "wrote" })],
         ],
       );
-      const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
-      await architect.setGeoRouting(true);
+      const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+      await conductor.setGeoRouting(true);
       const notes: string[] = [];
-      architect.on("event", (ev) => {
+      conductor.on("event", (ev) => {
         if (ev.type === "architect.note") notes.push(String(ev.data.text));
       });
-      const run = await architect.run("Note", { autonomy: "rehearsal" });
+      const run = await conductor.run("Note", { autonomy: "rehearsal" });
       expect(readGeoSettings(path.join(dir, "data", "settings.json")).geoRouting).toBe(true);
       expect(run.actions[0]?.geo).toContain("geo ads.example.com: categories example, ads");
       expect(run.actions[0]?.geo).toContain("geo 203.0.113.10: country ZZ");
       expect(run.actions[0]?.output).toContain("categories example, ads");
       expect(notes[0]).toContain("country ZZ");
-      const again = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+      const again = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
       expect(again.geoRouting).toBe(true);
       expect(again.geoRoutingEffective).toBe(true);
     } finally {
@@ -202,14 +202,14 @@ describe("geo routing switch", () => {
 
   it("serves the settings toggle, default off", async () => {
     delete process.env.INFINITUM_GEO_ENABLED;
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-"));
     const ws = new WorkspaceInstrument(path.join(dir, "ws"));
-    const architect = new Architect({
+    const conductor = new Conductor({
       brain: new ScriptedBrain({ summary: "x", permissions: [], startUrl: null, steps: [], successCriteria: [] }, []),
       instruments: [ws],
       dataDir: path.join(dir, "data"),
     });
-    const server = createArchitectServer({ architect, token: "secret" });
+    const server = createConductorServer({ conductor, token: "secret" });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
     try {
@@ -279,7 +279,7 @@ describe("geo fetch", () => {
       ["geoip.dat", "geoip.dat", "eedb24b3b9fcba27e06b92c0428dab90d9496083091ae4cf39e11387fd99d0e2"],
       ["geosite.dat", "dlc.dat", "dc4192dd1b644a38276ed06136d26e729fa674d25785adb38c87e040e92376b2"],
     ]);
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-fetch-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-fetch-"));
     try {
       await expect(fetchGeoSets({
         destDir: dir,
@@ -294,7 +294,7 @@ describe("geo fetch", () => {
   it("writes a file only after the official sum matches", async () => {
     const bytes = new TextEncoder().encode("tiny-dat");
     const hash = createHash("sha256").update(bytes).digest("hex");
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-geo-fetch-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-geo-fetch-"));
     const files = new Map<string, Uint8Array>([
       ["https://example.test/sum", new TextEncoder().encode(`${hash}  geoip.dat\n`)],
       ["https://example.test/geoip.dat", bytes],

@@ -1,14 +1,14 @@
 /**
- * Notepads, like Cursor's: named Markdown notes kept with the project (`.architect/notepads/<name>.md`)
+ * Notepads, like Cursor's: named Markdown notes kept with the project (`.conductor/notepads/<name>.md`)
  * that any message can bring in with `@notepad:name` — a spec, a checklist, conventions, a prompt
  * you reuse. They live in the project folder, so they travel with it (and with git when committed).
- * `.architect/` is already left out of the file tree, search and @-mention lists.
+ * `.conductor/` is already left out of the file tree, search and @-mention lists.
  */
 import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { staysInside } from "./fs-safe.js";
 
-export const NOTEPAD_DIR = path.join(".architect", "notepads");
+export const NOTEPAD_DIR = path.join(".conductor", "notepads");
 const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 /** One notepad holds at most this many characters. */
 export const NOTEPAD_MAX = 100_000;

@@ -1,16 +1,16 @@
-// @search on Architect's API: behind the bearer token, with a fake search engine and model.
+// @search on Conductor's API: behind the bearer token, with a fake search engine and model.
 import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
-import { createArchitectServer } from "../src/server.js";
+import { Conductor } from "../src/conductor.js";
+import { createConductorServer } from "../src/server.js";
 import { createSearch, createSearchRoutes } from "../src/search/search.mjs";
 import { ScriptedBrain } from "./helpers.js";
 
 // These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
-process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+process.env.CONDUCTOR_REQUIRE_SIGNIN = "1";
 
 const engine = { name: "test", search: async () => [{ title: "Release notes", url: "https://docs.example/releases", snippet: "v2 ships Friday" }] };
 const pages = (async () => new Response("<title>Release notes</title><article>v2 ships Friday.</article>", { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
@@ -19,10 +19,10 @@ let server: Server;
 let dir = "";
 let base = "";
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-search-"));
-  const architect = new Architect({ brain: new ScriptedBrain([]), instruments: [], dataDir: path.join(dir, "data") });
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-search-"));
+  const conductor = new Conductor({ brain: new ScriptedBrain([]), instruments: [], dataDir: path.join(dir, "data") });
   const search = createSearchRoutes({ search: createSearch({ engines: [engine], fetch: pages, chat: async () => "v2 ships on Friday [1]." }), prefix: "/v1/search" });
-  server = createArchitectServer({ architect, token: "secret", search });
+  server = createConductorServer({ conductor, token: "secret", search });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as any).port}`;
 });
@@ -34,7 +34,7 @@ afterAll(async () => {
 const H = { authorization: "Bearer secret", "content-type": "application/json" };
 
 describe("@search", () => {
-  it("needs Architect's token", async () => {
+  it("needs Conductor's token", async () => {
     expect((await fetch(`${base}/v1/search`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
   });
 

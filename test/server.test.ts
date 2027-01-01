@@ -3,23 +3,23 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { RunStore } from "../src/store.js";
 import type { RunEvent } from "../src/types.js";
-import { createArchitectServer } from "../src/server.js";
-import { ArchitectClient, ArchitectError } from "../src/sdk.js";
+import { createConductorServer } from "../src/server.js";
+import { ConductorClient, ConductorError } from "../src/sdk.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 
 // These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
-process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+process.env.CONDUCTOR_REQUIRE_SIGNIN = "1";
 
 let dir: string;
 let server: Server;
-let client: ArchitectClient;
+let client: ConductorClient;
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-server-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-server-"));
   const ws = new WorkspaceInstrument(path.join(dir, "ws"));
   await mkdir(ws.root, { recursive: true });
   const brain = new ScriptedBrain(
@@ -37,10 +37,10 @@ beforeAll(async () => {
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "note exists", met: true, evidence: "x" }] })],
     ],
   );
-  const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data"), approvalTimeoutMs: 20_000 });
-  server = createArchitectServer({ architect, token: "secret" });
+  const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data"), approvalTimeoutMs: 20_000 });
+  server = createConductorServer({ conductor, token: "secret" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  client = new ArchitectClient({ baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, token: "secret" });
+  client = new ConductorClient({ baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, token: "secret" });
 });
 afterAll(async () => {
   server.close();
@@ -49,8 +49,8 @@ afterAll(async () => {
 
 describe("HTTP API + SDK", () => {
   it("rejects requests without the token", async () => {
-    const anon = new ArchitectClient({ baseUrl: (client as unknown as { baseUrl: string }).baseUrl });
-    await expect(anon.listRuns()).rejects.toBeInstanceOf(ArchitectError);
+    const anon = new ConductorClient({ baseUrl: (client as unknown as { baseUrl: string }).baseUrl });
+    await expect(anon.listRuns()).rejects.toBeInstanceOf(ConductorError);
   });
 
   it("runs a Score, surfaces the approval, and finishes after it is approved", async () => {
@@ -93,8 +93,8 @@ describe("HTTP API + SDK", () => {
       { summary: "s", permissions: [], startUrl: null, steps: [], successCriteria: [] },
       [],
     );
-    const localArch = new Architect({ brain, instruments: [], dataDir: path.join(dir, "gated-data"), store: gated });
-    const local = createArchitectServer({ architect: localArch, token: "secret" });
+    const localArch = new Conductor({ brain, instruments: [], dataDir: path.join(dir, "gated-data"), store: gated });
+    const local = createConductorServer({ conductor: localArch, token: "secret" });
     await new Promise<void>((r) => local.listen(0, "127.0.0.1", r));
     const localBase = `http://127.0.0.1:${(local.address() as { port: number }).port}`;
     try {
@@ -142,7 +142,7 @@ describe("HTTP API + SDK", () => {
   }, 15_000);
 });
 
-it("adds Labyrinth transport with CID bearer independently of the existing Architect API token", async () => {
+it("adds Labyrinth transport with CID bearer independently of the existing Conductor API token", async () => {
   const { createServer } = await import("node:http");
   const central = createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer cid-session") { res.writeHead(401); res.end("{}"); return; }
@@ -165,7 +165,7 @@ it("adds Labyrinth transport with CID bearer independently of the existing Archi
   }
 });
 
-it("adds Labyrinth transport with CID bearer independently of the existing Architect API token", async () => {
+it("adds Labyrinth transport with CID bearer independently of the existing Conductor API token", async () => {
   const { createServer } = await import("node:http");
   const central = createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer cid-session") { res.writeHead(401); res.end("{}"); return; }

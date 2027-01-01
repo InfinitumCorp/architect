@@ -1,4 +1,4 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -44,12 +44,12 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 
 /**
- * :\ARCHITECT\ for Android. A native shell around the web app (https://rchtch.app, or your own
- * `architect serve`).
+ * /CNDCTR/ for Android. A native shell around the web app (https://rchtch.app, or your own
+ * `conductor serve`).
  *
  * People sign in with Cumulus://ID, never with a pasted token: the app opens the OpenID Connect
  * issuer (https://id.cumuluscloud.app/realms/cumulus) in a Custom Tab (authorization code + PKCE
- * S256 + state + nonce, public client "architect"), the sign-in page also offers "Create a
+ * S256 + state + nonce, public client "conductor"), the sign-in page also offers "Create a
  * Cumulus ID", and https://rchtch.app/cid-return.html hands the one-time code back over
  * architect://cid. The code is useless without the verifier, which never leaves the app. The ID
  * token is verified on the device ({@link CidIdToken}: ES256 against the JWKS, iss, aud, exp,
@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("architect", MODE_PRIVATE);
+        prefs = getSharedPreferences("conductor", MODE_PRIVATE);
         // The pasted API token is gone; forget any saved one.
         if (prefs.contains("token")) prefs.edit().remove("token").apply();
         getWindow().setStatusBarColor(BG);
@@ -228,11 +228,11 @@ public class MainActivity extends Activity {
         box.setGravity(Gravity.TOP);
         scroll.addView(box);
 
-        TextView mark = label(":\\ARCHITECT\\™", TEXT, 30, false);
+        TextView mark = label("/CNDCTR/™", TEXT, 30, false);
         mark.setTypeface(Typeface.SANS_SERIF, Typeface.NORMAL);
         mark.setLetterSpacing(-0.06f);
         box.addView(mark);
-        TextView tag = label("Describe an outcome. Architect plans it, does it, and proves it is done.", DIM, 14, false);
+        TextView tag = label("Describe an outcome. Conductor plans it, does it, and proves it is done.", DIM, 14, false);
         tag.setPadding(0, dp(6), 0, dp(24));
         box.addView(tag);
 
@@ -254,8 +254,8 @@ public class MainActivity extends Activity {
             box.addView(n);
         }
 
-        // Where the web app lives: rchtch.app, or your own `architect serve`. Not a credential.
-        TextView serverLabel = label("Architect server", DIM, 13, false);
+        // Where the web app lives: rchtch.app, or your own `conductor serve`. Not a credential.
+        TextView serverLabel = label("Conductor server", DIM, 13, false);
         serverLabel.setPadding(0, dp(36), 0, 0);
         box.addView(serverLabel);
         final EditText server = new EditText(this);
@@ -266,7 +266,7 @@ public class MainActivity extends Activity {
         server.setTextColor(TEXT);
         server.setHintTextColor(DIM);
         server.setTextSize(15);
-        server.setContentDescription("Architect server address");
+        server.setContentDescription("Conductor server address");
         GradientDrawable field = new GradientDrawable();
         field.setColor(BG);
         field.setCornerRadius(dp(14));
@@ -357,7 +357,7 @@ public class MainActivity extends Activity {
     /** architect://cid?code&state from the return page. Returns true when it was one. */
     private boolean handleReturn(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
-        if (data == null || !"architect".equals(data.getScheme()) || !"cid".equals(data.getHost())) return false;
+        if (data == null || !"conductor".equals(data.getScheme()) || !"cid".equals(data.getHost())) return false;
         intent.setData(null);
         final String code = data.getQueryParameter("code");
         String state = data.getQueryParameter("state");
@@ -480,7 +480,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(true);
         // Tells the web app it runs inside this app, so it accepts the session handed over below.
-        s.setUserAgentString(s.getUserAgentString() + " ArchitectShell/android");
+        s.setUserAgentString(s.getUserAgentString() + " ConductorShell/android");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
@@ -498,7 +498,7 @@ public class MainActivity extends Activity {
                         return true;
                     }
                 }
-                // Stay inside the app for the Architect server; open anything else in the browser.
+                // Stay inside the app for the Conductor server; open anything else in the browser.
                 if (url.startsWith(server)) return false;
                 startActivity(new Intent(Intent.ACTION_VIEW, u));
                 return true;

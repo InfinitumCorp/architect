@@ -1,16 +1,16 @@
 // @ts-nocheck (plain browser module)
-// :\ARCHITECT\ plans and payments through the central Infinitum revenue API (Stripe Checkout and
+// /CNDCTR/ plans and payments through the central Infinitum revenue API (Stripe Checkout and
 // the Stripe customer portal). The web app never holds a Stripe key and never sees card details:
 // it sends the signed-in person's Cumulus ID access token (window.CumulusID, cumulus-bar.js) as the
 // Bearer, and the revenue API answers with a Checkout or portal URL to open.
 //
-//   <architect-plan revenue-url="https://…"></architect-plan>   (styles live in index.html)
+//   <conductor-plan revenue-url="https://…"></conductor-plan>   (styles live in index.html)
 //
 // revenue-url is optional: the page sets it from REVENUE_URL on the server (/v1/models), else the
 // default below is used.
 
 export const REVENUE_URL = "https://infinitum-revenue.infinitumcorp.workers.dev";
-export const PRODUCT = "cndctr"; // :\ARCHITECT\ in the revenue catalog
+export const PRODUCT = "cndctr"; // /CNDCTR/ in the revenue catalog
 
 /** Shown when the catalog can't be reached; the catalog's own plans replace these. */
 export const FALLBACK_PLANS = [
@@ -49,13 +49,13 @@ const needToken = (token) => {
   if (!token) throw new BillingError(401, "signed_out", "Sign in with Cumulus ID to subscribe.");
 };
 
-/** :\ARCHITECT\ plans from the public catalog, cheapest first. Contract plans are never shown. */
+/** /CNDCTR/ plans from the public catalog, cheapest first. Contract plans are never shown. */
 export async function loadPlans(opts = {}) {
   const { plans = [] } = await call(opts, "GET", "/v1/catalog");
   return plans.filter((p) => p.product === PRODUCT && p.channel !== "contract").sort((a, b) => a.priceCents - b.priceCents);
 }
 
-/** This person's :\ARCHITECT\ entitlement, or null when they have none. */
+/** This person's /CNDCTR/ entitlement, or null when they have none. */
 export async function loadEntitlement(opts) {
   needToken(opts.token);
   const ent = await call(opts, "GET", "/v1/me/entitlements");
@@ -110,8 +110,8 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const METER_NAMES = { credits: "Execution credits", outcomes: "Verified outcomes" };
 
-if (typeof customElements !== "undefined" && !customElements.get("architect-plan")) {
-  customElements.define("architect-plan", class extends HTMLElement {
+if (typeof customElements !== "undefined" && !customElements.get("conductor-plan")) {
+  customElements.define("conductor-plan", class extends HTMLElement {
     static get observedAttributes() { return ["revenue-url"]; }
 
     connectedCallback() {

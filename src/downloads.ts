@@ -1,5 +1,5 @@
 /**
- * Public downloads (Architect Desktop builds) from the R2 bucket bound as DOWNLOADS.
+ * Public downloads (Conductor Desktop builds) from the R2 bucket bound as DOWNLOADS.
  *
  *   GET  /download                                     JSON list of files, newest first
  *   GET  /download/<file>                              the file (attachment)
@@ -115,17 +115,17 @@ export function downloadPage(files: Array<{ name: string; size: number; uploaded
     `<span>${versionOf(f.name) ? `Version ${esc(versionOf(f.name)!)} · ` : ""}${mb(f.size)} · ${esc(f.uploaded.slice(0, 10))}</span></li>`;
   const body = files.length
     ? `<ul>${latest.map((f) => row(f, true)).join("")}</ul>${older.length ? `<h2>Earlier versions</h2><ul>${older.map((f) => row(f, false)).join("")}</ul>` : ""}`
-    : `<p>No builds are available right now. Use Architect in your browser at <a href="/">rchtch.app</a>.</p>`;
+    : `<p>No builds are available right now. Use Conductor in your browser at <a href="/">rchtch.app</a>.</p>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Architect</title><meta name="description" content="Download Architect, Infinitum's coding agent, for your computer${android ? " and Android phone" : ""}.">
+<title>Download Conductor</title><meta name="description" content="Download Conductor, Infinitum's coding agent, for your computer${android ? " and Android phone" : ""}.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>:root{--ink:#111;--paper:#fff;--muted:#666;--line:#ddd}@media (prefers-color-scheme:dark){:root{--ink:#eee;--paper:#111;--muted:#999;--line:#333}}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 'Helvetica Neue',Helvetica,Arial,sans-serif}main{max-width:640px;margin:0 auto;padding:56px 16px}
 h1{font-weight:400;font-size:clamp(30px,6vw,44px);letter-spacing:-.06em;line-height:1.05;margin:0 0 8px}h2{font-weight:400;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:36px 0 8px}
 p{color:var(--muted);margin:0 0 28px}ul{list-style:none;padding:0;margin:0}li{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)}
 a{color:inherit}a.get{background:var(--ink);color:var(--paper);text-decoration:none;padding:10px 18px}li span{color:var(--muted);font-size:13px}footer{margin-top:40px;font-size:13px;color:var(--muted)}</style></head>
-<body><main><h1>:\\ARCHITECT\\</h1><p>Infinitum's coding agent on your computer: it works in your project folders, signs in with Cumulus ID, and runs the free model out of the box.${android ? " The Android app brings your sessions to your phone." : ""}</p>
-${body}<footer><a href="/">Use Architect in the browser</a> · <a href="/privacy.html">Privacy</a></footer></main></body></html>`;
+<body><main><h1>/CNDCTR/</h1><p>Infinitum's coding agent on your computer: it works in your project folders, signs in with Cumulus ID, and runs the free model out of the box.${android ? " The Android app brings your sessions to your phone." : ""}</p>
+${body}<footer><a href="/">Use Conductor in the browser</a> · <a href="/privacy.html">Privacy</a></footer></main></body></html>`;
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",

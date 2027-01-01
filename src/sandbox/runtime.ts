@@ -1,5 +1,5 @@
 /**
- * OS-level sandbox for commands Architect runs on a person's machine.
+ * OS-level sandbox for commands Conductor runs on a person's machine.
  *
  * Backed by @anthropic-ai/sandbox-runtime (Apache-2.0), used as an unmodified npm dependency:
  * sandbox-exec on macOS, bubblewrap on Linux, a dedicated low-rights account on Windows, and a
@@ -106,7 +106,7 @@ export class PassthroughSandbox implements CommandSandbox {
 type SandboxManagerApi = typeof import("@anthropic-ai/sandbox-runtime").SandboxManager;
 
 /**
- * The sandbox-runtime manager is process-wide, so one Architect process shares one instance.
+ * The sandbox-runtime manager is process-wide, so one Conductor process shares one instance.
  * Per-command limits (each run's own folder) are passed as a custom config on every wrap.
  */
 export class RuntimeSandbox implements CommandSandbox {
@@ -176,14 +176,14 @@ let shared: Promise<CommandSandbox> | undefined;
  *   auto      – sandbox-runtime when the machine supports it, otherwise run unconfined and say so
  *   required  – sandbox-runtime or nothing: commands fail when it cannot start
  *   off       – no sandbox
- * Defaults to ARCHITECT_SANDBOX, then "auto".
+ * Defaults to CONDUCTOR_SANDBOX, then "auto".
  */
 export function sandboxFor(mode: SandboxMode = modeFromEnv(), base?: Partial<SandboxLimits>): Promise<CommandSandbox> {
   if (mode === "off") return Promise.resolve(new PassthroughSandbox());
   if (mode === "auto" && process.platform === "win32") {
     // The Windows backend needs a one-time administrator install (see `npx srt --help`);
     // starting it unasked could raise a UAC prompt, so "auto" only uses it when asked for.
-    return Promise.resolve(new PassthroughSandbox("sandbox not started on Windows: set ARCHITECT_SANDBOX=required after installing it (see docs/sandbox.md)"));
+    return Promise.resolve(new PassthroughSandbox("sandbox not started on Windows: set CONDUCTOR_SANDBOX=required after installing it (see docs/sandbox.md)"));
   }
   shared ??= RuntimeSandbox.start(merge(process.cwd(), base)).catch((err: unknown) => {
     shared = undefined;
@@ -197,7 +197,7 @@ export function sandboxFor(mode: SandboxMode = modeFromEnv(), base?: Partial<San
 }
 
 export function modeFromEnv(env: NodeJS.ProcessEnv = process.env): SandboxMode {
-  const v = (env.ARCHITECT_SANDBOX ?? "auto").toLowerCase();
+  const v = (env.CONDUCTOR_SANDBOX ?? "auto").toLowerCase();
   return v === "off" || v === "required" ? v : "auto";
 }
 

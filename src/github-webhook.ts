@@ -62,7 +62,7 @@ export function reviewJob(event: string | null, payload: any, allowedRepos: read
  */
 export async function handleGitHubWebhook(
   req: Request,
-  env: { GITHUB_WEBHOOK_SECRET?: string; GITHUB_TOKEN?: string; ARCHITECT_GITHUB_REPOS?: string },
+  env: { GITHUB_WEBHOOK_SECRET?: string; GITHUB_TOKEN?: string; CONDUCTOR_GITHUB_REPOS?: string },
   start: (goal: string) => Promise<{ id?: string } | undefined>,
 ): Promise<Response> {
   const reply = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -82,7 +82,7 @@ export async function handleGitHubWebhook(
   } catch {
     return reply(400, { error: "body is not JSON" });
   }
-  const repos = (env.ARCHITECT_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
+  const repos = (env.CONDUCTOR_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
   const job = reviewJob(event, payload, repos);
   if ("ignored" in job) return reply(200, { ok: true, ignored: job.ignored });
   const run = await start(job.goal);

@@ -1,5 +1,5 @@
 /**
- * Ignore status: whether paths are kept away from models by .architectignore / .cursorignore,
+ * Ignore status: whether paths are kept away from models by .conductorignore / .cursorignore,
  * so the IDE can show why a file is missing from search, mentions or review (read-only).
  */
 import { stat } from "node:fs/promises";

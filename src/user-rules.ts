@@ -1,7 +1,7 @@
 /**
  * User rules — Cursor's "User Rules" and Grok's "Customize Grok" custom instructions: one piece of
  * standing guidance a person writes once ("answer in British English", "prefer pnpm", "keep replies
- * short") that Architect follows in every agent run, routine, inline edit and composer change for them.
+ * short") that Conductor follows in every agent run, routine, inline edit and composer change for them.
  *
  * Project rules (AGENTS.md, .cursor/rules…) belong to a repository; user rules belong to the person and
  * follow them across projects. They are keyed to the Cumulus://ID owner ("local" when signed out),

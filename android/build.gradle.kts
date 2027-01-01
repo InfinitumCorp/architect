@@ -1,18 +1,18 @@
-// :\ARCHITECT\ for Android. One module; sources stay in src/, res/ and test/.
-//   ./gradlew assembleDebug        -> build/outputs/apk/debug/architect-debug.apk
+// /CNDCTR/ for Android. One module; sources stay in src/, res/ and test/.
+//   ./gradlew assembleDebug        -> build/outputs/apk/debug/conductor-debug.apk
 //   ./gradlew testDebugUnitTest    -> JVM tests for CidIdToken (no device needed)
-//   ./gradlew assembleRelease      -> signed when ARCHITECT_KEYSTORE, ARCHITECT_KEYSTORE_PASSWORD,
-//                                     ARCHITECT_KEY_ALIAS and ARCHITECT_KEY_PASSWORD are set (never in the repo)
+//   ./gradlew assembleRelease      -> signed when CONDUCTOR_KEYSTORE, CONDUCTOR_KEYSTORE_PASSWORD,
+//                                     CONDUCTOR_KEY_ALIAS and CONDUCTOR_KEY_PASSWORD are set (never in the repo)
 plugins {
     id("com.android.application") version "8.13.2"
 }
 
 android {
-    namespace = "com.infinitum.architect"
+    namespace = "com.infinitum.conductor"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.infinitum.architect"
+        applicationId = "com.infinitum.conductor"
         minSdk = 24
         targetSdk = 35
         versionCode = 6
@@ -31,14 +31,14 @@ android {
     }
 
     // The upload key comes from the environment (CI secrets); without it the release build is unsigned.
-    val keystore = System.getenv("ARCHITECT_KEYSTORE")?.takeIf { it.isNotBlank() }
+    val keystore = (System.getenv("CONDUCTOR_KEYSTORE") ?: System.getenv("ARCHITECT_KEYSTORE"))?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
-                storePassword = System.getenv("ARCHITECT_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ARCHITECT_KEY_ALIAS")
-                keyPassword = System.getenv("ARCHITECT_KEY_PASSWORD")
+                storePassword = (System.getenv("CONDUCTOR_KEYSTORE_PASSWORD") ?: System.getenv("ARCHITECT_KEYSTORE_PASSWORD"))
+                keyAlias = (System.getenv("CONDUCTOR_KEY_ALIAS") ?: System.getenv("ARCHITECT_KEY_ALIAS"))
+                keyPassword = (System.getenv("CONDUCTOR_KEY_PASSWORD") ?: System.getenv("ARCHITECT_KEY_PASSWORD"))
             }
         }
     }
@@ -61,7 +61,7 @@ android {
 }
 
 base {
-    archivesName.set("architect")
+    archivesName.set("conductor")
 }
 
 dependencies {

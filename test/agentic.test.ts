@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hostRefusal, knowledgePrompt, parseGoal, planReview, relatedKnowledge, walkthrough } from "../src/agentic.js";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import type { Instrument } from "../src/instruments/types.js";
@@ -85,11 +85,11 @@ describe("knowledge and walkthrough", () => {
   });
 });
 
-describe("Architect agent features", () => {
+describe("Conductor agent features", () => {
   let dir: string;
   let ws: WorkspaceInstrument;
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-ag-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-ag-"));
     ws = new WorkspaceInstrument(path.join(dir, "ws"));
     await mkdir(ws.root, { recursive: true });
   });
@@ -113,7 +113,7 @@ describe("Architect agent features", () => {
       () => [toolUse("step_complete", { summary: "Wrote a.txt in capitals" })],
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "a.txt exists", met: true, evidence: "HI" }] })],
     ]);
-    const a = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+    const a = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
     const started = await a.start("write a file", { review: "agent_decides" });
     expect(started.planReview).toMatchObject({ required: true });
     expect(a.awaitingPlanReview(started)).toBe(true);
@@ -141,7 +141,7 @@ describe("Architect agent features", () => {
         return [toolUse("step_failed", { reason: "host blocked" })];
       },
     ]);
-    const a = new Architect({ brain, instruments: [fetcher], dataDir: path.join(dir, "data") });
+    const a = new Conductor({ brain, instruments: [fetcher], dataDir: path.join(dir, "data") });
     const r = await a.run("write a file", { hosts: { block: ["blocked.test"] }, review: "always_proceed" });
     expect(r.actions[0]?.outcome).toBe("blocked");
     expect(r.status).toBe("failed");

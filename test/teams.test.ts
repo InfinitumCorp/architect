@@ -3,10 +3,10 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { Brain, TurnRequest, TurnResult } from "../src/brain.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { toolUse } from "./helpers.js";
 
 const DRAFT = {
@@ -44,8 +44,8 @@ describe("SCALVS teams run in sequence", () => {
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "teams-"));
     const ws = new WorkspaceInstrument(dir);
-    const architect = new Architect({ brain: alwaysOk, instruments: [ws], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t", workspace: dir });
+    const conductor = new Conductor({ brain: alwaysOk, instruments: [ws], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t", workspace: dir });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

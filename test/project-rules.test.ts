@@ -33,22 +33,22 @@ describe("rules in prompts", () => {
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "rules-"));
     await mkdir(path.join(dir, ".cursor", "rules"), { recursive: true });
-    await mkdir(path.join(dir, ".architect", "rules"), { recursive: true });
+    await mkdir(path.join(dir, ".conductor", "rules"), { recursive: true });
     await writeFile(path.join(dir, ".cursor", "rules", "always.mdc"), lines("---", "alwaysApply: true", "---", "RULE-ALWAYS"));
     await writeFile(path.join(dir, ".cursor", "rules", "api.mdc"), lines("---", "description: API handlers", "globs: src/api/**", "---", "RULE-API"));
-    await writeFile(path.join(dir, ".architect", "rules", "release.md"), lines("---", "description: How to cut a release", "---", "RULE-RELEASE"));
+    await writeFile(path.join(dir, ".conductor", "rules", "release.md"), lines("---", "description: How to cut a release", "---", "RULE-RELEASE"));
     await writeFile(path.join(dir, "AGENTS.md"), "RULE-AGENTS");
   });
   afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("includes always and matching rules in full and lists the rest", async () => {
     const rules = await loadRules(dir);
-    expect(rules.map((r) => r.path)).toEqual([".architect/rules/release.md", ".cursor/rules/always.mdc", ".cursor/rules/api.mdc"]);
+    expect(rules.map((r) => r.path)).toEqual([".conductor/rules/release.md", ".cursor/rules/always.mdc", ".cursor/rules/api.mdc"]);
     const forApi = rulesPrompt(rules, ["src/api/users.ts"]);
     expect(forApi).toContain("RULE-ALWAYS");
     expect(forApi).toContain("RULE-API");
     expect(forApi).not.toContain("RULE-RELEASE");
-    expect(forApi).toContain("- .architect/rules/release.md: How to cut a release");
+    expect(forApi).toContain("- .conductor/rules/release.md: How to cut a release");
     const elsewhere = rulesPrompt(rules, ["web/app.js"]);
     expect(elsewhere).not.toContain("RULE-API");
     expect(elsewhere).toContain("- .cursor/rules/api.mdc: API handlers (for files matching src/api/**)");

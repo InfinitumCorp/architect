@@ -1,8 +1,8 @@
 {
-  "name": "architect-desktop",
-  "productName": "ARCHITECT",
+  "name": "conductor-desktop",
+  "productName": "CONDUCTOR",
   "version": "0.6.0",
-  "description": ":\\ARCHITECT\\ Desktop: the coding agent on your own machine.",
+  "description": "/CNDCTR/ Desktop: the coding agent on your own machine.",
   "main": "main.cjs",
   "author": "Infinitum Corporation",
   "license": "UNLICENSED",

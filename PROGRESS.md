@@ -3,21 +3,21 @@
 - Tests: test/code-patch.test.ts, test/term-diff.test.ts, test/code-endpoints.test.ts (patch round trip and stale refusal).
 - Gate: tsc clean; vitest 97 files / 545 tests pass; Android assembleDebug + testDebugUnitTest OK. Install on device 14840705AJ005129 skipped: INSTALL_FAILED_VERSION_DOWNGRADE (device has versionCode 7, build is 6). Installed app running (pid 6172), 0 FATAL EXCEPTION.
 
-# ARCHITECT 24h build — progress
+# CONDUCTOR 24h build — progress
 
 ## Gate round (2026-12-03, 09:40 local, 12-hour build, clean checkout of this branch)
 - Store rules section 0 (Cognito): re-checked. Cognito appears only in server rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts, which asserts it is not offered. No sign-in surface, provider, COGNITO_* setting or Amplify dependency remains.
 - `tsc --noEmit`: exit 0. `vitest run`: 86 files passed, 1 skipped; 466 tests passed, 2 skipped.
 - Android: `gradlew assembleDebug testDebugUnitTest` BUILD SUCCESSFUL (exit 0). No device attached in this round, so no install or launch check.
 - TODO-like scan of src/: only the TODO-scan feature itself (src/code-assist.ts) and input `placeholder` attributes. No stubs found in shipped paths.
-- Branch was level with origin/feat/architect-24h-claude-build (0 ahead, 0 behind) at the start of this round.
+- Branch was level with origin/feat/conductor-24h-claude-build (0 ahead, 0 behind) at the start of this round.
 - Open items still need William: HRVST consent gate decision (STORE-LAUNCH-RULES §5), Cumulus ID `provider=` authorize hint and Apple credentials (infinitum-nexus), merges and deploys.
 
-## Gate results (2026-12-03, branch feat/architect-24h-claude-build)
+## Gate results (2026-12-03, branch feat/conductor-24h-claude-build)
 - `tsc --noEmit`: clean. `vitest run`: 70 files passed, 1 skipped (392 tests passed, 2 skipped).
 - Android: `gradlew assembleDebug testDebugUnitTest` OK (only deprecation warnings). No lint task configured.
 - Device 14840705AJ005129: debug APK installed, launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
-- AdMob: ARCHITECT's in-repo IDs only (AdsConfig); TEST interstitial `ca-app-pub-3940256099942544/1033173712` is TEST, debug builds only.
+- AdMob: CONDUCTOR's in-repo IDs only (AdsConfig); TEST interstitial `ca-app-pub-3940256099942544/1033173712` is TEST, debug builds only.
 - HRVST: `web/hrvst-usage.js` is byte-identical (modulo line endings) to the official `src/collector/hrvst-usage.js`; idle until a real origin is configured.
 
 ## Refactor proposals (2026-12-03)
@@ -60,7 +60,7 @@
 - `GET /v1/code/definition?name=&max=` (loopback only): exact-name declarations across the project (F12), AI-ignored files left out, identifier-only input. Tests in test/code-intel.test.ts. Gate: tsc clean, vitest 78 files / 419 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
 
 ## Ignore status (2026-12-03)
-- `GET /v1/code/ignored?path=` (loopback only, up to 100 paths): which paths `.architectignore`/`.cursorignore` keep away from models, plus the ignore files present. Tests: test/code-ignore.test.ts. Gate: tsc clean, vitest 79 files / 420 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
+- `GET /v1/code/ignored?path=` (loopback only, up to 100 paths): which paths `.conductorignore`/`.cursorignore` keep away from models, plus the ignore files present. Tests: test/code-ignore.test.ts. Gate: tsc clean, vitest 79 files / 420 tests pass, Android assembleDebug + testDebugUnitTest OK, debug APK installed on device 14840705AJ005129, launched via am start, process alive after 6s, 0 FATAL EXCEPTION.
 
 ## Store launch rules: account deletion, privacy, AAB (2026-12-03)
 - `POST /v1/account/delete` {confirm:"DELETE"} (server and Worker): erases the signed-in person's SCALVS memory, skills, routines, rules, [HRVST] observations and activity; says run records and the Cumulus ID itself are removed by the request to the contact address (the issuer has no documented deletion endpoint, none was invented). In-app control: Your data, then Delete account (web and the Android WebView). Public page https://rchtch.app/account/delete (`web/account/delete.html`) for Google Play. Tests: test/account.test.ts.
@@ -90,14 +90,14 @@
 ## Verification round (2026-12-03, 24h session)
 - Cognito: no sign-in surface names it; test/store-rules.test.ts enforces this. Only server-side rejection tests of Cognito-issued tokens remain (test/cid.test.ts, test/extension.test.ts).
 - [HRVST] usage: web/hrvst-usage.js is byte-identical to HRVST's src/collector/hrvst-usage.js. src/hrvst-usage.ts relays through this server with the person's Cumulus ID bearer and stays idle until HRVST_USAGE_ENDPOINT is set (no production host invented). Always on, no opt-in switch.
-- AdMob: AdsConfig wired (ADS_ENABLED = true) with ARCHITECT's in-repo app and banner IDs; the interstitial uses the official Google TEST ID, marked TEST.
-- Android manifest keeps `usesCleartextTraffic="true"` on purpose: the app reaches an Architect server on the phone (adb reverse) or the local network. Tightening it for release is a product decision for William, not changed here.
+- AdMob: AdsConfig wired (ADS_ENABLED = true) with CONDUCTOR's in-repo app and banner IDs; the interstitial uses the official Google TEST ID, marked TEST.
+- Android manifest keeps `usesCleartextTraffic="true"` on purpose: the app reaches an Conductor server on the phone (adb reverse) or the local network. Tightening it for release is a product decision for William, not changed here.
 - Consent gate (STORE-LAUNCH-RULES §5): still pending William's decision. No HRVST code removed or weakened.
 - Gate: tsc --noEmit clean; vitest 82 files passed, 434 tests passed, 2 skipped; Android assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129, launched via am start, process alive after 7s, 0 FATAL EXCEPTION in logcat.
 
 ## Gate round (2026-12-03, 04:50 MSK)
 - Re-ran the full gate on the pushed HEAD: `tsc --noEmit` clean; `vitest run` 82 files passed (1 skipped), 434 tests passed (2 skipped); Android `assembleDebug` + `testDebugUnitTest` BUILD SUCCESSFUL (Gradle cache up to date).
-- Device 14840705AJ005129: debug APK `android/build/outputs/apk/debug/architect-debug.apk` installed (`install -r`, Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
+- Device 14840705AJ005129: debug APK `android/build/outputs/apk/debug/conductor-debug.apk` installed (`install -r`, Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - No code changed in this round. Open items are William decisions, queued in `_WILLIAM-6H-QUEUE.md`: release `usesCleartextTraffic`, the real HRVST usage origin, and the consent gate (STORE-LAUNCH-RULES §5). The Cumulus ID `provider=` hint lives in infinitum-nexus, outside this repo.
 
 ## Parallel research subagents (2026-12-03, 24h session)
@@ -106,11 +106,11 @@
 - Store-rules state re-checked: Cognito remains only in server rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts. The billing branch feat/billing-cumulus-id is already an ancestor of this branch (nothing to bring in).
 
 ## Image generation (2026-12-03, 24h session)
-- `POST /v1/code/images` {prompt, size?} (loopback only): Grok Imagine-style image generation inside the Coding IDE, through an OpenAI-compatible `/images/generations` endpoint the operator sets in the environment (`ARCHITECT_IMAGE_ENDPOINT`, `ARCHITECT_IMAGE_MODEL`, `ARCHITECT_IMAGE_KEY`). Idle until endpoint and model are set (503); no provider host or key is invented. The PNG is saved under `.architect/images/` with a generated file name. Prompt capped at 4,000 characters, sizes limited. Provider errors return 502 without the key. Tests: test/code-images.test.ts (7 tests).
+- `POST /v1/code/images` {prompt, size?} (loopback only): Grok Imagine-style image generation inside the Coding IDE, through an OpenAI-compatible `/images/generations` endpoint the operator sets in the environment (`CONDUCTOR_IMAGE_ENDPOINT`, `CONDUCTOR_IMAGE_MODEL`, `CONDUCTOR_IMAGE_KEY`). Idle until endpoint and model are set (503); no provider host or key is invented. The PNG is saved under `.conductor/images/` with a generated file name. Prompt capped at 4,000 characters, sizes limited. Provider errors return 502 without the key. Tests: test/code-images.test.ts (7 tests).
 - Gate: tsc --noEmit clean; vitest 84 files passed (1 skipped), 447 tests passed (2 skipped); Android assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL (Android sources unchanged, Gradle up to date); debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 
 ## Video generation (2026-12-03, 24h session)
-- `POST /v1/code/videos` {prompt, size?, seconds?} (loopback only): Grok Imagine video inside the Coding IDE, through an OpenAI-style `/videos/generations` endpoint the operator sets in the environment (`ARCHITECT_VIDEO_ENDPOINT`, `ARCHITECT_VIDEO_MODEL`, `ARCHITECT_VIDEO_KEY`). Idle until endpoint and model are set (503); no provider host or key is invented. Accepts inline `b64_json` or a `url`; a URL must be https, redirects are refused, timed out and capped at 100 MB. The MP4 is saved under `.architect/videos/` with a generated name. Sizes 480p/720p/1080p, 1–15 whole seconds. Provider errors return 502 without the key. Tests: test/code-videos.test.ts (12 tests).
+- `POST /v1/code/videos` {prompt, size?, seconds?} (loopback only): Grok Imagine video inside the Coding IDE, through an OpenAI-style `/videos/generations` endpoint the operator sets in the environment (`CONDUCTOR_VIDEO_ENDPOINT`, `CONDUCTOR_VIDEO_MODEL`, `CONDUCTOR_VIDEO_KEY`). Idle until endpoint and model are set (503); no provider host or key is invented. Accepts inline `b64_json` or a `url`; a URL must be https, redirects are refused, timed out and capped at 100 MB. The MP4 is saved under `.conductor/videos/` with a generated name. Sizes 480p/720p/1080p, 1–15 whole seconds. Provider errors return 502 without the key. Tests: test/code-videos.test.ts (12 tests).
 - Gate: tsc --noEmit clean; vitest 85 files passed (1 skipped), 456 tests passed (2 skipped); Android assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL (Android sources unchanged, Gradle up to date); debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 
 ## Gate round (2026-12-03, 07:15 MSK, 24h session)
@@ -147,7 +147,7 @@ Needs William (not done by the builder):
 - [ ] Merges and deploys. Nothing has been merged or deployed by the builder.
 
 ## Gate round (2026-12-03, ~07:40 MSK, 24h session)
-- No product code changed in this round; HEAD 9d75fea equals origin/feat/architect-24h-claude-build.
+- No product code changed in this round; HEAD 9d75fea equals origin/feat/conductor-24h-claude-build.
 - `tsc --noEmit` clean; `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped).
 - Android `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL (Gradle up to date).
 - Debug APK (built 03:17, unchanged sources) installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
@@ -156,14 +156,14 @@ Needs William (not done by the builder):
 - Dependency audit (production): `npm audit fix` (non-breaking, semver-compatible) cleared a critical cross-spawn advisory (GHSA on 7.0.0–7.0.6, transitive) and a low node-forge advisory (transitive via @anthropic-ai/sandbox-runtime). `npm audit --omit=dev` now reports 0 vulnerabilities. After the lockfile change: `tsc --noEmit` clean, vitest 85 files passed, 456 tests passed.
 
 ## Clean-clone check and CI concurrency (2026-12-03, 24h session)
-- Fresh `git clone` of feat/architect-24h-claude-build into a scratch directory: `npm ci` OK, `tsc --noEmit` clean, `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped).
+- Fresh `git clone` of feat/conductor-24h-claude-build into a scratch directory: `npm ci` OK, `tsc --noEmit` clean, `vitest run` 85 files passed (1 skipped), 456 tests passed (2 skipped).
 - `npm run build` in this worktree: OK (the web app is static, so no bundling step).
 - `.github/workflows/ci.yml` now has a concurrency group with `cancel-in-progress: true`, so superseded runs on the same ref are cancelled. YAML parses.
 - Open for William (queued in `_WILLIAM-6H-QUEUE.md`): Mixpanel is shipped in `web/` (token-gated, off without a token). Keep it and disclose it, or remove it. Not changed here.
 - Android gate for this round not re-run; Android sources are unchanged since the last green gate.
 
 ## Request rate limit on /v1 (2026-12-03, 24h session)
-- Every authenticated `/v1` request now counts against its caller: a signed-in Cumulus ID, or the loopback/token address. Over the limit the API answers 429 with `Retry-After`. Default 600 a minute; `ARCHITECT_RATE_LIMIT_PER_MIN` sets it, `off` or `0` disables it. Unauthenticated requests are not counted; `/healthz` is not limited.
+- Every authenticated `/v1` request now counts against its caller: a signed-in Cumulus ID, or the loopback/token address. Over the limit the API answers 429 with `Retry-After`. Default 600 a minute; `CONDUCTOR_RATE_LIMIT_PER_MIN` sets it, `off` or `0` disables it. Unauthenticated requests are not counted; `/healthz` is not limited.
 - The limiter (`src/rate-limit.ts`) is in memory with a bounded key table. On the hosted Worker it is per isolate, a floor against abuse rather than a global quota.
 - Tests: test/rate-limit.test.ts (limiter window, reset, key bound, env parsing, live 429 on the server). Full suite: 86 files passed (1 skipped), 463 tests passed (2 skipped).
 - Gate: `tsc --noEmit` clean; `npm run build` OK; Android `cleanTestDebugUnitTest testDebugUnitTest assembleDebug` BUILD SUCCESSFUL and `lintDebug` OK; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION`. Android sources unchanged this round.
@@ -175,17 +175,17 @@ Needs William (not done by the builder):
 - No product code changed this round. Open items unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES §5), Cumulus ID `provider=` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs.
 
 ## Gate round (2026-12-03, 08:20 MSK, 24h session)
-- Baseline re-checked on HEAD de753e6 (in sync with origin/feat/architect-24h-claude-build). No product code changed this round.
+- Baseline re-checked on HEAD de753e6 (in sync with origin/feat/conductor-24h-claude-build). No product code changed this round.
 - Section 0 (Cognito): still no sign-in surface, provider, COGNITO_* setting or Amplify dependency in src/, web/, android/ or docs. Remaining mentions are server rejection tests and test/store-rules.test.ts.
 - Billing: feat/billing-cumulus-id commit 02e3c1d is already an ancestor of this branch.
-- Ads: AdsConfig keeps the in-repo ARCHITECT IDs (App ID, RELEASE_BANNER, TEST_BANNER); the interstitial uses the official Google TEST ID, marked TEST.
+- Ads: AdsConfig keeps the in-repo CONDUCTOR IDs (App ID, RELEASE_BANNER, TEST_BANNER); the interstitial uses the official Google TEST ID, marked TEST.
 - HRVST: official usage client in place (see the HRVST entries above); no production origin is set.
 - Gate: `tsc --noEmit` clean; `vitest run` 86 files passed (1 skipped), 463 tests passed (2 skipped).
 - Android: `cleanTestDebugUnitTest testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process 15804 alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - Still open for William (unchanged, queued in `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove decision, `usesCleartextTraffic` for release, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs, upload keystore.
 
 ## Labyrinth rate floor and test hardening (2026-12-03, 12-hour build)
-- `/api/labyrinth`: requests that carry a bearer now count against the same per-address floor as `/v1` (`ARCHITECT_RATE_LIMIT_PER_MIN`, 429 + Retry-After). The proxy still relies on the Labyrinth service to validate the session; bearer-less requests are answered before the limiter counts them. Tests: test/rate-limit.test.ts (new labyrinth describe block).
+- `/api/labyrinth`: requests that carry a bearer now count against the same per-address floor as `/v1` (`CONDUCTOR_RATE_LIMIT_PER_MIN`, 429 + Retry-After). The proxy still relies on the Labyrinth service to validate the session; bearer-less requests are answered before the limiter counts them. Tests: test/rate-limit.test.ts (new labyrinth describe block).
 - test/library.test.ts: the Autopilot schedule test polled the run for only one second and failed under full-suite load (observed once, passes alone). It now polls up to ~10 s and exits as soon as the run ends.
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` 86 files passed (1 skipped), 464 tests passed (2 skipped); Android `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL (Android sources unchanged since the 03:17 debug build); debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - Store rules re-checked: no Cognito outside rejection tests; Amplitude web config is page views and sessions only (autocapture off except pageViews/sessions, IP tracking off, US zone, remote config and diagnostics off).
@@ -196,9 +196,9 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` 86 files passed (1 skipped), 464 tests passed (2 skipped); Android `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL.
 
 ## Gate round (2026-12-03, 09:10 local, 12-hour build)
-- Baseline on HEAD 7c4ea15 (in sync with origin/feat/architect-24h-claude-build). Product code unchanged this round.
+- Baseline on HEAD 7c4ea15 (in sync with origin/feat/conductor-24h-claude-build). Product code unchanged this round.
 - Store rules, section 0 (Cognito): still no sign-in surface, provider, COGNITO_* setting or Amplify dependency. Only server rejection tests and test/store-rules.test.ts remain.
-- Ads: AdsConfig.ADS_ENABLED is true with UMP consent before any request; debuggable builds use Google TEST units, release uses the in-repo ARCHITECT banner unit; release has no interstitial unit.
+- Ads: AdsConfig.ADS_ENABLED is true with UMP consent before any request; debuggable builds use Google TEST units, release uses the in-repo CONDUCTOR banner unit; release has no interstitial unit.
 - Gate: `tsc --noEmit` clean; `vitest run` 86 files passed (1 skipped), 464 tests passed (2 skipped).
 - Android: `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process 22754 alive after 8s, 0 `FATAL EXCEPTION` in logcat.
 - Open for William (unchanged, queued in `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, `usesCleartextTraffic` for release, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs.
@@ -211,7 +211,7 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` clean; `npm run build` OK; `vitest run` full suite passed (see line above for counts); Android `testDebugUnitTest assembleDebug lintDebug` BUILD SUCCESSFUL; debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION`.
 
 ## Gate round (2026-12-03, 09:45 MSK, 12-hour build)
-- Branch level with origin/feat/architect-24h-claude-build at the start (0 ahead, 0 behind). feat/billing-cumulus-id is already an ancestor (nothing to bring in).
+- Branch level with origin/feat/conductor-24h-claude-build at the start (0 ahead, 0 behind). feat/billing-cumulus-id is already an ancestor (nothing to bring in).
 - Cognito: still no sign-in surface; only server rejection tests and test/store-rules.test.ts remain.
 - `tsc --noEmit`: exit 0. `vitest run`: 86 files passed (1 skipped), 466 tests passed (2 skipped).
 - Android: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
@@ -234,7 +234,7 @@ Needs William (not done by the builder):
 - Still open for William (see `_WILLIAM-6H-QUEUE.md`): HRVST consent gate (STORE-LAUNCH-RULES §5), Mixpanel keep-or-remove, real HRVST origin, Cumulus ID `provider=google|apple` hint and ID redeploy (infinitum-nexus), Apple credentials on the ID server, Play Console and AdMob production IDs, merges and deploys.
 
 ## Gate round (2026-12-03, 11:11 MSK, 24h session, clean build check)
-- Baseline on feat/architect-24h-claude-build at 732dd60 (pulled from origin, fast-forward only). Product code unchanged this round.
+- Baseline on feat/conductor-24h-claude-build at 732dd60 (pulled from origin, fast-forward only). Product code unchanged this round.
 - Section 0 (Cognito): re-checked. Only server-side rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts remain.
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 86 files passed (1 skipped), 467 tests passed (2 skipped).
 - Android: `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on device 14840705AJ005129 (`install -r` Success), launched via monkey, process alive after 8s, 0 `FATAL EXCEPTION` in logcat.
@@ -245,7 +245,7 @@ Needs William (not done by the builder):
 - `npm audit` (all deps and prod-only): 0 vulnerabilities. No dependency change was needed.
 - Cognito (STORE-LAUNCH-RULES section 0): no sign-in path, provider, COGNITO_* setting or Amplify dependency in src/, web/, android/ or docs. Remaining hits are server rejection tests (test/cid.test.ts, test/extension.test.ts) and test/store-rules.test.ts, which assert Cognito is not offered.
 - Not re-run this round: Android assembleDebug, testDebugUnitTest and lintDebug (the Gradle online resolution to repo.maven.apache.org failed on this PC on 11:21 MSK; the offline build passed). Device launch not repeated. No code changed this round, so the 11:11 Android results still describe HEAD.
-- Open items that need William, unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES section 5); voice input UI decision; background cloud agent runner design (server-side runs already execute detached via `background(architect.perform(run))` in src/server.ts; a hosted runner is not built); Cumulus ID provider hint and id server redeploy.
+- Open items that need William, unchanged: HRVST consent gate decision (STORE-LAUNCH-RULES section 5); voice input UI decision; background cloud agent runner design (server-side runs already execute detached via `background(conductor.perform(run))` in src/server.ts; a hosted runner is not built); Cumulus ID provider hint and id server redeploy.
 - Network: `git fetch` from github.com failed once with a Schannel TLS handshake error and then succeeded on retry. The branch was in sync with origin before this commit.
 
 ## Terminal view: streamed replies (2026-12-04, 24h build)
@@ -255,7 +255,7 @@ Needs William (not done by the builder):
 - Not done yet: the server does not abort the model call when the browser disconnects (the stream stops being read; the model turn finishes); tool-call blocks, diff approval and the todo list are still to do.
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 94 files passed (1 skipped), 524 tests passed (2 skipped).
 - Android: not touched this round (no Android sources changed), so the last green Gradle gate still describes this code.
-- Flag for William: `AnthropicBrain` still defaults to `claude-opus-5-5` (`ARCHITECT_MODEL` overrides it). Not changed in this round; it is a product default, so it needs his word.
+- Flag for William: `AnthropicBrain` still defaults to `claude-opus-5-5` (`CONDUCTOR_MODEL` overrides it). Not changed in this round; it is a product default, so it needs his word.
 
 ## Terminal view: todo / plan list (2026-12-04, 24h build)
 - `web/term/term-todo.js` (pure): normalises todo items (`pending`, `doing`, `done`; loose words such as `x`, `in_progress`, `~` accepted), parses markdown checklists (`- [ ]`, `- [~]`, `- [x]`, numbered too), accepts an array or a JSON string, caps at 50 items, computes progress and draws the footer lines (`Plan 2/4 done (50%)` then one glyph line per item).
@@ -264,8 +264,8 @@ Needs William (not done by the builder):
 - Gate: `tsc --noEmit` exit 0; `npm run build` exit 0; `vitest run` 95 files passed (1 skipped), 531 tests passed (2 skipped). Android `./gradlew --offline --no-daemon assembleDebug testDebugUnitTest` BUILD SUCCESSFUL (sources unchanged; no device attached this round, so no install/launch).
 - Already present and checked this round, no change needed: Cognito removed from src/, web/, android/ (only server rejection tests and test/store-rules.test.ts mention it); HRVST official client `web/hrvst-usage.js` is byte-identical to `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` and is loaded by `web/index.html`, relayed by `src/hrvst-usage.ts`.
 
-## Project memory: ARCHITECT.md (2026-12-04)
-- Backlog item 1: hierarchical `ARCHITECT.md` (root, then nearest folder last), included in every edit prompt via `rulesFor`. `GET` and `POST /v1/code/memory` (loopback only; the write is capped at 64 KB and always targets the root file). Symlinks, AI-ignored files and `..` paths are refused.
+## Project memory: CONDUCTOR.md (2026-12-04)
+- Backlog item 1: hierarchical `CONDUCTOR.md` (root, then nearest folder last), included in every edit prompt via `rulesFor`. `GET` and `POST /v1/code/memory` (loopback only; the write is capped at 64 KB and always targets the root file). Symlinks, AI-ignored files and `..` paths are refused.
 - Tests: test/project-memory.test.ts (16 tests with test/project-rules.test.ts). Docs: docs/project-memory.md.
 - Gate: tsc clean; vitest 98 files pass, 557 tests pass, 2 skipped.
 - Not done this round: terminal `/init` still prints the draft and asks for a manual save; wiring it to `POST /v1/code/memory` is a small web follow-up. `/memory` still keeps local notes.

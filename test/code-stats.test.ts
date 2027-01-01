@@ -13,7 +13,7 @@ beforeAll(async () => {
   await writeFile(path.join(dir, "src", "a.ts"), "const a = 1;\n\nexport { a };\n");
   await writeFile(path.join(dir, "b.py"), "print(1)\n");
   await writeFile(path.join(dir, "notes.txt"), "not counted\n");
-  await writeFile(path.join(dir, ".architectignore"), "private\n");
+  await writeFile(path.join(dir, ".conductorignore"), "private\n");
   await writeFile(path.join(dir, "private", "p.ts"), "secret();\nsecret();\n");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

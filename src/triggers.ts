@@ -90,7 +90,7 @@ function isRule(r: unknown): r is TriggerRule {
 export class TriggerRouter {
   constructor(public rules: TriggerRule[] = DEFAULT_TRIGGERS) {}
 
-  /** Rules from `architect.triggers.json`; no file keeps the defaults. */
+  /** Rules from `conductor.triggers.json`; no file keeps the defaults. */
   static async fromFile(file: string): Promise<TriggerRouter> {
     if (!existsSync(file)) return new TriggerRouter();
     return TriggerRouter.parse(await readFile(file, "utf8"), path.basename(file));
@@ -99,7 +99,7 @@ export class TriggerRouter {
   /** Rules from a JSON setting (the hosted Worker has no rules file); unset keeps the defaults. */
   static fromJson(json: string | undefined): TriggerRouter {
     if (!json?.trim()) return new TriggerRouter();
-    return TriggerRouter.parse(json, "ARCHITECT_TRIGGERS");
+    return TriggerRouter.parse(json, "CONDUCTOR_TRIGGERS");
   }
 
   /** A rule that cannot be read is an error: it must not fall back to rules the owner replaced. */

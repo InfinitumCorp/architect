@@ -59,7 +59,7 @@ describe("pass@k", () => {
 describe("programs", () => {
   it("loads the sample tasks and builds prompt + completion + test + check()", async () => {
     const tasks = await loadTasks(SAMPLE);
-    expect(tasks.map((t) => t.task_id)).toEqual(["architect/0", "architect/1", "architect/2"]);
+    expect(tasks.map((t) => t.task_id)).toEqual(["conductor/0", "conductor/1", "conductor/2"]);
     const program = buildProgram(tasks[0]!, "    return value\n");
     expect(program.startsWith(tasks[0]!.prompt)).toBe(true);
     expect(program.trimEnd().endsWith("check(clamp)")).toBe(true);
@@ -94,7 +94,7 @@ describe("sandboxed execution", () => {
     const l = sandbox.limits[0] as { allowedDomains: string[]; allowWrite: string[] };
     expect(l.allowedDomains).toEqual([]);
     expect(l.allowWrite).toHaveLength(1);
-    expect(l.allowWrite[0]).toMatch(/architect-eval-/);
+    expect(l.allowWrite[0]).toMatch(/conductor-eval-/);
   });
 
   it("scores samples and reports pass@k", async () => {

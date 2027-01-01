@@ -3,19 +3,19 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { Brain } from "../src/brain.js";
 import { DOCS_FILE, DocsError, deleteDocs, getDocs, listDocs, mentionedDocs, saveDocs } from "../src/docs.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { expandMentions, findFiles, MENTION_MARK, type LinkFetch } from "../src/mentions.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 
 let dir: string;
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "docs-")); });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("docs (Cursor's @Docs)", () => {
-  it("saves, lists, replaces and deletes docs entries in .architect/docs.json", async () => {
+  it("saves, lists, replaces and deletes docs entries in .conductor/docs.json", async () => {
     expect(await listDocs(dir)).toEqual([]);
     await saveDocs(dir, "zod", { url: "https://zod.dev/#intro", pages: ["https://zod.dev/api", "https://zod.dev/"] });
     await saveDocs(dir, "Vitest", { url: "https://vitest.dev/guide/" });
@@ -68,8 +68,8 @@ describe("docs over HTTP", () => {
   const brain: Brain = { model: "stub", async compose() { return { draft: {} as never }; }, async turn() { return { content: [], stop_reason: "end_turn" }; } };
 
   beforeAll(async () => {
-    const architect = new Architect({ brain, instruments: [new WorkspaceInstrument(dir)], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t", workspace: dir });
+    const conductor = new Conductor({ brain, instruments: [new WorkspaceInstrument(dir)], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t", workspace: dir });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

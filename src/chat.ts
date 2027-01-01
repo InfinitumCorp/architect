@@ -1,5 +1,5 @@
 /**
- * The interactive coding session: run `architect` in a project folder, like Claude Code or Codex.
+ * The interactive coding session: run `conductor` in a project folder, like Claude Code or Codex.
  * Each message is a task in this folder; later messages follow up on the earlier ones.
  *
  *   /plan /ask /auto /rehearse   switch mode (Shift+Tab has no terminal equivalent, so commands)
@@ -13,7 +13,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import type { Architect, PerformOptions } from "./architect.js";
+import type { Conductor, PerformOptions } from "./conductor.js";
 import { expandMentions, runShell, webLookupFromEnv } from "./mentions.js";
 import { SCALVS_AGENTS, scalvsAgent, scalvsGoal, type ScalvsAgent } from "./scalvs.js";
 import type { Run } from "./types.js";
@@ -40,23 +40,23 @@ const HELP = `${C.bold}Commands${C.off}
   Ctrl+C                       stop the running task`;
 
 export interface ChatOptions {
-  architect: Architect;
+  conductor: Conductor;
   /** The project folder: tasks read, edit and run commands here. */
   folder: string;
-  /** First message, from `architect "<task>"`. */
+  /** First message, from `conductor "<task>"`. */
   initial?: string;
   mode?: ModeKey;
   budgetUsd?: number;
 }
 
-/** Keep Architect's own data (.architect) out of the project's git history. */
+/** Keep Conductor's own data (.conductor) out of the project's git history. */
 export async function ignoreDataDir(dataDir: string): Promise<void> {
   await mkdir(dataDir, { recursive: true });
   await writeFile(path.join(dataDir, ".gitignore"), "*\n", { flag: "wx" }).catch(() => {});
 }
 
 export async function chat(opts: ChatOptions): Promise<void> {
-  const { architect, folder } = opts;
+  const { conductor, folder } = opts;
   let mode: ModeKey = opts.mode ?? "ask";
   const webLookup = webLookupFromEnv();
   let model = "auto";
@@ -64,8 +64,8 @@ export async function chat(opts: ChatOptions): Promise<void> {
   let last: Run | undefined;
   let active: string | undefined;
 
-  const models = architect.models();
-  console.log(`\n${C.bold}:\\ARCHITECT\\™${C.off} ${C.dim}coding agent${C.off}`);
+  const models = conductor.models();
+  console.log(`\n${C.bold}/CNDCTR/™${C.off} ${C.dim}coding agent${C.off}`);
   console.log(`${C.dim}${folder}${C.off}`);
   console.log(`${C.dim}model ${models.options.find((o) => o.id === model)?.label ?? model} · mode ${MODES[mode].name} · /help for commands${C.off}\n`);
 
@@ -74,7 +74,7 @@ export async function chat(opts: ChatOptions): Promise<void> {
   const onSigint = () => {
     if (active) {
       console.log(`\n${C.yellow}Stopping…${C.off}`);
-      architect.cancel(active);
+      conductor.cancel(active);
       return;
     }
     if (Date.now() - lastInterrupt < 1500) process.exit(130);
@@ -111,10 +111,10 @@ export async function chat(opts: ChatOptions): Promise<void> {
       ...(agent ? { permissions: agent.permissions } : {}),
       ...(model !== "auto" ? { model } : {}),
     };
-    let run = await (last ? architect.followUp(last.id, goal, startOpts) : architect.start(goal, startOpts));
+    let run = await (last ? conductor.followUp(last.id, goal, startOpts) : conductor.start(goal, startOpts));
     active = run.id;
     try {
-      if (architect.awaitingPlanReview(run)) {
+      if (conductor.awaitingPlanReview(run)) {
         const yes = await ask(`${C.yellow}${C.bold}Go ahead with this plan?${C.off} [Y/n/what to change] `);
         if (yes === null || /^n(o)?$/i.test(yes.trim())) {
           console.log(`${C.dim}Plan not performed. Say what to change, or give a new task.${C.off}`);
@@ -122,11 +122,11 @@ export async function chat(opts: ChatOptions): Promise<void> {
           return;
         }
         if (yes.trim() && !/^y(es)?$/i.test(yes.trim())) {
-          await architect.comment(run.id, "score", yes.trim(), "terminal");
+          await conductor.comment(run.id, "score", yes.trim(), "terminal");
         }
-        run = await architect.approvePlan(run.id, "terminal");
+        run = await conductor.approvePlan(run.id, "terminal");
       }
-      run = await architect.perform(run);
+      run = await conductor.perform(run);
     } finally {
       active = undefined;
     }

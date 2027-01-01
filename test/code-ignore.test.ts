@@ -11,12 +11,12 @@ describe("ignore status", () => {
     await mkdir(path.join(d, "secrets"));
     await writeFile(path.join(d, "secrets", "k.txt"), "x");
     await writeFile(path.join(d, "a.ts"), "x");
-    await writeFile(path.join(d, ".architectignore"), "secrets/\n");
+    await writeFile(path.join(d, ".conductorignore"), "secrets/\n");
     try {
       const code = new CodebaseService(d);
       const r = await ignoreStatus(code, ["a.ts", "secrets/k.txt", "secrets", "missing.ts"]);
       expect(r.statuses.map((s) => `${s.path}:${s.ignored}`)).toEqual(["a.ts:false", "secrets/k.txt:true", "secrets:true", "missing.ts:false"]);
-      expect(r.files).toEqual([".architectignore"]);
+      expect(r.files).toEqual([".conductorignore"]);
       await expect(ignoreStatus(code, ["../x"])).rejects.toThrow();
       await expect(ignoreStatus(code, [])).rejects.toThrow(/required/);
       await expect(ignoreStatus(code, Array(101).fill("a.ts"))).rejects.toThrow(/100/);

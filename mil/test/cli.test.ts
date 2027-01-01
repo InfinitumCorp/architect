@@ -37,7 +37,7 @@ describe("CLI", () => {
   });
 
   it("accepts the example plan and will not release it in one step", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-mil-cli-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-mil-cli-"));
     dirs.push(dir);
     const streams = io();
     expect(await main(["roster", "check", "--roster", roster], streams.cli)).toBe(0);
@@ -73,7 +73,7 @@ describe("CLI", () => {
   });
 
   it("rejects a plan that asks to bypass the commander", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-mil-cli-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-mil-cli-"));
     dirs.push(dir);
     const streams = io();
     const bad = path.join(dir, "bypass.json");

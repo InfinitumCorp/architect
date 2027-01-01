@@ -1,16 +1,16 @@
 /**
- * Video generation for the Coding IDE (Grok Imagine video, inside ARCHITECT).
+ * Video generation for the Coding IDE (Grok Imagine video, inside CONDUCTOR).
  *
  * Provider-agnostic and idle by default, like image generation (code-images.ts). It calls an
  * OpenAI-style `/videos/generations` endpoint that the operator configures through the environment:
- *   ARCHITECT_VIDEO_ENDPOINT  base URL, e.g. https://provider.example/v1   (no default is invented)
- *   ARCHITECT_VIDEO_MODEL     model id sent to that endpoint               (required with the endpoint)
- *   ARCHITECT_VIDEO_KEY       bearer key; read from the environment only, never logged or returned
- * Until ARCHITECT_VIDEO_ENDPOINT and ARCHITECT_VIDEO_MODEL are set, generation answers 503.
+ *   CONDUCTOR_VIDEO_ENDPOINT  base URL, e.g. https://provider.example/v1   (no default is invented)
+ *   CONDUCTOR_VIDEO_MODEL     model id sent to that endpoint               (required with the endpoint)
+ *   CONDUCTOR_VIDEO_KEY       bearer key; read from the environment only, never logged or returned
+ * Until CONDUCTOR_VIDEO_ENDPOINT and CONDUCTOR_VIDEO_MODEL are set, generation answers 503.
  *
  * The provider may answer with the MP4 inline (`b64_json`) or with an `url`. A URL is fetched only
  * over https, with a timeout and a size cap, and only its bytes are kept. Files are written under
- * the project's `.architect/videos/` folder with a generated name, so a prompt never chooses a path.
+ * the project's `.conductor/videos/` folder with a generated name, so a prompt never chooses a path.
  */
 import { readCapped } from "./read-capped.js";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -30,10 +30,10 @@ export interface VideoConfig { endpoint: string; model: string; key?: string }
 
 /** Reads the operator's configuration. Returns undefined when generation is not set up. */
 export function videoConfig(env: NodeJS.ProcessEnv = process.env): VideoConfig | undefined {
-  const endpoint = env.ARCHITECT_VIDEO_ENDPOINT?.trim();
-  const model = env.ARCHITECT_VIDEO_MODEL?.trim();
+  const endpoint = env.CONDUCTOR_VIDEO_ENDPOINT?.trim();
+  const model = env.CONDUCTOR_VIDEO_MODEL?.trim();
   if (!endpoint || !model) return undefined;
-  return { endpoint: endpoint.replace(/\/+$/, ""), model, key: env.ARCHITECT_VIDEO_KEY?.trim() || undefined };
+  return { endpoint: endpoint.replace(/\/+$/, ""), model, key: env.CONDUCTOR_VIDEO_KEY?.trim() || undefined };
 }
 
 /** A file-name stem from the prompt: lowercase letters and digits, at most 40 characters. */
@@ -80,7 +80,7 @@ async function fetchVideoUrl(doFetch: typeof fetch, raw: string): Promise<Buffer
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
-/** Generates one video through the configured endpoint and saves it under `<root>/.architect/videos/`. */
+/** Generates one video through the configured endpoint and saves it under `<root>/.conductor/videos/`. */
 export async function generateProjectVideo(
   root: string,
   input: { prompt?: unknown; size?: unknown; seconds?: unknown },
@@ -88,7 +88,7 @@ export async function generateProjectVideo(
 ): Promise<GeneratedVideo> {
   const { prompt, size, seconds } = validateVideoRequest(input);
   const config = videoConfig(opts.env);
-  if (!config) throw new ImageError(503, "video generation is not configured (set ARCHITECT_VIDEO_ENDPOINT and ARCHITECT_VIDEO_MODEL)");
+  if (!config) throw new ImageError(503, "video generation is not configured (set CONDUCTOR_VIDEO_ENDPOINT and CONDUCTOR_VIDEO_MODEL)");
   const doFetch = opts.fetchImpl ?? fetch;
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (config.key) headers.authorization = `Bearer ${config.key}`;
@@ -119,10 +119,10 @@ export async function generateProjectVideo(
 
   const now = opts.now ?? new Date();
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
-  const dir = path.join(root, ".architect", "videos");
-  if (!(await staysInside(root, dir))) throw new ImageError(409, ".architect/videos leads outside the project");
+  const dir = path.join(root, ".conductor", "videos");
+  if (!(await staysInside(root, dir))) throw new ImageError(409, ".conductor/videos leads outside the project");
   await mkdir(dir, { recursive: true });
   const file = `${stamp}-${videoStem(prompt)}.mp4`;
   await writeFile(path.join(dir, file), bytes);
-  return { path: `.architect/videos/${file}`, bytes: bytes.length, model: config.model, size, seconds };
+  return { path: `.conductor/videos/${file}`, bytes: bytes.length, model: config.model, size, seconds };
 }

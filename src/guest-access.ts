@@ -9,14 +9,14 @@ export const GUEST_PERMISSIONS: readonly Permission[] = ["browser", "http.read",
 
 export const isGuestOwner = (owner: string | undefined): boolean => Boolean(owner?.startsWith("guest:"));
 
-/** EventSource and <img> cannot set x-architect-guest, so the browser also keeps the id in this cookie. */
-const GUEST_COOKIE = "architect_guest";
+/** EventSource and <img> cannot set x-conductor-guest, so the browser also keeps the id in this cookie. */
+const GUEST_COOKIE = "conductor_guest";
 
 export const guestCookie = (id: string, secure = true): string =>
   `${GUEST_COOKIE}=${id}; Path=/v1; Max-Age=31536000; HttpOnly; ${secure ? "Secure; " : ""}SameSite=Strict`;
 
 /**
- * The only /v1 routes a guest reaches on `architect serve`; everything else there acts on the operator's
+ * The only /v1 routes a guest reaches on `conductor serve`; everything else there acts on the operator's
  * computer, project or shared settings. Each of these is either public or scoped to the caller.
  */
 export const GUEST_SERVER_ROUTES: ReadonlySet<string> = new Set([
@@ -53,7 +53,7 @@ export function startsPaidWork(method: string | undefined, parts: readonly strin
 
 /**
  * How many such requests one address may make as a guest in an hour:
- * `ARCHITECT_GUEST_TASKS_PER_HOUR` when it is a positive integer, otherwise 60. `off` or `0` disables it.
+ * `CONDUCTOR_GUEST_TASKS_PER_HOUR` when it is a positive integer, otherwise 60. `off` or `0` disables it.
  */
 export function guestTaskLimitFromEnv(value: string | undefined): number | undefined {
   const raw = value?.trim().toLowerCase();

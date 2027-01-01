@@ -1,5 +1,5 @@
 /**
- * Expected monochrome style values for the 2026-12 ARCHITECT restyle.
+ * Expected monochrome style values for the 2026-12 CONDUCTOR restyle.
  * Infinitum neutrals from infinitumcorporation.ai are allowed. A saturated hue is not.
  */
 import { readFileSync } from "node:fs";
@@ -43,8 +43,8 @@ const styled = [
   "extension/src/panel.html",
   "extension/src/options.html",
   "extension/src/i18n/i18n.css",
-  "android/src/com/infinitum/architect/MainActivity.java",
-  "android/src/com/infinitum/architect/Ads.java",
+  "android/src/com/infinitum/conductor/MainActivity.java",
+  "android/src/com/infinitum/conductor/Ads.java",
 ];
 
 const html = read("web/index.html");
@@ -79,13 +79,13 @@ for (const file of hueFiles) {
   }
 }
 
-const java = read("android/src/com/infinitum/architect/MainActivity.java");
+const java = read("android/src/com/infinitum/conductor/MainActivity.java");
 if (!java.includes("setCornerRadius(dp(18))")) fail("Android buttons should be 18dp");
 if (!java.includes("setLetterSpacing(-0.06f)")) fail("Android wordmark tracking");
 if (!java.includes("setTextSize(30") && !java.includes(', 30, false)')) fail("Android wordmark 30sp");
 if (!java.includes("setCornerRadius(dp(14))")) fail("Android server field 14dp");
 if (!java.includes("setStroke(dp(1), LINE)")) fail("Android server field grey stroke");
-const ads = read("android/src/com/infinitum/architect/Ads.java");
+const ads = read("android/src/com/infinitum/conductor/Ads.java");
 if (!ads.includes('Color.parseColor("#eceff3")')) fail("Ads banner background");
 if (!read("web/i18n/i18n.css").includes("border-radius: 8px")) fail("i18n radius");
 if (!read("desktop/main.cjs").includes('backgroundColor: "#f6f7f8"')) fail("desktop window background");

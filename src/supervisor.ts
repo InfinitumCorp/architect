@@ -8,7 +8,7 @@
  *  - awslabs/cli-agent-orchestrator: a supervisor owns the sessions of the agents it starts, tracks
  *    which are live, and reclaims what a crashed one left behind.
  *
- * Here the unit of work is an Architect run. Folders live at <baseDir>/runs/<runId>; the
+ * Here the unit of work is an Conductor run. Folders live at <baseDir>/runs/<runId>; the
  * supervisor's own records live at <baseDir>/leases, outside every run's folder, so a command in
  * one run can neither see nor change another run's files or the supervisor's bookkeeping.
  */
@@ -278,25 +278,25 @@ function exec(file: string, args: string[], timeoutMs: number): Promise<void> {
 
 /**
  * Supervisor settings from the environment:
- *   ARCHITECT_ISOLATION=per-run          turn per-run folders on
- *   ARCHITECT_MAX_CONCURRENT_RUNS=4      runs that may hold a folder at once
- *   ARCHITECT_WORKSPACE_SEED=<dir>       copy this folder into each new run folder
- *   ARCHITECT_WORKSPACE_SEED=git:<repo>[#ref]   or make each run a git worktree of a local repo
- *   ARCHITECT_RETAIN=on-failure|always|never
+ *   CONDUCTOR_ISOLATION=per-run          turn per-run folders on
+ *   CONDUCTOR_MAX_CONCURRENT_RUNS=4      runs that may hold a folder at once
+ *   CONDUCTOR_WORKSPACE_SEED=<dir>       copy this folder into each new run folder
+ *   CONDUCTOR_WORKSPACE_SEED=git:<repo>[#ref]   or make each run a git worktree of a local repo
+ *   CONDUCTOR_RETAIN=on-failure|always|never
  */
 export function supervisorFromEnv(baseDir: string, env: NodeJS.ProcessEnv = process.env): RunSupervisor | undefined {
-  if ((env.ARCHITECT_ISOLATION ?? "shared").toLowerCase() !== "per-run") return undefined;
-  const raw = env.ARCHITECT_WORKSPACE_SEED;
+  if ((env.CONDUCTOR_ISOLATION ?? "shared").toLowerCase() !== "per-run") return undefined;
+  const raw = env.CONDUCTOR_WORKSPACE_SEED;
   let seed: WorkspaceSeed = { kind: "empty" };
   if (raw?.startsWith("git:")) {
     const [repo, ref] = raw.slice(4).split("#");
     seed = { kind: "git-worktree", repo, ref: ref || undefined };
   } else if (raw) seed = { kind: "copy", from: raw };
-  const retain = env.ARCHITECT_RETAIN as RetainPolicy | undefined;
+  const retain = env.CONDUCTOR_RETAIN as RetainPolicy | undefined;
   return new RunSupervisor({
     baseDir,
     seed,
-    maxConcurrent: env.ARCHITECT_MAX_CONCURRENT_RUNS ? Number(env.ARCHITECT_MAX_CONCURRENT_RUNS) : undefined,
+    maxConcurrent: env.CONDUCTOR_MAX_CONCURRENT_RUNS ? Number(env.CONDUCTOR_MAX_CONCURRENT_RUNS) : undefined,
     retain: retain === "always" || retain === "never" || retain === "on-failure" ? retain : undefined,
   });
 }

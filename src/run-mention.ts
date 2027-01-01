@@ -1,5 +1,5 @@
 /**
- * `@run:<id>` — Cursor's @Past Chats for Architect: brings an earlier run's goal, plan, step results,
+ * `@run:<id>` — Cursor's @Past Chats for Conductor: brings an earlier run's goal, plan, step results,
  * verdict and error into a new message, so a person can say "do what @run:abc123 did, for the docs
  * site" without retyping it. Only the person's own runs are summarised (another owner's run reads as
  * not found). The summary is the run's record, not instructions: it is marked as such.

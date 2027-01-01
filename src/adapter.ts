@@ -1,10 +1,10 @@
 /**
- * architect/adapter — let an Infinitum product be played by Architect.
+ * conductor/adapter — let an Infinitum product be played by Conductor.
  *
- *   import { createActionHandler } from "architect/adapter";
+ *   import { createActionHandler } from "conductor/adapter";
  *
- *   const architect = createActionHandler({
- *     token: process.env.ARCHITECT_PRODUCT_TOKEN,
+ *   const conductor = createActionHandler({
+ *     token: process.env.CONDUCTOR_PRODUCT_TOKEN,
  *     actions: {
  *       find_account: { description: "Look up an account by name", risk: "read",
  *                       run: async ({ name }) => crm.find(String(name)) },
@@ -13,11 +13,11 @@
  *     },
  *   });
  *
- *   http.createServer(async (req, res) => { if (await architect(req, res)) return; ...your app... });
+ *   http.createServer(async (req, res) => { if (await conductor(req, res)) return; ...your app... });
  *
- * Implements the Architect action contract:
- *   GET  /architect/v1/actions            -> [{ name, description, risk }]
- *   POST /architect/v1/actions/{action}   <- { runId, payload } -> JSON result
+ * Implements the Conductor action contract:
+ *   GET  /conductor/v1/actions            -> [{ name, description, risk }]
+ *   POST /conductor/v1/actions/{action}   <- { runId, payload } -> JSON result
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -31,9 +31,9 @@ export interface ProductAction {
 
 export interface ActionHandlerOptions {
   actions: Record<string, ProductAction>;
-  /** Bearer token Architect must present. Strongly recommended. */
+  /** Bearer token Conductor must present. Strongly recommended. */
   token?: string;
-  /** Path prefix (default "/architect/v1"). */
+  /** Path prefix (default "/conductor/v1"). */
   basePath?: string;
 }
 
@@ -54,7 +54,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 /** Returns true when it handled the request, false when the path is not part of the contract. */
 export function createActionHandler(opts: ActionHandlerOptions) {
-  const base = (opts.basePath ?? "/architect/v1").replace(/\/$/, "");
+  const base = (opts.basePath ?? "/conductor/v1").replace(/\/$/, "");
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (!url.pathname.startsWith(`${base}/actions`)) return false;

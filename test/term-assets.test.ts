@@ -4,8 +4,8 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
-import { createArchitectServer } from "../src/server.js";
+import { Conductor } from "../src/conductor.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 let dir: string;
@@ -13,10 +13,10 @@ let server: Server;
 let base: string;
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-term-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-term-"));
   const brain = new ScriptedBrain({ summary: "", permissions: [], startUrl: null, steps: [{ title: "t", instruction: "i", instruments: [], checkpoint: false }], successCriteria: ["x"] } as never, []);
-  const architect = new Architect({ brain, instruments: [], dataDir: path.join(dir, "data") });
-  server = createArchitectServer({ architect, token: "secret" });
+  const conductor = new Conductor({ brain, instruments: [], dataDir: path.join(dir, "data") });
+  server = createConductorServer({ conductor, token: "secret" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });

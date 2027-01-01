@@ -5,20 +5,20 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { createMcpServer } from "../src/mcp.js";
-import { createArchitectServer } from "../src/server.js";
-import { ArchitectClient } from "../src/sdk.js";
+import { createConductorServer } from "../src/server.js";
+import { ConductorClient } from "../src/sdk.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 
 let dir: string;
 let server: Server;
-let human: ArchitectClient;
+let human: ConductorClient;
 let agent: Client;
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-mcp-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-mcp-"));
   const ws = new WorkspaceInstrument(path.join(dir, "ws"));
   await mkdir(ws.root, { recursive: true });
   const brain = new ScriptedBrain(
@@ -36,13 +36,13 @@ beforeAll(async () => {
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "note exists", met: true, evidence: "x" }] })],
     ],
   );
-  const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data"), approvalTimeoutMs: 20_000 });
-  server = createArchitectServer({ architect, token: "secret" });
+  const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data"), approvalTimeoutMs: 20_000 });
+  server = createConductorServer({ conductor, token: "secret" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  human = new ArchitectClient({ baseUrl, token: "secret" });
+  human = new ConductorClient({ baseUrl, token: "secret" });
 
-  const mcp = createMcpServer({ client: new ArchitectClient({ baseUrl, token: "secret" }), pollMs: 50 });
+  const mcp = createMcpServer({ client: new ConductorClient({ baseUrl, token: "secret" }), pollMs: 50 });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await mcp.connect(a);
   agent = new Client({ name: "test-agent", version: "1.0.0" });
@@ -62,48 +62,48 @@ describe("MCP server", () => {
     const { tools } = await agent.listTools();
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(["architect_run", "architect_get_run", "architect_list_runs", "architect_pending_approvals", "architect_recover", "architect_cancel", "architect_deep_search", "architect_code_symbols", "architect_code_review", "architect_generate_rules", "architect_user_rules"]),
+      expect.arrayContaining(["conductor_run", "conductor_get_run", "conductor_list_runs", "conductor_pending_approvals", "conductor_recover", "conductor_cancel", "conductor_deep_search", "conductor_code_symbols", "conductor_code_review", "conductor_generate_rules", "conductor_user_rules"]),
     );
     expect(names.some((n) => /approve|decide/.test(n))).toBe(false);
   });
 
   it("finds symbols in the server's project", async () => {
     await writeFile(path.join(dir, "ws", "lib.ts"), "export function releaseNote() {}\n");
-    const r = parse(await agent.callTool({ name: "architect_code_symbols", arguments: { query: "release" } }));
+    const r = parse(await agent.callTool({ name: "conductor_code_symbols", arguments: { query: "release" } }));
     expect(r.symbols).toContainEqual({ name: "releaseNote", kind: "function", path: "lib.ts", line: 1 });
   });
 
   it("starts a run, stops at the approval for a person, and reports the verified result", async () => {
-    const started = parse(await agent.callTool({ name: "architect_run", arguments: { goal: "Publish the release note", wait: true, wait_seconds: 10 } }));
+    const started = parse(await agent.callTool({ name: "conductor_run", arguments: { goal: "Publish the release note", wait: true, wait_seconds: 10 } }));
     expect(started.status, JSON.stringify(started)).toBe("awaiting_approval");
     expect(started.note).toMatch(/cannot approve/);
 
-    const pending = parse(await agent.callTool({ name: "architect_pending_approvals", arguments: {} }));
+    const pending = parse(await agent.callTool({ name: "conductor_pending_approvals", arguments: {} }));
     expect(pending[0].tool).toBe("workspace_run");
 
     // A person approves it outside MCP.
     await human.decide(pending[0].id, true, undefined, "test");
 
-    const done = parse(await agent.callTool({ name: "architect_get_run", arguments: { run_id: started.id, wait: true, wait_seconds: 10 } }));
+    const done = parse(await agent.callTool({ name: "conductor_get_run", arguments: { run_id: started.id, wait: true, wait_seconds: 10 } }));
     expect(done.status).toBe("succeeded");
     expect(done.verdict.passed).toBe(true);
     expect(done.steps[0]).toMatchObject({ title: "Publish note", status: "done" });
 
-    const list = parse(await agent.callTool({ name: "architect_list_runs", arguments: {} }));
+    const list = parse(await agent.callTool({ name: "conductor_list_runs", arguments: {} }));
     expect(list[0].id).toBe(started.id);
   }, 30_000);
 
   it("passes follow_up and model through to the server", async () => {
     // Both reach the server and are checked there: an unknown earlier run, an unknown model.
-    const follow = await agent.callTool({ name: "architect_run", arguments: { goal: "also add a test", follow_up: "run_nope" } });
+    const follow = await agent.callTool({ name: "conductor_run", arguments: { goal: "also add a test", follow_up: "run_nope" } });
     expect(follow.isError).toBe(true);
-    const model = await agent.callTool({ name: "architect_run", arguments: { goal: "x", model: "gpt-nope" } });
+    const model = await agent.callTool({ name: "conductor_run", arguments: { goal: "x", model: "gpt-nope" } });
     expect(model.isError).toBe(true);
     expect((model.content as Array<{ text: string }>)[0]!.text).toMatch(/model/i);
   });
 
   it("returns an error result for an unknown run", async () => {
-    const r = await agent.callTool({ name: "architect_get_run", arguments: { run_id: "run_nope" } });
+    const r = await agent.callTool({ name: "conductor_get_run", arguments: { run_id: "run_nope" } });
     expect(r.isError).toBe(true);
   });
 });

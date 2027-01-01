@@ -29,21 +29,21 @@ describe("Generate rules (Cursor's /Generate Cursor Rules)", () => {
     await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "demo", scripts: { build: "tsc" } }));
     await writeFile(path.join(dir, "README.md"), "# demo\n");
     await writeFile(path.join(dir, "secret.env"), "KEY=1");
-    await writeFile(path.join(dir, ".architectignore"), "secret.env\nREADME.md\n");
+    await writeFile(path.join(dir, ".conductorignore"), "secret.env\nREADME.md\n");
   });
   afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
-  it("proposes one .architect/rules file from the manifest and layout, writing nothing", async () => {
+  it("proposes one .conductor/rules file from the manifest and layout, writing nothing", async () => {
     const seen: TurnRequest[] = [];
     const svc = new CodebaseService(dir, {
       brain: scripted(() => [
         toolUse("write_file", { path: "src/evil.ts", content: "x" }), // outside the rules folder: dropped
-        toolUse("write_file", { path: ".architect/rules/stack.mdc", content: RULE }),
+        toolUse("write_file", { path: ".conductor/rules/stack.mdc", content: RULE }),
         toolUse("explain", { note: "stack rule" }),
       ], seen),
     });
     const prop = await svc.proposeRules({ instruction: "focus on build", userRules: "Be terse." });
-    expect(prop.path.replace(/\\/g, "/")).toBe(".architect/rules/stack.mdc");
+    expect(prop.path.replace(/\\/g, "/")).toBe(".conductor/rules/stack.mdc");
     expect(prop.after).toBe(RULE);
     expect(prop.before).toBe("");
     expect(prop.files).toHaveLength(1);
@@ -54,8 +54,8 @@ describe("Generate rules (Cursor's /Generate Cursor Rules)", () => {
     expect(prompt).toContain("Be terse.");
     expect(prompt).not.toContain("secret.env"); // ignored files never reach the model
     expect(prompt).not.toContain("# demo");
-    expect(seen[0]!.system).toContain(".architect/rules/");
-    await expect(stat(path.join(dir, ".architect", "rules", "stack.mdc"))).rejects.toThrow();
+    expect(seen[0]!.system).toContain(".conductor/rules/");
+    await expect(stat(path.join(dir, ".conductor", "rules", "stack.mdc"))).rejects.toThrow();
   });
 
   it("uses .cursor/rules when the project already does", async () => {

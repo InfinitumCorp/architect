@@ -1,6 +1,6 @@
 # Conductor Podium
 
-The standalone `InfinitumCorp/architect` repository is the execution engine. `infinitum-nexus/apps/architect` is an older simulation scaffold and is not the backend for this client. The browser and Android client use the standalone `/v1` API.
+The standalone `InfinitumCorp/conductor` repository is the execution engine. `infinitum-nexus/apps/conductor` is an older simulation scaffold and is not the backend for this client. The browser and Android client use the standalone `/v1` API.
 
 ## Run
 
@@ -9,7 +9,7 @@ npm ci
 npx playwright install chromium
 npm run build
 # Set ANTHROPIC_API_KEY or the existing compatible model routing configuration.
-# Set ARCHITECT_API_TOKEN before exposing the engine beyond your machine.
+# Set CONDUCTOR_API_TOKEN before exposing the engine beyond your machine.
 node dist/cli.js serve --port 7337
 ```
 

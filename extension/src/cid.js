@@ -1,6 +1,6 @@
 // Cumulus://ID for the extension. People sign in with Cumulus://ID, never with a pasted token:
 // chrome.identity opens the Cumulus://ID page (OpenID Connect authorization code + PKCE S256 +
-// nonce, public client "architect"), which comes back to https://<extension-id>.chromiumapp.org/cid
+// nonce, public client "conductor"), which comes back to https://<extension-id>.chromiumapp.org/cid
 // with a one-time code, traded here for tokens. The ID token is verified against the issuer's JWKS
 // (ES256 signature, iss, aud, exp, nonce) before the session is kept; the person is keyed by its
 // `sub` (the cid). The session (access token, profile, expiry) stays in chrome.storage.local.

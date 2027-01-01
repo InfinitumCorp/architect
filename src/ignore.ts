@@ -1,5 +1,5 @@
 /**
- * AI ignore files, like Cursor's .cursorignore: paths listed in `.architectignore` or `.cursorignore`
+ * AI ignore files, like Cursor's .cursorignore: paths listed in `.conductorignore` or `.cursorignore`
  * at the project root never reach a model. They are left out of search, symbols, @-mentions and the
  * composer's context, and inline edits refuse them. The editor can still open them.
  *
@@ -9,7 +9,8 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-export const IGNORE_FILES = [".architectignore", ".cursorignore"];
+// `.architectignore` is the pre-rebrand name and is still honoured.
+export const IGNORE_FILES = [".conductorignore", ".architectignore", ".cursorignore"];
 
 interface Rule {
   re: RegExp;

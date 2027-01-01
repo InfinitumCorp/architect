@@ -3,13 +3,13 @@
  * LLM might already be running or keyed, probe each one with a harmless one-token request,
  * and hand what answers back to the router as ordinary provider candidates.
  *
- * Nobody should have to teach Architect which models they have. A laptop running Ollama,
+ * Nobody should have to teach Conductor which models they have. A laptop running Ollama,
  * a desktop with LM Studio, a GPU box serving vLLM and a pocket full of cloud keys are all
- * "the same brain in different rooms": Architect walks the rooms, knocks once, and remembers
+ * "the same brain in different rooms": Conductor walks the rooms, knocks once, and remembers
  * who answered.
  *
- *   architect models detect           # scan, probe and print; nothing is written
- *   architect models detect --apply   # adopt what answered (cache + merge architect.models.json)
+ *   conductor models detect           # scan, probe and print; nothing is written
+ *   conductor models detect --apply   # adopt what answered (cache + merge conductor.models.json)
  *   GET  /v1/detect                   # the same scan over the API
  *
  * Design rules:
@@ -18,7 +18,7 @@
  *   or logged — only status codes, latency and model listings.
  * - Secrets never enter the report: entries carry env-var NAMES, never key values.
  * - Open-weight/self-hosted providers are adopted automatically. Anthropic stays opt-in by
- *   design (ARCHITECT_BRAIN=anthropic) and Google/Cloudflare already have first-class config;
+ *   design (CONDUCTOR_BRAIN=anthropic) and Google/Cloudflare already have first-class config;
  *   detection reports them as "already configured" instead of duplicating candidates.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -200,7 +200,7 @@ export async function detectFromEnv(env: Env, f: Fetch = fetch): Promise<Detecte
     });
   }
   if (env.ANTHROPIC_API_KEY?.trim()) {
-    out.push({ name: "anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com/v1", source: "env", reachable: true, listed: false, responded: false, models: [], note: "first-class: opt in with ARCHITECT_BRAIN=anthropic" });
+    out.push({ name: "anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com/v1", source: "env", reachable: true, listed: false, responded: false, models: [], note: "first-class: opt in with CONDUCTOR_BRAIN=anthropic" });
   }
   if ((env.GEMINI_API_KEY ?? env.GOOGLE_API_KEY)?.trim()) {
     out.push({ name: "google", kind: "openai", baseUrl: "", source: "env", reachable: true, listed: false, responded: false, models: [], note: "already configured first-class via GEMINI_API_KEY" });
@@ -226,7 +226,7 @@ export async function detectProviders(env: Env = process.env, f: Fetch = fetch):
     found.push(d);
   }
   const warnings: string[] = [];
-  if (env.ARCHITECT_AUTODETECT === "off") warnings.push("ARCHITECT_AUTODETECT=off: detected providers will not join the router until you turn it back on");
+  if (env.CONDUCTOR_AUTODETECT === "off") warnings.push("CONDUCTOR_AUTODETECT=off: detected providers will not join the router until you turn it back on");
   return {
     at: new Date().toISOString(),
     scannedPorts: [...LOCAL_PORTS],

@@ -66,7 +66,7 @@ export class RouterBrain implements Brain {
   private now: () => number;
   /** Waits between retry rounds; tests replace it. */
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
-  /** Called on every routed call; Architect can log it. */
+  /** Called on every routed call; Conductor can log it. */
   onRoute?: (d: RouteDecision & { used: string; failures: Array<{ id: string; error: string }> }) => void;
 
   constructor(candidates: Candidate[], policy: Partial<RouterPolicy> = {}, now: () => number = Date.now) {

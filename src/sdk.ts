@@ -1,22 +1,23 @@
 /**
- * @infinitum/architect SDK — how every Infinitum product folds Architect in.
+ * @infinitum/conductor SDK — how every Infinitum product folds Conductor in.
  *
- *   const architect = new ArchitectClient({ baseUrl: process.env.ARCHITECT_URL, token: process.env.ARCHITECT_TOKEN });
+ *   const conductor = new ConductorClient({ baseUrl: process.env.CONDUCTOR_URL, token: process.env.CONDUCTOR_TOKEN });
  *
  *   // Spectre: turn a renewal risk into finished work
- *   await architect.signal("spectre", "renewal_risk", { account: "Acme", owner: "dana@acme.example", reason: "usage down 40%" });
+ *   await conductor.signal("spectre", "renewal_risk", { account: "Acme", owner: "dana@acme.example", reason: "usage down 40%" });
  *
  *   // Any product: describe an outcome directly
- *   const run = await architect.run({ goal: "Compare these suppliers and bring me the final price", autonomy: "accompaniment" });
+ *   const run = await conductor.run({ goal: "Compare these suppliers and bring me the final price", autonomy: "accompaniment" });
  *   for await (const ev of architect.events(run.id)) console.log(ev.type);
  *
  * Dependency-free (uses global fetch), so it runs in Node 18+, browsers, VEIL</> and edge runtimes.
  */
+import "./legacy-env.js";
 import type { ApprovalRequest, Autonomy, Permission, Run, RunEvent } from "./types.js";
 
 export type { ApprovalRequest, Autonomy, Permission, Run, RunEvent } from "./types.js";
 
-export interface ArchitectClientOptions {
+export interface ConductorClientOptions {
   baseUrl?: string;
   token?: string;
   fetch?: typeof fetch;
@@ -38,7 +39,7 @@ export interface StartRunRequest {
   model?: string;
 }
 
-export class ArchitectError extends Error {
+export class ConductorError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
   }
@@ -47,12 +48,12 @@ export class ArchitectError extends Error {
 const TERMINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
 const REPLAY_QUIET_MS = 2_000;
 
-export class ArchitectClient {
+export class ConductorClient {
   private baseUrl: string;
   private token?: string;
   private f: typeof fetch;
 
-  constructor(opts: ArchitectClientOptions = {}) {
+  constructor(opts: ConductorClientOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? "http://localhost:7337").replace(/\/$/, "");
     this.token = opts.token;
     this.f = opts.fetch ?? fetch;
@@ -69,7 +70,7 @@ export class ArchitectClient {
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : undefined;
-    if (!res.ok) throw new ArchitectError(res.status, (data as { error?: string })?.error ?? res.statusText);
+    if (!res.ok) throw new ConductorError(res.status, (data as { error?: string })?.error ?? res.statusText);
     return data as T;
   }
 
@@ -169,7 +170,7 @@ export class ArchitectClient {
     for (;;) {
       const run = await this.getRun(runId);
       if (TERMINAL.has(run.status)) return run;
-      if (Date.now() > deadline) throw new ArchitectError(408, `run ${runId} still ${run.status}`);
+      if (Date.now() > deadline) throw new ConductorError(408, `run ${runId} still ${run.status}`);
       await new Promise((r) => setTimeout(r, intervalMs));
     }
   }
@@ -179,7 +180,7 @@ export class ArchitectClient {
     const res = await this.f(`${this.baseUrl}/v1/runs/${runId}/events`, {
       headers: this.token ? { authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok || !res.body) throw new ArchitectError(res.status, "could not open event stream");
+    if (!res.ok || !res.body) throw new ConductorError(res.status, "could not open event stream");
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     // A recovered run's stored log holds the earlier attempt's final status, so one seen during the

@@ -17,10 +17,10 @@ describe("web Amplitude boot", () => {
   });
 
   it("stays off inside the Android app, which counts with the native SDK", () => {
-    expect(run("Mozilla/5.0 (Linux; Android 15; wv) Chrome/140.0 Mobile Safari/537.36 ArchitectShell/android")).toEqual([]);
+    expect(run("Mozilla/5.0 (Linux; Android 15; wv) Chrome/140.0 Mobile Safari/537.36 ConductorShell/android")).toEqual([]);
   });
 
   it("still runs in the desktop app, which has no native SDK", () => {
-    expect(run("Mozilla/5.0 Electron/38.0 ArchitectShell/desktop")).toHaveLength(1);
+    expect(run("Mozilla/5.0 Electron/38.0 ConductorShell/desktop")).toHaveLength(1);
   });
 });

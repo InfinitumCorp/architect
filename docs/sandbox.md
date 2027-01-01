@@ -24,7 +24,7 @@ pass `passEnv: ["NPM_TOKEN"]` to `WorkspaceInstrument`.
 
 ## Modes
 
-`ARCHITECT_SANDBOX` chooses how strict the sandbox is:
+`CONDUCTOR_SANDBOX` chooses how strict the sandbox is:
 
 | Value | Behaviour |
 |---|---|
@@ -38,12 +38,12 @@ Platform requirements (from the sandbox-runtime documentation):
 - **Linux**: `bubblewrap` and `socat` (`apt install bubblewrap socat`).
 - **Windows**: a one-time install by an administrator creates the `srt-sandbox` account and the
   firewall filters (`npx srt --help` lists the Windows install command). Because that install
-  needs elevation, `auto` never starts it on its own; set `ARCHITECT_SANDBOX=required` once it is
+  needs elevation, `auto` never starts it on its own; set `CONDUCTOR_SANDBOX=required` once it is
   installed.
 
 ## Your own rules
 
-Point `ARCHITECT_EXECPOLICY` at a JSON file to add rules. File rules are checked alongside the
+Point `CONDUCTOR_EXECPOLICY` at a JSON file to add rules. File rules are checked alongside the
 built-in ones and the strictest decision wins, so a file can tighten the defaults but cannot turn
 a built-in `deny` into `allow`.
 

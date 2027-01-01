@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
 import { ScriptedBrain } from "./helpers.js";
@@ -27,15 +27,15 @@ const draft: ScoreDraft = {
 };
 
 let dir: string;
-let arch: Architect;
+let arch: ConductorEngine;
 let env: Env;
 let stored: Map<string, unknown>;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-worker-scores-"));
-  arch = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-worker-scores-"));
+  arch = new ConductorEngine({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
   vi.spyOn(arch, "perform").mockImplementation(async (run) => run);
-  env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
+  env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
   stored = new Map();
   const storage = {
     get: async (key: string) => stored.get(key),
@@ -45,7 +45,7 @@ beforeEach(async () => {
     setAlarm: async () => {},
   };
   const conductor = new Conductor({ storage } as never, env);
-  (conductor as unknown as { architect: Architect }).architect = arch;
+  (conductor as unknown as { conductor: ConductorEngine }).conductor = arch;
   env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
   // Workers-only comparison used by the machine token check.
   Object.assign(crypto.subtle, {
@@ -100,7 +100,7 @@ describe("hosted Worker: saved Scores", () => {
 
   it("is closed to guests", async () => {
     await saveOne("private");
-    const guest = { "x-architect-guest": "alice-0123456789abcdef" };
+    const guest = { "x-conductor-guest": "alice-0123456789abcdef" };
     for (const [method, pathname] of [["GET", "/v1/scores"], ["GET", "/v1/scores/private"], ["POST", "/v1/scores/private/play"], ["DELETE", "/v1/scores/private"]] as const) {
       expect((await call(method, pathname, method === "POST" ? {} : undefined, guest)).status, `${method} ${pathname}`).toBe(401);
     }

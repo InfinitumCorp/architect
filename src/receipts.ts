@@ -1,16 +1,16 @@
 /**
  * Proof Receipts™ — a local, tamper-evident chain of verified outcomes.
  *
- * "Prove it worked" is Architect's promise; the receipt is the part a person can keep.
+ * "Prove it worked" is Conductor's promise; the receipt is the part a person can keep.
  * Every run that passes verification appends one link: who ran, what was proven, which
  * model spent what, and the SHA-256 of plan, verdict and evidence — sealed into a hash
  * chain so any later edit of history breaks loudly. When Firmament Network is connected
- * the same digest is attested on-chain (see Architect.attest); the receipt is the copy
+ * the same digest is attested on-chain (see Conductor.attest); the receipt is the copy
  * that exists even when no chain is reachable, with no network and no key required.
  *
- *   architect receipts                 # show the chain
- *   architect receipts --verify        # re-walk every hash; report the first break
- *   architect receipt <runId>          # print one run's receipt as markdown
+ *   conductor receipts                 # show the chain
+ *   conductor receipts --verify        # re-walk every hash; report the first break
+ *   conductor receipt <runId>          # print one run's receipt as markdown
  *   GET  /v1/receipts                  # the chain as JSON
  *   GET  /v1/receipts/verify           # { ok, length } or { ok: false, brokenAt }
  */
@@ -142,7 +142,7 @@ export function receiptMarkdown(link: ReceiptLink): string {
     `- **Link:** \`${link.hash.slice(0, 32)}…\` ← previous \`${link.prev === GENESIS ? "genesis" : link.prev.slice(0, 32) + "…"}\``,
     "",
     "The digest covers the full plan, verdict and recorded evidence of the run. Re-verify",
-    "the whole chain any time with `architect receipts --verify`; on Firmament Network the",
+    "the whole chain any time with `conductor receipts --verify`; on Firmament Network the",
     "same digest carries a timestamped attestation when connected.",
     "",
   ];

@@ -19,9 +19,9 @@ describe("postgresCaller", () => {
     expect(sql.calls[2]).toEqual({ q: "select public.architect_get_file(p_run_id => $1::text, p_path => $2::text) as r", p: ["run_x", "a.png"] });
   });
 
-  it("refuses anything but the architect functions and odd argument names", async () => {
+  it("refuses anything but the conductor functions and odd argument names", async () => {
     const call = postgresCaller(fakeSql(null));
-    await expect(call("pg_read_file", { p_x: "1" })).rejects.toThrow(/not an Architect function/);
+    await expect(call("pg_read_file", { p_x: "1" })).rejects.toThrow(/not an Conductor function/);
     await expect(call("architect_get_run", { "p_id); drop table x; --": "1" })).rejects.toThrow(/bad argument name/);
   });
 

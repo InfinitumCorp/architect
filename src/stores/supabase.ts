@@ -2,7 +2,7 @@ import { safeRel, type RunStoreLike } from "../store.js";
 import type { Run, RunEvent } from "../types.js";
 import { InputError, NotFoundError } from "../policy.js";
 
-/** Calls one of the architect_* functions with named arguments and returns its result. */
+/** Calls one of the conductor_* functions with named arguments and returns its result. */
 export type RpcCaller = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
 export type SupabaseStoreOptions =
@@ -19,7 +19,7 @@ export type SupabaseStoreOptions =
       call: RpcCaller;
     };
 
-const ARCHITECT_FNS = new Set([
+const CONDUCTOR_FNS = new Set([
   "architect_save_run", "architect_get_run", "architect_list_runs", "architect_list_owner_runs", "architect_append_event",
   "architect_events", "architect_put_file", "architect_get_file",
 ]);
@@ -30,12 +30,12 @@ export interface UnsafeSql {
 }
 
 /**
- * An RpcCaller over a Postgres connection. Only the architect_* functions can be called, arguments
+ * An RpcCaller over a Postgres connection. Only the conductor_* functions can be called, arguments
  * always travel as bound parameters, and objects are sent as jsonb.
  */
 export function postgresCaller(sql: UnsafeSql): RpcCaller {
   return async (fn, args) => {
-    if (!ARCHITECT_FNS.has(fn)) throw new Error(`not an Architect function: ${fn}`);
+    if (!CONDUCTOR_FNS.has(fn)) throw new Error(`not an Conductor function: ${fn}`);
     const names = Object.keys(args);
     for (const n of names) if (!/^p_[a-z0-9_]+$/.test(n)) throw new Error(`bad argument name ${n}`);
     const params = names.map((n) => {
@@ -56,7 +56,7 @@ export function postgresCaller(sql: UnsafeSql): RpcCaller {
 
 /**
  * Runs, events and files in the shared Supabase project (schema `architect`), reached through
- * the service-role-only RPC functions in supabase/migrations/20261107_architect_runs.sql.
+ * the service-role-only RPC functions in supabase/migrations/20261107_conductor_runs.sql.
  */
 export class SupabaseRunStore implements RunStoreLike {
   readonly root = "supabase:architect";
@@ -129,7 +129,7 @@ export class SupabaseRunStore implements RunStoreLike {
     try {
       return (await this.rpc<Run[] | null>("architect_list_owner_runs", { p_owner: owner, p_limit: limit })) ?? [];
     } catch (err) {
-      // Until supabase/migrations/20261214_architect_owner_runs.sql is applied: the newest runs, filtered here.
+      // Until supabase/migrations/20261214_conductor_owner_runs.sql is applied: the newest runs, filtered here.
       if (!/PGRST202|architect_list_owner_runs\(.*does not exist/.test(String(err))) throw err;
       return (await this.list(500)).filter((r) => r.owner === owner).slice(0, limit);
     }

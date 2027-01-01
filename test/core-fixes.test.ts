@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { CheckpointStore } from "../src/code-checkpoints.js";
 import { CodebaseService, parseFileBlocks } from "../src/code.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
@@ -35,8 +35,8 @@ async function runWithVerdict(name: string, verdict: Record<string, unknown>) {
     () => [toolUse("step_complete", { summary: "done" })],
     () => [toolUse("submit_verdict", verdict)],
   ]);
-  const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, name, "data") });
-  return architect.perform(await architect.start("check", { autonomy: "autopilot" }));
+  const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, name, "data") });
+  return conductor.perform(await conductor.start("check", { autonomy: "autopilot" }));
 }
 
 describe("verdicts", () => {
@@ -66,12 +66,12 @@ describe("approvals", () => {
       () => [toolUse("step_complete", { summary: "done" })],
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "tests pass", met: true, evidence: "x" }] })],
     ]);
-    const architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "apr", "data"), approvalTimeoutMs: 10_000 });
+    const conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "apr", "data"), approvalTimeoutMs: 10_000 });
     let answered: boolean | undefined;
-    architect.on("event", (ev) => {
-      if (ev.type === "approval.requested") answered = architect.decide(String((ev.data as { id: string }).id), { approved: true });
+    conductor.on("event", (ev) => {
+      if (ev.type === "approval.requested") answered = conductor.decide(String((ev.data as { id: string }).id), { approved: true });
     });
-    const run = await architect.perform(await architect.start("push", { autonomy: "accompaniment" }));
+    const run = await conductor.perform(await conductor.start("push", { autonomy: "accompaniment" }));
     expect(answered).toBe(true);
     expect(run.actions[0]?.approval?.approved).toBe(true);
   });

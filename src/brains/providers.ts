@@ -118,7 +118,7 @@ export function candidatesForProvider(e: ProviderEntry, env: Env, f?: Fetch): Ca
 }
 
 /** All custom candidates from the environment. Bad entries were already dropped with one warning each. */
-export function customCandidates(env: Env, warn: (m: string) => void = (m) => console.warn(`[architect] ${m}`), f?: Fetch): Candidate[] {
+export function customCandidates(env: Env, warn: (m: string) => void = (m) => console.warn(`[conductor] ${m}`), f?: Fetch): Candidate[] {
   const { entries, warnings } = loadProviders(env);
   warnings.forEach(warn);
   return entries.flatMap((e) => {

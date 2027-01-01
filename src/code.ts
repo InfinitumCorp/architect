@@ -1,5 +1,5 @@
 /**
- * The codebase surface behind Architect's coding IDE — a file tree, file reads and writes,
+ * The codebase surface behind Conductor's coding IDE — a file tree, file reads and writes,
  * and AI-assisted edits (inline edit and multi-file composer) that return a proposed change
  * for a person to accept or reject, like Cursor and Codex. Node only: it works on the project
  * folder the server was opened on, so it never ships to the cloud Worker (which has no folder).
@@ -23,7 +23,7 @@ import { memoryPrompt, readProjectMemory } from "./project-memory.js";
 import { diffArgs } from "./git-diff.js";
 
 const SKIP = new Set([
-  ".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo",
+  ".git", "node_modules", ".conductor", ".architect", "dist", "build", ".next", ".turbo",
   ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea",
 ]);
 const MAX_FILE = 2_000_000;
@@ -248,7 +248,7 @@ export class CodebaseService {
 
   /**
    * Standing project rules for an edit to these files: the root rule files (AGENTS.md, CLAUDE.md,
-   * .cursorrules…) and the .cursor/rules / .architect/rules entries that always apply or whose globs
+   * .cursorrules…) and the .cursor/rules / .conductor/rules entries that always apply or whose globs
    * match. Empty when the project has none. Ends with a blank line so it can prefix a prompt.
    */
   async rulesFor(paths: readonly string[]): Promise<string> {
@@ -266,7 +266,7 @@ export class CodebaseService {
     return parts.length ? `Project rules (standing instructions from the project; follow them):\n${parts.join("\n\n")}\n\n` : "";
   }
 
-  /** Refuse to send a file listed in .architectignore / .cursorignore to a model. */
+  /** Refuse to send a file listed in .conductorignore / .cursorignore to a model. */
   async assertAiAllowed(rel: string): Promise<void> {
     if ((await aiIgnored(this.root))(rel)) throw new Error(`${rel} is excluded from AI by the project's ignore file`);
   }
@@ -355,7 +355,7 @@ export class CodebaseService {
   /**
    * Generate rules, like Cursor's /Generate Cursor Rules: the model reads the project's manifest,
    * README, layout and existing rules (plus an optional instruction) and proposes one rule file under
-   * .architect/rules/ (or .cursor/rules/ when the project already uses it) with Cursor's frontmatter.
+   * .conductor/rules/ (or .cursor/rules/ when the project already uses it) with Cursor's frontmatter.
    * Nothing is written: the proposal is accepted through /v1/code/apply like any other change.
    */
   async proposeRules(args: { instruction?: string; model?: string; userRules?: string }): Promise<EditProposal> {
@@ -374,7 +374,7 @@ export class CodebaseService {
       .sort()
       .slice(0, 80);
     const existing = await loadRules(this.root).catch(() => []);
-    const dir = existing.some((r) => r.path.startsWith(".cursor/rules/")) ? ".cursor/rules" : ".architect/rules";
+    const dir = existing.some((r) => r.path.startsWith(".cursor/rules/")) ? ".cursor/rules" : ".conductor/rules";
     const system = RULES_SYSTEM.replace("{dir}", dir);
     const user =
       `${userRulesPrompt(args.userRules)}Project layout (top level):\n${layout.join("\n") || "(empty)"}\n\n` +
@@ -385,7 +385,7 @@ export class CodebaseService {
     const proposed = await this.runComposer(brain, system, user);
     const files = proposed.filter((f) => {
       const p = f.path.replace(/\\/g, "/").replace(/^\.\//, "");
-      return (p.startsWith(".architect/rules/") || p.startsWith(".cursor/rules/")) && /\.mdc?$/.test(p) && !p.includes("..");
+      return (p.startsWith(".conductor/rules/") || p.startsWith(".architect/rules/") || p.startsWith(".cursor/rules/")) && /\.mdc?$/.test(p) && !p.includes("..");
     });
     if (!files.length) throw new Error("the model proposed no rule file");
     const f = files[0]!;
@@ -531,7 +531,7 @@ export function parseFileBlocks(text: string): Array<{ path: string; content: st
 }
 
 const INLINE_SYSTEM =
-  "You are Architect's inline code editor, Infinitum's coding agent. You rewrite one file to carry out a precise instruction. " +
+  "You are Conductor's inline code editor, Infinitum's coding agent. You rewrite one file to carry out a precise instruction. " +
   "Return the COMPLETE updated file via the write_file tool — never a fragment, never a diff. Preserve the file's existing style, imports, " +
   "formatting and indentation. Make the smallest change that satisfies the instruction. Do not add commentary inside the code. " +
   "Then call explain with one sentence describing what you changed.";
@@ -544,7 +544,7 @@ const RULES_SYSTEM =
   "whole file, then call explain with one sentence.";
 
 const COMPOSER_SYSTEM =
-  "You are Architect's composer, Infinitum's multi-file coding agent, like Cursor's composer and Codex. You carry out a coding task that may " +
+  "You are Conductor's composer, Infinitum's multi-file coding agent, like Cursor's composer and Codex. You carry out a coding task that may " +
   "touch several files. For each file you change, call write_file with the file's path and its COMPLETE new contents — never a fragment or a diff. " +
   "Create new files when needed. Keep each file consistent with the project's existing style and conventions. Then call explain with one sentence " +
-  "summarising the change. Do not run commands or tests here; the person reviews your diff and Architect can verify afterwards.";
+  "summarising the change. Do not run commands or tests here; the person reviews your diff and Conductor can verify afterwards.";

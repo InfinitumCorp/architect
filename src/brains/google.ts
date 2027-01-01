@@ -301,7 +301,7 @@ export function googleKey(env: Record<string, string | undefined>): string | und
 
 export function googlePoolFromEnv(env: Record<string, string | undefined>, fetchImpl?: typeof fetch): GooglePool | undefined {
   const apiKey = googleKey(env);
-  if (!apiKey || env.ARCHITECT_GOOGLE === "off") return undefined;
+  if (!apiKey || env.CONDUCTOR_GOOGLE === "off") return undefined;
   let fallbackModels: string[] | undefined;
   try {
     const parsed: unknown = env.GEMINI_MODELS_JSON ? JSON.parse(env.GEMINI_MODELS_JSON) : undefined;

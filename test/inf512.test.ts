@@ -1,5 +1,5 @@
 /**
- * inf512-v1 tests for architect — 512-bit key material at rest.
+ * inf512-v1 tests for conductor — 512-bit key material at rest.
  *
  * Layers tested, bottom to top:
  *   1. KAT   — the vendored primitives against the frozen shared vectors (vectors.json).

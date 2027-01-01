@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { ScoreLibrary } from "../src/library.js";
 import { Scheduler, ScheduleStore } from "../src/schedules.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 // A schedule runs unattended, so a permission limit put on it has to be kept and applied.
@@ -18,7 +18,7 @@ const run = promisify(execFile);
 let dir: string;
 let server: Server;
 let base: string;
-let architect: Architect;
+let conductor: Conductor;
 let library: ScoreLibrary;
 let schedules: ScheduleStore;
 
@@ -34,17 +34,17 @@ beforeAll(async () => {
     },
     [],
   );
-  architect = new Architect({ brain, instruments: [new WorkspaceInstrument(path.join(dir, "ws"))], dataDir: path.join(dir, ".architect") });
-  library = new ScoreLibrary(path.join(dir, ".architect", "scores"));
-  await library.save("tidy", await architect.compose("tidy"));
-  schedules = new ScheduleStore(path.join(dir, ".architect"));
-  server = createArchitectServer({ architect, library, schedules, token: "secret" });
+  conductor = new Conductor({ brain, instruments: [new WorkspaceInstrument(path.join(dir, "ws"))], dataDir: path.join(dir, ".conductor") });
+  library = new ScoreLibrary(path.join(dir, ".conductor", "scores"));
+  await library.save("tidy", await conductor.compose("tidy"));
+  schedules = new ScheduleStore(path.join(dir, ".conductor"));
+  server = createConductorServer({ conductor, library, schedules, token: "secret" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => {
   server.close();
-  await architect.dispose();
+  await conductor.dispose();
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -59,8 +59,8 @@ const post = (body: unknown) =>
 async function firedPermissions(name: string): Promise<string[]> {
   const only = (await schedules.list()).filter((s) => s.name === name);
   await schedules.saveAll(only);
-  const [id] = await new Scheduler(architect, library, schedules, () => {}, () => {}).tick();
-  return (await architect.store.load(id!)).score.permissions;
+  const [id] = await new Scheduler(conductor, library, schedules, () => {}, () => {}).tick();
+  return (await conductor.store.load(id!)).score.permissions;
 }
 
 describe("schedule permission limits", () => {

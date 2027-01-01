@@ -1,6 +1,6 @@
-# Databricks-Style Unity Ontology in Architect
+# Databricks-Style Unity Ontology in Conductor
 
-Architect integrates a robust, Palantir/Databricks-style **Unity Ontology** layer designed to provide unified semantic governance, lineage tracing, policy-checked actions, and structured query traversal for AI agents and enterprise applications.
+Conductor integrates a robust, Palantir/Databricks-style **Unity Ontology** layer designed to provide unified semantic governance, lineage tracing, policy-checked actions, and structured query traversal for AI agents and enterprise applications.
 
 ## Core Components
 
@@ -34,7 +34,7 @@ const registry = new OntologyRegistry();
 seedDomain(registry);
 
 const store = new OntologyStore('./ontology-data.json', registry);
-store.addObject('Project', { id: 'p1', name: 'Architect' });
+store.addObject('Project', { id: 'p1', name: 'Conductor' });
 store.commitAction('StartRun', { agentId: 'agent-1' });
 store.save();
 ```

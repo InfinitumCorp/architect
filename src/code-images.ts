@@ -1,14 +1,14 @@
 /**
- * Image generation for the Coding IDE (Grok's Imagine, inside ARCHITECT).
+ * Image generation for the Coding IDE (Grok's Imagine, inside CONDUCTOR).
  *
  * Provider-agnostic and idle by default: it calls an OpenAI-compatible
  * `/images/generations` endpoint that the operator configures through the environment:
- *   ARCHITECT_IMAGE_ENDPOINT  base URL, e.g. https://provider.example/v1   (no default is invented)
- *   ARCHITECT_IMAGE_MODEL     model id sent to that endpoint                (required with the endpoint)
- *   ARCHITECT_IMAGE_KEY       bearer key; read from the environment only, never logged or returned
- * Until ARCHITECT_IMAGE_ENDPOINT and ARCHITECT_IMAGE_MODEL are set, generation answers 503.
+ *   CONDUCTOR_IMAGE_ENDPOINT  base URL, e.g. https://provider.example/v1   (no default is invented)
+ *   CONDUCTOR_IMAGE_MODEL     model id sent to that endpoint                (required with the endpoint)
+ *   CONDUCTOR_IMAGE_KEY       bearer key; read from the environment only, never logged or returned
+ * Until CONDUCTOR_IMAGE_ENDPOINT and CONDUCTOR_IMAGE_MODEL are set, generation answers 503.
  *
- * Generated PNGs are written under the project's `.architect/images/` folder with a generated
+ * Generated PNGs are written under the project's `.conductor/images/` folder with a generated
  * file name, so a prompt can never choose a path.
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -29,10 +29,10 @@ export interface ImageConfig { endpoint: string; model: string; key?: string }
 
 /** Reads the operator's configuration. Returns undefined when generation is not set up. */
 export function imageConfig(env: NodeJS.ProcessEnv = process.env): ImageConfig | undefined {
-  const endpoint = env.ARCHITECT_IMAGE_ENDPOINT?.trim();
-  const model = env.ARCHITECT_IMAGE_MODEL?.trim();
+  const endpoint = env.CONDUCTOR_IMAGE_ENDPOINT?.trim();
+  const model = env.CONDUCTOR_IMAGE_MODEL?.trim();
   if (!endpoint || !model) return undefined;
-  return { endpoint: endpoint.replace(/\/+$/, ""), model, key: env.ARCHITECT_IMAGE_KEY?.trim() || undefined };
+  return { endpoint: endpoint.replace(/\/+$/, ""), model, key: env.CONDUCTOR_IMAGE_KEY?.trim() || undefined };
 }
 
 /** A file-name stem from the prompt: lowercase letters and digits, at most 40 characters. */
@@ -53,7 +53,7 @@ export function validateImageRequest(input: { prompt?: unknown; size?: unknown }
 
 export interface GeneratedImage { path: string; bytes: number; model: string; size: ImageSize }
 
-/** Generates one image through the configured endpoint and saves it under `<root>/.architect/images/`. */
+/** Generates one image through the configured endpoint and saves it under `<root>/.conductor/images/`. */
 export async function generateProjectImage(
   root: string,
   input: { prompt?: unknown; size?: unknown },
@@ -61,7 +61,7 @@ export async function generateProjectImage(
 ): Promise<GeneratedImage> {
   const { prompt, size } = validateImageRequest(input);
   const config = imageConfig(opts.env);
-  if (!config) throw new ImageError(503, "image generation is not configured (set ARCHITECT_IMAGE_ENDPOINT and ARCHITECT_IMAGE_MODEL)");
+  if (!config) throw new ImageError(503, "image generation is not configured (set CONDUCTOR_IMAGE_ENDPOINT and CONDUCTOR_IMAGE_MODEL)");
   const doFetch = opts.fetchImpl ?? fetch;
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (config.key) headers.authorization = `Bearer ${config.key}`;
@@ -85,10 +85,10 @@ export async function generateProjectImage(
 
   const now = opts.now ?? new Date();
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
-  const dir = path.join(root, ".architect", "images");
-  if (!(await staysInside(root, dir))) throw new ImageError(409, ".architect/images leads outside the project");
+  const dir = path.join(root, ".conductor", "images");
+  if (!(await staysInside(root, dir))) throw new ImageError(409, ".conductor/images leads outside the project");
   await mkdir(dir, { recursive: true });
   const file = `${stamp}-${imageStem(prompt)}.png`;
   await writeFile(path.join(dir, file), bytes);
-  return { path: `.architect/images/${file}`, bytes: bytes.length, model: config.model, size };
+  return { path: `.conductor/images/${file}`, bytes: bytes.length, model: config.model, size };
 }

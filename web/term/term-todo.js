@@ -1,4 +1,4 @@
-// Pure todo / plan list for the ARCHITECT terminal view: parse a markdown checklist or a list of
+// Pure todo / plan list for the CONDUCTOR terminal view: parse a markdown checklist or a list of
 // { text, status } items, summarise progress, and draw the footer lines. No DOM access.
 
 export const TODO_STATUSES = ["pending", "doing", "done"];

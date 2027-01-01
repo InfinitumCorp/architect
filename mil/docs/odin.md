@@ -1,10 +1,10 @@
 # ODIN integration
 
-ARCHITECT MIL is the Decide layer. ODIN may submit a plan and may collect orders a commander has released. ODIN does not approve tasks, and a status it sends back does not move a task.
+CONDUCTOR MIL is the Decide layer. ODIN may submit a plan and may collect orders a commander has released. ODIN does not approve tasks, and a status it sends back does not move a task.
 
 ## Inbound, on the MIL server
 
-All of these routes except `GET /v1/health` require `Authorization: Bearer <ARCHITECT_MIL_TOKEN>`.
+All of these routes except `GET /v1/health` require `Authorization: Bearer <CONDUCTOR_MIL_TOKEN>`.
 
 | Method | Path | Effect |
 |---|---|---|
@@ -24,9 +24,9 @@ A plan body is the same shape as `examples/plan.example.json`. Unknown fields ar
 
 | Method | Path on ODIN | Body |
 |---|---|---|
-| `GET` | `/architect-mil/v1/plans` | Response `{ "plans": [ envelope, ... ] }` |
-| `POST` | `/architect-mil/v1/orders` | An order. Response `{ "odinRef": "<id>" }`. |
-| `POST` | `/architect-mil/v1/status` | The commander-accepted phase. |
+| `GET` | `/conductor-mil/v1/plans` | Response `{ "plans": [ envelope, ... ] }` |
+| `POST` | `/conductor-mil/v1/orders` | An order. Response `{ "odinRef": "<id>" }`. |
+| `POST` | `/conductor-mil/v1/status` | The commander-accepted phase. |
 
 An order contains the task id, plan id, asset class (`person`, `aircraft` or `system`), assignee, effect, summary, instruction, constraints, and the commander, time and authority of the release decision. It has no weapons fields.
 

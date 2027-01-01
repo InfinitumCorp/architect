@@ -3,7 +3,7 @@ import { exactKeys, MilError, requireId, requireObject } from "./validate.js";
 
 export interface OdinTaskOrder {
   version: 1;
-  product: "architect-mil";
+  product: "conductor-mil";
   taskId: string;
   planId: string;
   assetClass: AssetClass;
@@ -19,7 +19,7 @@ export interface OdinTaskOrder {
 
 export interface OdinStatus {
   version: 1;
-  product: "architect-mil";
+  product: "conductor-mil";
   taskId: string;
   phase: TaskPhase;
   commanderId: string;
@@ -51,7 +51,7 @@ export function toOdinOrder(task: Task): OdinTaskOrder {
   }
   return {
     version: 1,
-    product: "architect-mil",
+    product: "conductor-mil",
     taskId: task.id,
     planId: task.planId,
     assetClass: task.assetClass,
@@ -76,7 +76,7 @@ export function toOdinStatus(task: Task): OdinStatus {
   }
   return {
     version: 1,
-    product: "architect-mil",
+    product: "conductor-mil",
     taskId: task.id,
     phase: task.phase,
     commanderId: last.commanderId,
@@ -140,17 +140,17 @@ export class HttpOdinClient implements OdinClient {
   }
 
   async pushOrder(order: OdinTaskOrder): Promise<{ odinRef: string }> {
-    const body = await this.call("POST", "/architect-mil/v1/orders", order);
+    const body = await this.call("POST", "/conductor-mil/v1/orders", order);
     const obj = requireObject(body, "ODIN order");
     return { odinRef: requireId(obj.odinRef, "odinRef") };
   }
 
   async pushStatus(status: OdinStatus): Promise<void> {
-    await this.call("POST", "/architect-mil/v1/status", status);
+    await this.call("POST", "/conductor-mil/v1/status", status);
   }
 
   private async plans(): Promise<unknown[]> {
-    const body = await this.call("GET", "/architect-mil/v1/plans");
+    const body = await this.call("GET", "/conductor-mil/v1/plans");
     const obj = requireObject(body, "ODIN plans");
     exactKeys(obj, ["plans"], "ODIN plans");
     if (!Array.isArray(obj.plans)) throw new MilError("ODIN plans must be a list", "unavailable");

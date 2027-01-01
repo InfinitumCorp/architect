@@ -1,11 +1,11 @@
-/** `architect serve`: a run played from a Score or started by a signal belongs to the signed-in person. */
+/** `conductor serve`: a run played from a Score or started by a signal belongs to the signed-in person. */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 const draft: ScoreDraft = {
@@ -17,14 +17,14 @@ const draft: ScoreDraft = {
 };
 
 let dir: string;
-let server: ReturnType<typeof createArchitectServer>;
+let server: ReturnType<typeof createConductorServer>;
 let base: string;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "server-score-owner-"));
-  const architect = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
-  vi.spyOn(architect, "perform").mockImplementation(async (run) => run);
-  server = createArchitectServer({ architect, cidOwners: ["owner"], cidVerify: async (t) => (t === "owner-token" ? { cid: "owner" } : null) });
+  const conductor = new Conductor({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  vi.spyOn(conductor, "perform").mockImplementation(async (run) => run);
+  server = createConductorServer({ conductor, cidOwners: ["owner"], cidVerify: async (t) => (t === "owner-token" ? { cid: "owner" } : null) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
@@ -38,7 +38,7 @@ const post = async (p: string, body: unknown) => {
   return { status: res.status, body: (await res.json()) as { id: string; owner?: string } };
 };
 
-describe("architect serve: Score playback", () => {
+describe("conductor serve: Score playback", () => {
   it("records the signed-in person as the owner of the played run", async () => {
     const run = await post("/v1/runs", { goal: "look", composeOnly: true });
     expect(run.body.owner).toBe("owner");
@@ -49,7 +49,7 @@ describe("architect serve: Score playback", () => {
   });
 });
 
-describe("architect serve: signals", () => {
+describe("conductor serve: signals", () => {
   it("records the signed-in person as the owner of the run a signal starts", async () => {
     const out = (await post("/v1/signals/spectre", { type: "renewal_risk", payload: { account: "Acme" } })).body as unknown as { runId: string };
     const run = (await (await fetch(`${base}/v1/runs/${out.runId}`, { headers: { authorization: "Bearer owner-token" } })).json()) as { owner?: string };
@@ -57,7 +57,7 @@ describe("architect serve: signals", () => {
   });
 });
 
-describe("architect serve: schedules", () => {
+describe("conductor serve: schedules", () => {
   const list = async () => (await (await fetch(`${base}/v1/schedules`, { headers: { authorization: "Bearer owner-token" } })).json()) as { name: string; owner?: string }[];
 
   it("records the signed-in person as the owner and erases the schedule with their account", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArchitectClient } from "../src/sdk.js";
+import { ConductorClient } from "../src/sdk.js";
 
 const status = (s: string) => `event: run.status\ndata: ${JSON.stringify({ runId: "r", type: "run.status", at: "", data: { status: s } })}\n\n`;
 const recovering = `event: run.recovering\ndata: ${JSON.stringify({ runId: "r", type: "run.recovering", at: "", data: {} })}\n\n`;
@@ -11,7 +11,7 @@ function client(chunks: string[]) {
       for (const chunk of chunks) c.enqueue(new TextEncoder().encode(chunk));
     },
   });
-  return new ArchitectClient({ baseUrl: "http://x", fetch: (async () => new Response(body)) as typeof fetch });
+  return new ConductorClient({ baseUrl: "http://x", fetch: (async () => new Response(body)) as typeof fetch });
 }
 
 async function statuses(chunks: string[]) {

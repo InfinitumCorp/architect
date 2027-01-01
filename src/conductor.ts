@@ -48,7 +48,7 @@ import {
 /** The model choice for Think mode: the strong tier at maximum reasoning effort. */
 export const THINK = "think";
 
-export interface ArchitectOptions {
+export interface ConductorOptions {
   brain: Brain;
   instruments: Instrument[];
   /** The always-on [HRVST] collector. When set, every finished run is observed (privacy-filtered). */
@@ -237,10 +237,10 @@ class RunCancelled extends Error {}
 class BudgetExceeded extends Error {}
 
 /**
- * :\ARCHITECT\ — Compose a Score, Perform it with Instruments, Verify the outcome.
+ * /CNDCTR/ — Compose a Score, Perform it with Instruments, Verify the outcome.
  * Emits "event" with every RunEvent; the same events are persisted for the web app.
  */
-export class Architect extends EventEmitter {
+export class Conductor extends EventEmitter {
   readonly store: RunStoreLike;
   readonly brain: Brain;
   /** The always-on [HRVST] collector, when configured. Every finished run is observed. */
@@ -287,7 +287,7 @@ export class Architect extends EventEmitter {
   receipts?: ReceiptLedger;
   private geo: GeoHook;
 
-  constructor(private opts: ArchitectOptions) {
+  constructor(private opts: ConductorOptions) {
     super();
     this.brain = opts.brain;
     this.hrvst = opts.hrvst;
@@ -299,7 +299,7 @@ export class Architect extends EventEmitter {
     this.connections = opts.connections;
     this.userRules = opts.userRules;
     this.instruments = opts.instruments;
-    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".architect"), new AtRest());
+    this.store = opts.store ?? new RunStore(path.resolve(opts.dataDir ?? ".conductor"), new AtRest());
     this.ceiling = opts.permissionCeiling ?? PERMISSIONS.filter((p) => p !== "standing.irreversible");
     const settingsFile = path.isAbsolute(this.store.root) ? path.join(this.store.root, "settings.json") : undefined;
     this.geo = new GeoHook({ settingsFile });
@@ -622,7 +622,7 @@ ${knowledgePrompt(known)}`;
         await this.handoff(
           run,
           err.message,
-          `Raise the limit and resume: architect recover ${run.id} --budget <usd>  (or POST /v1/runs/${run.id}/recover { "budgetUsd": … })`,
+          `Raise the limit and resume: conductor recover ${run.id} --budget <usd>  (or POST /v1/runs/${run.id}/recover { "budgetUsd": … })`,
         );
       } else if (err instanceof RunCancelled) {
         await this.fail(run, "cancelled");
@@ -1123,7 +1123,7 @@ ${knowledgePrompt(known)}`;
       "",
       `Run: ${run.id}  ·  Autonomy: ${run.autonomy}  ·  ${now()}`,
       "",
-      `## Why Architect stopped`,
+      `## Why Conductor stopped`,
       reason,
       instructions ? `\n## What you need to do\n${instructions}` : "",
       "",
@@ -1137,7 +1137,7 @@ ${knowledgePrompt(known)}`;
       "## Artifacts",
       ...Object.entries(artifacts).map(([k, v]) => `- ${k}: ${v}`),
       "",
-      `When you are done, resume with: \`architect recover ${run.id}\``,
+      `When you are done, resume with: \`conductor recover ${run.id}\``,
     ].join("\n");
     await this.store.putFile(run.id, "handoff/HANDOFF.md", md);
     await this.emitEvent(run.id, "run.handed_off", { reason, instructions, artifacts });
@@ -1216,7 +1216,7 @@ ${knowledgePrompt(known)}`;
     if (this.hrvst && ["succeeded", "failed", "rehearsed", "handed_off"].includes(status) && !this.observed.has(run.id)) {
       this.observed.add(run.id);
       void this.hrvst
-        .observe({ owner: run.owner || "local", note: noteOfRun(run), placeLabel: "architect", placeClass: placeOfRun(run), source: "run", runId: run.id })
+        .observe({ owner: run.owner || "local", note: noteOfRun(run), placeLabel: "conductor", placeClass: placeOfRun(run), source: "run", runId: run.id })
         .catch(() => {});
     }
   }

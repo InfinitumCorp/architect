@@ -17,7 +17,7 @@ const PRO = { id: "cndctr_pro", product: "cndctr", name: "Pro", channel: "self_s
 const BIZ = { id: "cndctr_business", product: "cndctr", name: "Business", channel: "self_serve", priceCents: 9900, interval: "month", perSeat: true, allowedKinds: ["business"] };
 
 describe("web app billing (Cumulus ID)", () => {
-  it("lists only :\ARCHITECT\ plans from the catalog, cheapest first, never contract plans", async () => {
+  it("lists only /CNDCTR/ plans from the catalog, cheapest first, never contract plans", async () => {
     const api = fakeRevenue({ "/v1/catalog": [200, { plans: [BIZ, { ...PRO, id: "x", product: "scalvs" }, PRO, { ...PRO, id: "c", channel: "contract" }] }] });
     expect((await loadPlans({ fetch: api.fetch })).map((p: any) => p.id)).toEqual(["cndctr_pro", "cndctr_business"]);
   });

@@ -21,7 +21,7 @@ describe("codebase search (@codebase)", () => {
     await writeFile(path.join(dir, "src", "net.ts"), long.join("\n"));
     await writeFile(path.join(dir, "node_modules", "dep", "index.js"), "function chargeInvoice() {}");
     await writeFile(path.join(dir, "secret", "keys.ts"), "export const invoice = 'charge invoice secret';");
-    await writeFile(path.join(dir, ".architectignore"), "secret/\n");
+    await writeFile(path.join(dir, ".conductorignore"), "secret/\n");
     await writeFile(path.join(dir, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0]));
   });
   afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

@@ -35,7 +35,7 @@ describe("workspace confinement", () => {
   afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("writes a dotted name and refuses a symlink that leaves the workspace", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-safe-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-safe-"));
     const root = path.join(dir, "ws");
     await mkdir(root);
     const outside = path.join(dir, "outside");

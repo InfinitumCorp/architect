@@ -1,7 +1,7 @@
 {
-  "name": "architect-mil",
+  "name": "conductor-mil",
   "version": "0.1.0",
-  "description": ":\\ARCHITECT\\ MIL — ODIN Decide layer. Turns an approved plan into tasks for people, aircraft and systems, with commander approval at every step.",
+  "description": "/CNDCTR/ MIL — ODIN Decide layer. Turns an approved plan into tasks for people, aircraft and systems, with commander approval at every step.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "node": ">=20"
   },
   "bin": {
-    "architect-mil": "dist/cli.js"
+    "conductor-mil": "dist/cli.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

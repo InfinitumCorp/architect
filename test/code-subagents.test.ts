@@ -31,7 +31,7 @@ beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "code-subagents-"));
   await writeFile(path.join(dir, "login.ts"), "export function loginUser(name: string) { return name; }\n");
   await writeFile(path.join(dir, "secret.ts"), "export const loginSecret = 'loginUser token'; // loginUser\n");
-  await writeFile(path.join(dir, ".architectignore"), "secret.ts\n");
+  await writeFile(path.join(dir, ".conductorignore"), "secret.ts\n");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 

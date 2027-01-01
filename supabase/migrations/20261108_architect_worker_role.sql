@@ -1,5 +1,5 @@
 -- The Cloudflare Worker connects (through Hyperdrive) as `architect_worker`, a login that can only
--- call Architect's own functions. Its password is set outside the repo (stored as a SCRAM hash).
+-- call Conductor's own functions. Its password is set outside the repo (stored as a SCRAM hash).
 -- The functions are SECURITY DEFINER, so the role needs no table rights at all.
 grant usage on schema public to architect_worker;
 do $$

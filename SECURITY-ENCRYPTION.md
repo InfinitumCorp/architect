@@ -1,6 +1,6 @@
-# Security: inf512-v1 encryption in :\\ARCHITECT\\
+# Security: inf512-v1 encryption in /CNDCTR/
 
-**There is no "AES-512".** In architect, *inf512-v1* means **512-bit key material**: a 64-byte
+**There is no "AES-512".** In conductor, *inf512-v1* means **512-bit key material**: a 64-byte
 (512-bit) master key, AES-256-GCM for records, AES-256-XTS (which consumes the 512-bit key as two
 256-bit halves) plus HMAC-SHA-512 for files, and HKDF-SHA-512 / HMAC-SHA-512 / SHA-512 throughout.
 The primitives are the vendored reference library (`src/crypto/inf512/`, byte-identical to
@@ -22,9 +22,9 @@ The primitives are the vendored reference library (`src/crypto/inf512/`, byte-id
 | Connections registry | `connections/connections.json` | GCM | `…|connections|connections` |
 | Autopilot schedules | `schedules.json` | GCM | `…|schedules|schedules` |
 | Saved Scores (library) | `scores/<name>.json` | GCM | `…|scores|<name>` |
-| Coding-IDE checkpoints | `<workspace>/.architect/checkpoints/<cp>.json` | GCM | `…|checkpoints|<cpId>` |
+| Coding-IDE checkpoints | `<workspace>/.conductor/checkpoints/<cp>.json` | GCM | `…|checkpoints|<cpId>` |
 
-All of this is local-disk state written by CLI runs, `architect serve` and the desktop app.
+All of this is local-disk state written by CLI runs, `conductor serve` and the desktop app.
 The envelope format is frozen: `"INF5"|1|alg|kdf|flags|salt|nonce-or-tweak|ct|tag-or-mac`
 (alg 1 = GCM, alg 2 = XTS+HMAC), with known-answer vectors vendored at
 `src/crypto/inf512/vectors.json` and enforced by tests.
@@ -34,7 +34,7 @@ The envelope format is frozen: `"INF5"|1|alg|kdf|flags|salt|nonce-or-tweak|ct|ta
 - `INF512_MASTER_KEY` environment variable — exactly **64 bytes**, encoded as **128 hex characters
   or base64**. Malformed values fail loudly rather than silently storing plaintext.
 - Generate one with `openssl rand -base64 64 | tr -d '\n'` or `randomMaster()` from
-  `architect/crypto/atrest`. **Never commit a key.** One key per deployment; per-user/org/device
+  `conductor/crypto/atrest`. **Never commit a key.** One key per deployment; per-user/org/device
   separation means separate deployments hold separate keys.
 - Subkeys are derived per envelope: HKDF-SHA-512(master, fresh random 32-byte salt, info), so
   compromise of any one envelope's salt leaks nothing about another.
@@ -54,7 +54,7 @@ loudly** — an envelope that does not authenticate throws; it is never silently
 ## When no master key is configured
 
 Behaviour is unchanged: everything works exactly as before, in plaintext, and **one warning** is
-logged per process pointing at `INF512_MASTER_KEY`. Architect does not refuse to start without
+logged per process pointing at `INF512_MASTER_KEY`. Conductor does not refuse to start without
 secrets today, so the fallback stays quiet after the first line.
 
 ## What is deliberately NOT covered (honest scope)
@@ -97,7 +97,7 @@ is AES-256. All primitives come from Node `node:crypto` (OpenSSL). Code: `src/in
 
 ## Design
 - **Master key**: 64 random bytes (512 bits), supplied via `INF512_MASTER_KEY` (base64 or hex) or `INF512_KEY_FILE`.
-  Keys are never committed, logged or written by Architect. Generate one with `openssl rand -base64 64`.
+  Keys are never committed, logged or written by Conductor. Generate one with `openssl rand -base64 64`.
 - **Subkeys**: HKDF-SHA-512, random 32-byte salt per object, `info = "inf512-v1|architect|<purpose>|<id>"`.
 - **Records** (JSON stores, run state, events, checkpoints, Supabase run/event payloads): AES-256-GCM, fresh
   96-bit nonce, AAD binds format/product/purpose/id/algorithm.
@@ -127,4 +127,4 @@ If data is encrypted and the key is missing or wrong, reads fail loudly rather t
 - Geo toggle settings file and the project files you edit in the workspace are left as plain files by design.
 - Network transport relies on TLS; payloads to model providers must be plaintext to be useful.
 - Memory-safety: keys live in process memory while running. A compromised host with the key can read the data.
-- Passwords (Argon2id) are not handled here; Architect delegates sign-in to Cumulus ID.
+- Passwords (Argon2id) are not handled here; Conductor delegates sign-in to Cumulus ID.

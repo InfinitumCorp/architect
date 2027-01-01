@@ -3,13 +3,13 @@
  * tools and services their bots may use (an MCP server, a third-party app, a site). Each connection is
  * a name, a kind, a target the person supplies, and an optional note. When a run is staffed with an
  * agent or bot, the owner's connections are surfaced to it as context ("tools available to you"), so it
- * knows what it may reach for. Actual access still goes through Architect's existing ecosystem / MCP
+ * knows what it may reach for. Actual access still goes through Conductor's existing ecosystem / MCP
  * instrument and the gate — this registry adds no new execution path.
  *
  * No credentials are stored here: a connection records only a name, kind, target and note (all supplied
  * by the person). Secrets stay in the environment, exactly as the brief requires. The model is grounded
  * in OpenBot's public connections contract (api/openapi/connections.yaml, MIT — see
- * THIRD_PARTY_NOTICES.md) and re-implemented in Architect's own style. Storage is a per-data-directory
+ * THIRD_PARTY_NOTICES.md) and re-implemented in Conductor's own style. Storage is a per-data-directory
  * JSON silo, keyed to the Cumulus://ID owner.
  */
 import { capPerOwner } from "./fs-safe.js";

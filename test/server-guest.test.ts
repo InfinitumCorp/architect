@@ -1,13 +1,13 @@
-/** `architect serve` with Cumulus ID owners: a signed-out guest is confined to their own work. */
+/** `conductor serve` with Cumulus ID owners: a signed-out guest is confined to their own work. */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 const ALICE = "alice-0123456789abcdef";
@@ -20,11 +20,11 @@ const draft: ScoreDraft = {
   successCriteria: ["found"],
 };
 
-let dir: string, server: Server, port: number, architect: Architect;
+let dir: string, server: Server, port: number, conductor: Conductor;
 let goals: string[];
 
 beforeAll(async () => {
-  delete process.env.ARCHITECT_REQUIRE_SIGNIN;
+  delete process.env.CONDUCTOR_REQUIRE_SIGNIN;
   dir = await mkdtemp(path.join(tmpdir(), "server-guest-"));
   const ws = new WorkspaceInstrument(path.join(dir, "ws"));
   await mkdir(ws.root, { recursive: true });
@@ -36,8 +36,8 @@ beforeAll(async () => {
     goals.push(String(args[0]));
     return compose();
   };
-  architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
-  server = createArchitectServer({ architect, workspace: ws.root, cidOwners: ["owner"], cidVerify: async () => null });
+  conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+  server = createConductorServer({ conductor, workspace: ws.root, cidOwners: ["owner"], cidVerify: async () => null });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   port = (server.address() as { port: number }).port;
 });
@@ -49,7 +49,7 @@ afterAll(async () => {
 const call = (p: string, guest: string, body?: unknown, headers: Record<string, string> = {}) =>
   fetch(`http://127.0.0.1:${port}${p}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json", ...(guest ? { "x-architect-guest": guest } : {}), ...headers },
+    headers: { "content-type": "application/json", ...(guest ? { "x-conductor-guest": guest } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const start = async (guest: string, goal: string) => {
@@ -59,7 +59,7 @@ const start = async (guest: string, goal: string) => {
 };
 const ids = async (guest: string) => ((await (await call("/v1/runs", guest)).json()) as Array<{ id: string }>).map((r) => r.id);
 
-describe("architect serve: guest isolation", () => {
+describe("conductor serve: guest isolation", () => {
   it("gives a guest's run no files, shell, browser or mentions", async () => {
     const run = await start(ALICE, "read @private.txt");
     expect(run.owner).toBe(`guest:${ALICE}`);
@@ -78,7 +78,7 @@ describe("architect serve: guest isolation", () => {
   });
 
   it("shows, continues and approves only the guest's own runs", async () => {
-    const operators = await architect.start("operator work");
+    const operators = await conductor.start("operator work");
     const bobs = await start(BOB, "bob work");
     const alices = await start(ALICE, "alice work");
     expect(await ids(ALICE)).toContain(alices.id);
@@ -90,8 +90,8 @@ describe("architect serve: guest isolation", () => {
       expect((await call(`/v1/runs/${other}/cancel`, ALICE, {})).status).toBe(404);
       expect((await call("/v1/runs", ALICE, { goal: "more", followUp: other, composeOnly: true })).status).toBe(404);
     }
-    const decide = vi.spyOn(architect, "decide").mockReturnValue(true);
-    const pending = vi.spyOn(architect, "pendingApprovals", "get").mockReturnValue([
+    const decide = vi.spyOn(conductor, "decide").mockReturnValue(true);
+    const pending = vi.spyOn(conductor, "pendingApprovals", "get").mockReturnValue([
       { id: "apr_1", runId: operators.id, stepId: "s1", kind: "action", reason: "irreversible", createdAt: new Date().toISOString() },
     ]);
     expect(await (await call("/v1/approvals", ALICE)).json()).toEqual([]);
@@ -119,10 +119,10 @@ describe("architect serve: guest isolation", () => {
   });
 });
 
-describe("architect serve restarted with guests turned off", () => {
+describe("conductor serve restarted with guests turned off", () => {
   it("still gives a guest's stored run no browser", async () => {
-    const restarted = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
-    createArchitectServer({ architect: restarted, token: "machine-token" });
+    const restarted = new Conductor({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+    createConductorServer({ conductor: restarted, token: "machine-token" });
     const run = await restarted.start("left over from a guest", { owner: `guest:${ALICE}` });
     expect(run.score.permissions).not.toContain("browser");
     expect((await restarted.start("operator work")).score.permissions).toContain("browser");

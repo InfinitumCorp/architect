@@ -8,9 +8,9 @@ describe("project slash commands", () => {
   let dir: string;
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "cmds-"));
-    await mkdir(path.join(dir, ".architect", "commands"), { recursive: true });
+    await mkdir(path.join(dir, ".conductor", "commands"), { recursive: true });
     await mkdir(path.join(dir, ".cursor", "commands"), { recursive: true });
-    await writeFile(path.join(dir, ".architect", "commands", "release.md"), "---\nx: 1\n---\n# Cut release $ARGUMENTS\nTag it.");
+    await writeFile(path.join(dir, ".conductor", "commands", "release.md"), "---\nx: 1\n---\n# Cut release $ARGUMENTS\nTag it.");
     await writeFile(path.join(dir, ".cursor", "commands", "release.md"), "SHADOWED");
     await writeFile(path.join(dir, ".cursor", "commands", "review.md"), "Review the diff.");
     await writeFile(path.join(dir, ".cursor", "commands", "plan.md"), "built-in must not be shadowed");
@@ -18,10 +18,10 @@ describe("project slash commands", () => {
   });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it("lists .architect first, skips reserved and non-markdown", async () => {
+  it("lists .conductor first, skips reserved and non-markdown", async () => {
     const list = await listCommands(dir);
     expect(list.map((c) => c.name)).toEqual(["release", "review"]);
-    expect(list[0]).toMatchObject({ path: ".architect/commands/release.md", description: "Cut release $ARGUMENTS" });
+    expect(list[0]).toMatchObject({ path: ".conductor/commands/release.md", description: "Cut release $ARGUMENTS" });
   });
 
   it("reads a body without frontmatter, never a reserved one", async () => {

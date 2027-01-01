@@ -1,7 +1,7 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 /**
- * Amplitude identifiers for this app; {@link ArchitectApp} starts the SDK with them.
+ * Amplitude identifiers for this app; {@link ConductorApp} starts the SDK with them.
  * The value below is the public API key, never the Secret key.
  */
 public final class AmplitudeConfig {

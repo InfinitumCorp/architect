@@ -40,7 +40,7 @@ describe('Ontology Complete Domain, Search, Traversal and Aggregation', () => {
     fs.mkdirSync(tmpDir, { recursive: true });
     const store = new OntologyStore(path.join(tmpDir, 'store.json'), registry);
 
-    store.addObject('Project', { id: 'p1', name: 'Architect' });
+    store.addObject('Project', { id: 'p1', name: 'Conductor' });
     store.addObject('Run', { id: 'r1', status: 'success', cost: 0.05 });
     store.addObject('Run', { id: 'r2', status: 'failure', cost: 0.08 });
 

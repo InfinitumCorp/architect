@@ -14,7 +14,7 @@ describe("cloud ignore rules", () => {
   it("stay in force after the run empties the ignore file on its own branch", async () => {
     const files: Record<string, Record<string, string>> = {
       main: { ".cursorignore": "secret.env\n", "secret.env": "KEY=1" },
-      "architect/run_abc": { ".cursorignore": "", "secret.env": "KEY=1" },
+      "conductor/run_abc": { ".cursorignore": "", "secret.env": "KEY=1" },
     };
     const fetchImpl = (async (url: string) => {
       const u = new URL(url);

@@ -18,7 +18,7 @@ beforeEach(async () => {
   base = await mkdtemp(path.join(tmpdir(), "links-"));
   root = path.join(base, "project");
   out = path.join(base, "outside");
-  await mkdir(path.join(root, ".architect"), { recursive: true });
+  await mkdir(path.join(root, ".conductor"), { recursive: true });
   await mkdir(out);
 });
 afterEach(async () => rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
@@ -43,8 +43,8 @@ describe.skipIf(process.platform === "win32")("symlinks in a project", () => {
 
   it("does not read, overwrite or create through a linked notepad", async () => {
     await writeFile(path.join(out, "secret.md"), "private");
-    await link(".architect/notepads/spec.md", path.join(out, "secret.md"));
-    await link(".architect/notepads/new.md", path.join(out, "made.md"));
+    await link(".conductor/notepads/spec.md", path.join(out, "secret.md"));
+    await link(".conductor/notepads/new.md", path.join(out, "made.md"));
     expect(await readNotepad(root, "spec")).toBeUndefined();
     await expect(writeNotepad(root, "spec", "x")).rejects.toThrow("is a link");
     await expect(writeNotepad(root, "new", "x")).rejects.toThrow("is a link");
@@ -54,7 +54,7 @@ describe.skipIf(process.platform === "win32")("symlinks in a project", () => {
 
   it("ignores a notepad folder that leads out of the project", async () => {
     await writeFile(path.join(out, "diary.md"), "private");
-    await link(".architect/notepads", out);
+    await link(".conductor/notepads", out);
     expect(await listNotepads(root)).toEqual([]);
     expect(await readNotepad(root, "diary")).toBeUndefined();
     expect(await deleteNotepad(root, "diary")).toBe(false);
@@ -65,7 +65,7 @@ describe.skipIf(process.platform === "win32")("symlinks in a project", () => {
   it("does not write docs.json through a link", async () => {
     const theirs = JSON.stringify({ docs: [{ name: "x", url: "https://example.com/", pages: [] }] });
     await writeFile(path.join(out, "other.json"), theirs);
-    await link(".architect/docs.json", path.join(out, "other.json"));
+    await link(".conductor/docs.json", path.join(out, "other.json"));
     expect(await listDocs(root)).toEqual([]);
     expect(await deleteDocs(root, "x")).toBe(false);
     await expect(saveDocs(root, "y", { url: "https://example.com/y" })).rejects.toThrow("is a link");
@@ -75,7 +75,7 @@ describe.skipIf(process.platform === "win32")("symlinks in a project", () => {
   it("does not save checkpoints, or read rules and commands, in linked folders", async () => {
     await writeFile(path.join(out, "notes.md"), "private notes");
     await writeFile(path.join(root, "a.txt"), "a");
-    await link(".architect/checkpoints", out);
+    await link(".conductor/checkpoints", out);
     await link(".cursor/rules", out);
     await link(".cursor/commands", out);
     await expect(new CheckpointStore(new CodebaseService(root)).save(["a.txt"])).rejects.toThrow("outside the project");

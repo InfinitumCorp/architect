@@ -1,8 +1,8 @@
 /**
- * Encryption at rest for Architect — inf512-v1 (512-bit key material).
+ * Encryption at rest for Conductor — inf512-v1 (512-bit key material).
  *
  * Wraps the vendored reference library (src/crypto/inf512, byte-identical to
- * InfinitumCorp/infinitum-crypto @6d7b775) in the small surface Architect's stores need:
+ * InfinitumCorp/infinitum-crypto @6d7b775) in the small surface Conductor's stores need:
  *
  *   - records, event logs and other JSON documents  → AES-256-GCM envelopes
  *   - files >= 16 bytes (screenshots, evidence)     → AES-256-XTS + HMAC-SHA-512 envelopes
@@ -13,7 +13,7 @@
  * from src/crypto/inf512 (or `openssl rand -hex 64`) and never commit it.
  *
  * With no master key configured, behaviour is unchanged (plaintext on disk) and one warning
- * is logged per process: Architect does not refuse to start without secrets today.
+ * is logged per process: Conductor does not refuse to start without secrets today.
  *
  * Legacy data written before encryption migrates transparently: reading accepts both
  * plaintext and INF5 envelopes; re-writing seals. Reading also repairs what decryption
@@ -35,7 +35,7 @@ export { randomMaster, infoString } from "./inf512/index.js";
 
 const MASTER_ENV = "INF512_MASTER_KEY";
 
-/** Binds every architect record into the info string: "inf512-v1|architect|<purpose>|<id>". */
+/** Binds every conductor record into the info string: "inf512-v1|architect|<purpose>|<id>". */
 export function atRestInfo(purpose: string, id: string): string {
   const clean = (s: string) => s.replace(/[|\r\n]/g, "_");
   return `inf512-v1|architect|${clean(purpose)}|${clean(id)}`;
@@ -76,7 +76,7 @@ export class AtRest {
       if (!warnedNoKey) {
         warnedNoKey = true;
         const msg =
-          `[architect] inf512: ${MASTER_ENV} is not set — runs, memory and other local state are ` +
+          `[conductor] inf512: ${MASTER_ENV} is not set — runs, memory and other local state are ` +
           `stored in plaintext. Generate 64 bytes ("node -e \\"console.log(require('os').randomBytes(64).toString('base64'))\\""` +
           ` or \`openssl rand -base64 64 | tr -d '\\n'\`) and set ${MASTER_ENV} to encrypt at rest.`;
         (this.opts.warn ?? ((m: string) => console.warn(m)))(msg);

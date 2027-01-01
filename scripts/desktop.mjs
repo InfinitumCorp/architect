@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Build :\ARCHITECT\ Desktop without electron-builder:
+// Build /CNDCTR/ Desktop without electron-builder:
 //   node scripts/desktop.mjs [--platform win32] [--arch x64] [--electron-zip <path>]
 // 1. bundles the CLI/server with esbuild into desktop/app/cli.mjs
 // 2. lays out an Electron distribution (from a cached or given electron-vX-<platform>-<arch>.zip)
 //    with the app in resources/app and the runtime packages it loads lazily
-// 3. zips it to dist/Architect-Desktop-<version>-<platform>-<arch>.zip
+// 3. zips it to dist/Conductor-Desktop-<version>-<platform>-<arch>.zip
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -66,13 +66,13 @@ if (Number(electronVersion(zip).split(".")[0]) < MIN_ELECTRON) {
 console.log(`   using ${path.basename(zip)}`);
 
 console.log("3/4 lay out the app");
-const name = `Architect-Desktop-${version}-${platform}-${arch}`;
+const name = `Conductor-Desktop-${version}-${platform}-${arch}`;
 const out = path.join(root, "dist", name);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 execFileSync(TAR, ["-xf", zip, "-C", out], { stdio: "inherit" });
-if (platform === "win32") renameSync(path.join(out, "electron.exe"), path.join(out, "Architect.exe"));
-else if (platform === "linux") renameSync(path.join(out, "electron"), path.join(out, "architect"));
+if (platform === "win32") renameSync(path.join(out, "electron.exe"), path.join(out, "Conductor.exe"));
+else if (platform === "linux") renameSync(path.join(out, "electron"), path.join(out, "conductor"));
 const resources = platform === "darwin" ? path.join(out, "Electron.app", "Contents", "Resources") : path.join(out, "resources");
 rmSync(path.join(resources, "default_app.asar"), { force: true });
 const appDir = path.join(resources, "app");
@@ -92,12 +92,12 @@ const copyPkg = (pkg) => {
 };
 for (const pkg of EXTERNAL) copyPkg(pkg);
 writeFileSync(path.join(out, "README.txt"), [
-  ":\\ARCHITECT\\ Desktop",
+  "/CNDCTR/ Desktop",
   "",
-  `Run ${platform === "win32" ? "Architect.exe" : platform === "linux" ? "./architect" : "Electron.app"}, open a project folder, and describe what to build or change.`,
+  `Run ${platform === "win32" ? "Conductor.exe" : platform === "linux" ? "./conductor" : "Electron.app"}, open a project folder, and describe what to build or change.`,
   "It works at once with the free open-weight model on rchtch.app (no key, no VPN needed).",
   "For stronger models: Server > Open settings folder, edit .env (OMNIROUTE_URL=…, GROQ_API_KEY=… or ANTHROPIC_API_KEY=…), then Server > Restart.",
-  "Project rules are read from ARCHITECT.md, AGENTS.md, CLAUDE.md, .cursorrules and GROK.md in the project folder.",
+  "Project rules are read from CONDUCTOR.md, AGENTS.md, CLAUDE.md, .cursorrules and GROK.md in the project folder.",
   "",
 ].join("\r\n"));
 

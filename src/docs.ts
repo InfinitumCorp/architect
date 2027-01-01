@@ -1,6 +1,6 @@
 /**
  * Docs, like Cursor's @Docs: named documentation sources kept with the project
- * (`.architect/docs.json`), brought into any message with `@docs:name`. Each entry is a start URL
+ * (`.conductor/docs.json`), brought into any message with `@docs:name`. Each entry is a start URL
  * plus up to two more pages of the same docs. The pages are read with the @Link reader (public hosts
  * only, every redirect re-checked, 1 MB read) and attached as untrusted page text.
  *
@@ -10,7 +10,7 @@ import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { staysInside } from "./fs-safe.js";
 
-export const DOCS_FILE = path.join(".architect", "docs.json");
+export const DOCS_FILE = path.join(".conductor", "docs.json");
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
 /** At most this many docs entries per project. */
 export const DOCS_LIMIT = 100;
@@ -50,7 +50,7 @@ function httpUrl(raw: unknown, what: string): string {
 
 const fileOf = (root: string) => path.join(root, DOCS_FILE);
 
-/** False when docs.json is a symlink or `.architect` leads out of the project. */
+/** False when docs.json is a symlink or `.conductor` leads out of the project. */
 async function ownFile(root: string): Promise<boolean> {
   if (!(await staysInside(root, fileOf(root)).catch(() => false))) return false;
   return !(await lstat(fileOf(root)).catch(() => undefined))?.isSymbolicLink();
@@ -76,7 +76,7 @@ export async function listDocs(root: string): Promise<DocsEntry[]> {
 }
 
 async function save(root: string, docs: DocsEntry[]): Promise<void> {
-  if (!(await ownFile(root))) throw new DocsError(400, ".architect/docs.json is a link, so it is not written");
+  if (!(await ownFile(root))) throw new DocsError(400, ".conductor/docs.json is a link, so it is not written");
   await mkdir(path.dirname(fileOf(root)), { recursive: true });
   await writeFile(fileOf(root), JSON.stringify({ version: 1, docs }, null, 2), "utf8");
 }

@@ -52,15 +52,15 @@ function stampOf(request: { at?: unknown; id?: unknown }, state: LedgerState, no
  * Turns an approved plan into tasks for people, aircraft and systems.
  * Every transition is a commander decision. There is no path around the gate.
  */
-export class ArchitectMil {
+export class ConductorMil {
   constructor(
     private readonly ledger: Ledger,
     private readonly roster: Roster,
     private readonly options: MilOptions = {},
   ) {}
 
-  static async open(dir: string, roster: Roster, options?: MilOptions): Promise<ArchitectMil> {
-    return new ArchitectMil(await Ledger.open(dir), roster, options);
+  static async open(dir: string, roster: Roster, options?: MilOptions): Promise<ConductorMil> {
+    return new ConductorMil(await Ledger.open(dir), roster, options);
   }
 
   private now(): string {

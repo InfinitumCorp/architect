@@ -28,7 +28,7 @@ describe("HRVST collector (always on)", () => {
   afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("collects an observation, privacy-filtered, with no opt-in", async () => {
-    const obs = await c.observe({ owner: "local", note: "email leak a@b.com here", placeLabel: "architect", placeClass: "field" });
+    const obs = await c.observe({ owner: "local", note: "email leak a@b.com here", placeLabel: "conductor", placeClass: "field" });
     expect(obs.note).toContain("[email]");
     expect(obs.restricted).toBe(false);
     expect(c.sellable(obs)).toBe(true);

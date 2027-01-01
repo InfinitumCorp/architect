@@ -1,5 +1,5 @@
 /**
- * Vocabulary of :\ARCHITECT\ MIL, the ODIN Decide layer.
+ * Vocabulary of /CNDCTR/ MIL, the ODIN Decide layer.
  *
  * A plan arrives already approved. MIL turns each of its lines into a task for
  * a person, an aircraft, or a system. Every later step needs its own commander

@@ -3,9 +3,9 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { HrvstCollector } from "../src/hrvst/collector.js";
 import { SCALVS_AGENTS, scalvsAgent, scalvsCatalogue, scalvsGoal } from "../src/scalvs.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
@@ -36,7 +36,7 @@ describe("SCALVS agent catalogue", () => {
 });
 
 describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
-  let dir: string, server: Server, base: string, architect: Architect, hrvst: HrvstCollector;
+  let dir: string, server: Server, base: string, conductor: Conductor, hrvst: HrvstCollector;
   const call = (p: string, init: RequestInit = {}) =>
     fetch(`${base}${p}`, { ...init, headers: { authorization: "Bearer t", "content-type": "application/json" } });
 
@@ -50,8 +50,8 @@ describe("server: coding IDE, SCALVS and HRVST endpoints", () => {
       () => [toolUse("step_complete", { summary: "looked" })],
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "done", met: true, evidence: "x" }] })],
     ]);
-    architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data"), hrvst });
-    server = createArchitectServer({ architect, token: "t", workspace: dir });
+    conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data"), hrvst });
+    server = createConductorServer({ conductor, token: "t", workspace: dir });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

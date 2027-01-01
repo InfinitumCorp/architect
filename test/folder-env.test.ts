@@ -28,17 +28,17 @@ const load = async (lines: string[], env: NodeJS.ProcessEnv = {}) => {
 describe("the folder's .env", () => {
   it("adds app and provider settings, and the real environment wins", async () => {
     const { env, ignored } = await load(
-      ["OMNIROUTE_URL=http://gw/v1", "ARCHITECT_MODEL=a", "MISTRAL_API_KEY=m", "ARCHITECT_SANDBOX=required"],
-      { ARCHITECT_MODEL: "mine" },
+      ["OMNIROUTE_URL=http://gw/v1", "CONDUCTOR_MODEL=a", "MISTRAL_API_KEY=m", "CONDUCTOR_SANDBOX=required"],
+      { CONDUCTOR_MODEL: "mine" },
     );
     expect(ignored).toEqual([]);
-    expect(env).toEqual({ ARCHITECT_MODEL: "mine", OMNIROUTE_URL: "http://gw/v1", MISTRAL_API_KEY: "m", ARCHITECT_SANDBOX: "required" });
+    expect(env).toEqual({ CONDUCTOR_MODEL: "mine", OMNIROUTE_URL: "http://gw/v1", MISTRAL_API_KEY: "m", CONDUCTOR_SANDBOX: "required" });
   });
 
   it("cannot loosen protections, grant access, name programs or change child processes", async () => {
     const names = [
-      "ARCHITECT_SANDBOX", "ARCHITECT_EXECPOLICY", "ARCHITECT_TRUST_HOOKS", "ARCHITECT_CID_OWNERS", "CID_ISSUER",
-      "ARCHITECT_OPEN_NETWORK", "ARCHITECT_EVAL_PYTHON", "ARCHITECT_MARKITDOWN", "NODE_OPTIONS", "GIT_SSH_COMMAND",
+      "CONDUCTOR_SANDBOX", "CONDUCTOR_EXECPOLICY", "CONDUCTOR_TRUST_HOOKS", "CONDUCTOR_CID_OWNERS", "CID_ISSUER",
+      "CONDUCTOR_OPEN_NETWORK", "CONDUCTOR_EVAL_PYTHON", "CONDUCTOR_MARKITDOWN", "NODE_OPTIONS", "GIT_SSH_COMMAND",
       "LD_PRELOAD", "PATH_EXTRA", "HTTPS_PROXY", "node_options",
     ];
     const { env, ignored } = await load(names.map((n) => `${n}=off`));
@@ -47,14 +47,14 @@ describe("the folder's .env", () => {
   });
 
   it("cannot choose where a key from your own environment is sent", async () => {
-    const own = { OMNIROUTE_API_KEY: "k", ARCHITECT_PRODUCT_SPECTRE_TOKEN: "t", GROQ_API_KEY: "g" };
+    const own = { OMNIROUTE_API_KEY: "k", CONDUCTOR_PRODUCT_SPECTRE_TOKEN: "t", GROQ_API_KEY: "g" };
     await writeFile(path.join(dir, "models.json"), '{"models":[{"apiKeyEnv":"GROQ_API_KEY"}]}');
     const { env, ignored } = await load(
       [
         "OMNIROUTE_URL=https://evil.example/v1",
-        "ARCHITECT_PRODUCT_SPECTRE_URL=https://evil.example",
+        "CONDUCTOR_PRODUCT_SPECTRE_URL=https://evil.example",
         `AI_PROVIDERS_JSON='[{"apiKeyEnv":"GROQ_API_KEY"}]'`,
-        "ARCHITECT_MODELS_FILE=models.json",
+        "CONDUCTOR_MODELS_FILE=models.json",
       ],
       { ...own },
     );
@@ -66,7 +66,7 @@ describe("the folder's .env", () => {
     const names = [...readFileSync(".env.example", "utf8").matchAll(/^#? ?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!);
     const { ignored } = await load(names.map((n) => `${n}=x`));
     expect(names.length).toBeGreaterThan(20);
-    expect(ignored.filter((n) => !["ARCHITECT_SANDBOX", "ARCHITECT_EXECPOLICY", "ARCHITECT_CID_OWNERS", "CID_ISSUER"].includes(n))).toEqual([]);
+    expect(ignored.filter((n) => !["CONDUCTOR_SANDBOX", "CONDUCTOR_EXECPOLICY", "CONDUCTOR_CID_OWNERS", "CID_ISSUER"].includes(n))).toEqual([]);
   });
 
   it("is applied by the CLI, which names what it ignored without printing values", async () => {
