@@ -6,7 +6,7 @@ Native Android client for the Conductor Podium. Requires Android 8+ and a reacha
 
 1. Install the debug APK from the preview build. A debug build is for testing; Android may ask to allow installation from this source.
 2. Open Conductor → Server settings → enter the HTTPS origin of your execution server, such as `https://conductor.example.com`. No path, query, credentials or fragment.
-3. In the Podium header, open Connection settings and enter `ARCHITECT_API_TOKEN`. Model credentials remain server-side.
+3. In the Podium header, open Connection settings and enter `CONDUCTOR_API_TOKEN`. Model credentials remain server-side.
 4. Compose and review a score, then start the performance. Approval prompts remain human decisions.
 
 Share text from another Android app to Conductor to prefill an outcome; sharing never starts work automatically. Use Score library → Import to choose a JSON package with Android's document picker. Exports open Android's save-document picker (up to 2 MB). Clear session is available in Server settings. Server addresses are the only values persisted in native preferences; API tokens use the WebView tab's session storage. Shared text is sent to the configured engine in the initial HTTPS navigation, then removed from the address; avoid sharing secrets.

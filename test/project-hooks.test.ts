@@ -6,10 +6,10 @@ import { loadHooks, runHooks } from "../src/project-hooks.js";
 
 let dir: string;
 // These tests cover what a trusted hook does; trust itself is in project-hooks-trust.test.ts.
-beforeAll(async () => { process.env.ARCHITECT_TRUST_HOOKS = "1"; dir = await mkdtemp(path.join(tmpdir(), "hooks-")); await mkdir(path.join(dir, ".architect")); });
-afterAll(() => { delete process.env.ARCHITECT_TRUST_HOOKS; });
+beforeAll(async () => { process.env.CONDUCTOR_TRUST_HOOKS = "1"; dir = await mkdtemp(path.join(tmpdir(), "hooks-")); await mkdir(path.join(dir, ".conductor")); });
+afterAll(() => { delete process.env.CONDUCTOR_TRUST_HOOKS; });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-const cfg = (hooks: unknown) => writeFile(path.join(dir, ".architect/hooks.json"), JSON.stringify({ version: 1, hooks }));
+const cfg = (hooks: unknown) => writeFile(path.join(dir, ".conductor/hooks.json"), JSON.stringify({ version: 1, hooks }));
 
 describe("project hooks", () => {
   it("allows when nothing is configured", async () => {

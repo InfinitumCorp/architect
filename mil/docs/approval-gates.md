@@ -1,6 +1,6 @@
 # Commander approval gates
 
-ARCHITECT MIL does not issue work on its own. A plan is accepted only when it already carries a commander approval, and that commander is on the installed roster with the `approve` role (or `command`). Decomposition and every later phase change are separate decisions. There is no standing approval and no environment flag that turns the gate off.
+CONDUCTOR MIL does not issue work on its own. A plan is accepted only when it already carries a commander approval, and that commander is on the installed roster with the `approve` role (or `command`). Decomposition and every later phase change are separate decisions. There is no standing approval and no environment flag that turns the gate off.
 
 ## Roster
 
@@ -16,7 +16,7 @@ ARCHITECT MIL does not issue work on its own. A plan is accepted only when it al
 
 Roles are `command`, `approve`, `release`, `record`, `close` and `revoke`. An id that is not listed, or that does not hold the role for the step, is refused and the refusal is appended to the audit. The task does not move.
 
-The id `architect-mil` is reserved for the system and is rejected both as a roster entry and as a decision.
+The id `conductor-mil` is reserved for the system and is rejected both as a roster entry and as a decision.
 
 Restart the process to load a new roster. Decisions already recorded stay valid; the roster is not rewritten into history.
 

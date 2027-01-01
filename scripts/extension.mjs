@@ -1,6 +1,6 @@
 // Chrome extension build tools (no extra dependencies).
 //   node scripts/extension.mjs icons   render web/icon.svg to extension/icons/*.png (needs Playwright's Chromium)
-//   node scripts/extension.mjs zip     check the manifest, then write dist/architect-extension-<version>.zip for the Chrome Web Store
+//   node scripts/extension.mjs zip     check the manifest, then write dist/conductor-extension-<version>.zip for the Chrome Web Store
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -93,7 +93,7 @@ async function pack() {
   const names = await files(EXT);
   const entries = await Promise.all(names.map(async (name) => ({ name, data: await readFile(path.join(EXT, name)) })));
   await mkdir(path.join(ROOT, "dist"), { recursive: true });
-  const out = path.join(ROOT, "dist", `architect-extension-${manifest.version}.zip`);
+  const out = path.join(ROOT, "dist", `conductor-extension-${manifest.version}.zip`);
   await writeFile(out, zip(entries));
   console.log(`${path.relative(ROOT, out)} (${names.length} files)`);
 }

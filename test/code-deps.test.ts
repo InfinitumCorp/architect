@@ -12,7 +12,7 @@ beforeAll(async () => {
   await writeFile(path.join(dir, "requirements.txt"), "# c\nflask>=2.0  # web\nrequests[socks]==2.31\n-r other.txt\n");
   await writeFile(path.join(dir, "go.mod"), "module x\n\nrequire (\n\tgithub.com/a/b v1.2.3 // indirect\n)\nrequire github.com/c/d v0.1.0\n");
   await writeFile(path.join(dir, "Cargo.toml"), '[package]\nname = "x"\n\n[dependencies]\nserde = "1"\ntokio = { version = "1.2", features = ["full"] }\n\n[dev-dependencies]\ncriterion = "0.5"\n');
-  await writeFile(path.join(dir, ".architectignore"), "Cargo.toml\n");
+  await writeFile(path.join(dir, ".conductorignore"), "Cargo.toml\n");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 

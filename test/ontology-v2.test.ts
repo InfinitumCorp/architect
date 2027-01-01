@@ -85,12 +85,12 @@ describe('Ontology V2', () => {
 
     it('should save and load', () => {
       seedDomain(registry);
-      store.addObject('Project', { id: 'p1', name: 'Architect' });
+      store.addObject('Project', { id: 'p1', name: 'Conductor' });
       store.save();
 
       const newStore = new OntologyStore(storePath, registry);
       newStore.load();
-      expect(newStore.getObject('Project', 'p1')).toEqual({ id: 'p1', name: 'Architect' });
+      expect(newStore.getObject('Project', 'p1')).toEqual({ id: 'p1', name: 'Conductor' });
     });
   });
 

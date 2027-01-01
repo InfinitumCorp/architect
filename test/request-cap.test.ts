@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import { handleGitHubWebhook } from "../src/github-webhook.js";
 import { requestText } from "../src/read-capped.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
@@ -41,12 +41,12 @@ let env: Env;
 
 beforeEach(async () => {
   Object.assign(crypto.subtle, { timingSafeEqual: (a: ArrayBuffer, b: ArrayBuffer) => Buffer.from(a).equals(Buffer.from(b)) });
-  dir = await mkdtemp(path.join(tmpdir(), "architect-cap-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-cap-"));
   const draft = { summary: "s", permissions: [], startUrl: null, steps: [{ title: "t", instruction: "i", instruments: [], checkpoint: false }], successCriteria: ["ok"] };
-  const arch = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
-  env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
+  const arch = new ConductorEngine({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
   const conductor = new Conductor({} as never, env);
-  (conductor as unknown as { architect: Architect }).architect = arch;
+  (conductor as unknown as { conductor: ConductorEngine }).conductor = arch;
   env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
 });
 afterEach(async () => {
@@ -54,7 +54,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-const guest = { "x-architect-guest": "alice-0123456789abcdef" };
+const guest = { "x-conductor-guest": "alice-0123456789abcdef" };
 
 describe("request body caps", () => {
   it("returns the text up to the limit and null above it", async () => {

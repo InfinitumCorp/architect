@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createMilServer } from "./server.js";
 import { isPhase } from "./gate.js";
-import { ArchitectMil } from "./service.js";
+import { ConductorMil } from "./service.js";
 import { HttpOdinClient } from "./odin.js";
 import { parseRoster, type Roster } from "./roster.js";
 import { MilError } from "./validate.js";
@@ -14,30 +14,30 @@ export interface CliIo {
   env: NodeJS.ProcessEnv;
 }
 
-const HELP = `architect-mil — ODIN Decide layer
+const HELP = `conductor-mil — ODIN Decide layer
 
 Turns an approved plan into tasks for people, aircraft and systems.
 Every step requires a commander on the roster. There is no bypass.
 
-  architect-mil roster check --roster <file>
-  architect-mil plan accept --data <dir> --roster <file> --file <plan.json>
-  architect-mil plan decompose --data <dir> --roster <file> --plan <id> \\
+  conductor-mil roster check --roster <file>
+  conductor-mil plan accept --data <dir> --roster <file> --file <plan.json>
+  conductor-mil plan decompose --data <dir> --roster <file> --plan <id> \\
       --commander <id> --authority <ref> --statement <text>
-  architect-mil task list --data <dir> [--phase <phase>] [--asset <class>]
-  architect-mil task show --data <dir> --task <id>
-  architect-mil task decide --data <dir> --roster <file> --task <id> --to <phase> \\
+  conductor-mil task list --data <dir> [--phase <phase>] [--asset <class>]
+  conductor-mil task show --data <dir> --task <id>
+  conductor-mil task decide --data <dir> --roster <file> --task <id> --to <phase> \\
       --commander <id> --authority <ref> --statement <text>
-  architect-mil orders --data <dir>
-  architect-mil audit verify --data <dir>
-  architect-mil odin pull --data <dir> --roster <file>
-  architect-mil odin push --data <dir> --task <id>
-  architect-mil odin sync --data <dir> --task <id>
-  architect-mil serve --data <dir> --roster <file> [--host 127.0.0.1] [--port 7347]
+  conductor-mil orders --data <dir>
+  conductor-mil audit verify --data <dir>
+  conductor-mil odin pull --data <dir> --roster <file>
+  conductor-mil odin push --data <dir> --task <id>
+  conductor-mil odin sync --data <dir> --task <id>
+  conductor-mil serve --data <dir> --roster <file> [--host 127.0.0.1] [--port 7347]
 
 Environment:
-  ARCHITECT_MIL_DATA     ledger directory, if --data is omitted
-  ARCHITECT_MIL_ROSTER   roster file, if --roster is omitted
-  ARCHITECT_MIL_TOKEN    required to serve; at least 16 characters; not stored
+  CONDUCTOR_MIL_DATA     ledger directory, if --data is omitted
+  CONDUCTOR_MIL_ROSTER   roster file, if --roster is omitted
+  CONDUCTOR_MIL_TOKEN    required to serve; at least 16 characters; not stored
   ODIN_BASE_URL          https origin, or http on localhost
   ODIN_TOKEN             required for odin pull, push and sync; not stored
 `;
@@ -78,14 +78,14 @@ async function readJsonFile(file: string): Promise<unknown> {
 }
 
 async function loadRoster(flags: Flags, env: NodeJS.ProcessEnv): Promise<Roster> {
-  const file = flags.get("roster") ?? env.ARCHITECT_MIL_ROSTER;
-  if (!file) throw new MilError("pass --roster or set ARCHITECT_MIL_ROSTER");
+  const file = flags.get("roster") ?? env.CONDUCTOR_MIL_ROSTER;
+  if (!file) throw new MilError("pass --roster or set CONDUCTOR_MIL_ROSTER");
   return parseRoster(await readJsonFile(file));
 }
 
 function dataDir(flags: Flags, env: NodeJS.ProcessEnv): string {
-  const dir = flags.get("data") ?? env.ARCHITECT_MIL_DATA;
-  if (!dir) throw new MilError("pass --data or set ARCHITECT_MIL_DATA");
+  const dir = flags.get("data") ?? env.CONDUCTOR_MIL_DATA;
+  if (!dir) throw new MilError("pass --data or set CONDUCTOR_MIL_DATA");
   return dir;
 }
 
@@ -111,23 +111,23 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
       const roster = await loadRoster(flags, io.env);
       print(io, { commanders: roster.commanders.map((commander) => ({ id: commander.id, roles: commander.roles })) });
       if (roster.commanders.length === 0) {
-        io.stderr("architect-mil: the roster is empty, so every decision will be refused\n");
+        io.stderr("conductor-mil: the roster is empty, so every decision will be refused\n");
         return 1;
       }
       return 0;
     }
     if (command === "audit" && sub === "verify") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, await mil.verify());
       return 0;
     }
     if (command === "plan" && sub === "accept") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
+      const mil = await ConductorMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
       print(io, await mil.acceptPlan(await readJsonFile(required(flags, "file"))));
       return 0;
     }
     if (command === "plan" && sub === "decompose") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
+      const mil = await ConductorMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
       print(io, {
         tasks: await mil.decompose(required(flags, "plan"), {
           commanderId: required(flags, "commander"),
@@ -140,19 +140,19 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
       return 0;
     }
     if (command === "task" && sub === "list") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, { tasks: await mil.listTasks({ phase: flags.get("phase"), assetClass: flags.get("asset") }) });
       return 0;
     }
     if (command === "task" && sub === "show") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, await mil.getTask(required(flags, "task")));
       return 0;
     }
     if (command === "task" && sub === "decide") {
       const to = required(flags, "to");
       if (!isPhase(to)) throw new MilError("to must name a task phase");
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
+      const mil = await ConductorMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
       print(io, await mil.decide(required(flags, "task"), {
         to,
         commanderId: required(flags, "commander"),
@@ -164,12 +164,12 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
       return 0;
     }
     if (command === "orders") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, { orders: await mil.orders() });
       return 0;
     }
     if (command === "odin" && sub === "pull") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
+      const mil = await ConductorMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
       const client = HttpOdinClient.fromEnv(io.env);
       const plans = await client.pullPlans();
       const accepted = [];
@@ -185,21 +185,21 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
       return rejected.length === 0 ? 0 : 1;
     }
     if (command === "odin" && sub === "push") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, await mil.pushOrder(required(flags, "task"), HttpOdinClient.fromEnv(io.env)));
       return 0;
     }
     if (command === "odin" && sub === "sync") {
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), { commanders: [] });
+      const mil = await ConductorMil.open(dataDir(flags, io.env), { commanders: [] });
       print(io, await mil.syncStatus(required(flags, "task"), HttpOdinClient.fromEnv(io.env)));
       return 0;
     }
     if (command === "serve") {
-      const token = io.env.ARCHITECT_MIL_TOKEN ?? "";
+      const token = io.env.CONDUCTOR_MIL_TOKEN ?? "";
       const host = flags.get("host") ?? "127.0.0.1";
       const port = Number(flags.get("port") ?? "7347");
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new MilError("port must be 1-65535");
-      const mil = await ArchitectMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
+      const mil = await ConductorMil.open(dataDir(flags, io.env), await loadRoster(flags, io.env));
       let odin: HttpOdinClient | undefined;
       if (io.env.ODIN_BASE_URL) odin = HttpOdinClient.fromEnv(io.env);
       const server = createMilServer({ mil, token, odin });
@@ -207,7 +207,7 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
         server.once("error", reject);
         server.listen(port, host, () => resolve());
       });
-      io.stderr(`architect-mil: listening on http://${host}:${port}\n`);
+      io.stderr(`conductor-mil: listening on http://${host}:${port}\n`);
       await new Promise<void>((resolve) => {
         const stop = () => server.close(() => resolve());
         process.once("SIGINT", stop);
@@ -215,10 +215,10 @@ export async function main(argv: string[], io: CliIo = { stdout: (t) => process.
       });
       return 0;
     }
-    io.stderr(`architect-mil: unknown command ${command}${sub ? ` ${sub}` : ""}\n${HELP}`);
+    io.stderr(`conductor-mil: unknown command ${command}${sub ? ` ${sub}` : ""}\n${HELP}`);
     return 2;
   } catch (error) {
-    io.stderr(`architect-mil: ${error instanceof Error ? error.message : "failed"}\n`);
+    io.stderr(`conductor-mil: ${error instanceof Error ? error.message : "failed"}\n`);
     return error instanceof MilError && error.code === "not_found" ? 1 : 1;
   }
 }
@@ -228,7 +228,7 @@ if (import.meta.url === entry) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      process.stderr.write(`architect-mil: ${error instanceof Error ? error.message : "failed"}\n`);
+      process.stderr.write(`conductor-mil: ${error instanceof Error ? error.message : "failed"}\n`);
       process.exit(1);
     },
   );

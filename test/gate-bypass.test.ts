@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repeatableCommands } from "../src/architect.js";
+import { repeatableCommands } from "../src/conductor.js";
 import { DEFAULT_POLICY, evaluateCommand } from "../src/sandbox/execpolicy.js";
 import type { Run } from "../src/types.js";
 

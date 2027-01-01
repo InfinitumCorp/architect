@@ -1,4 +1,4 @@
-// :\ARCHITECT\ API client for the extension. No keys live here: people sign in with
+// /CNDCTR/ API client for the extension. No keys live here: people sign in with
 // Cumulus ID (cid.js) and every call carries that session as its Bearer. If rchtch.app is
 // also behind Cloudflare Access, the browser's sign-in cookie there is reused.
 
@@ -6,7 +6,7 @@ export const DEFAULT_BASE = "https://rchtch.app";
 export const AUTONOMY = ["rehearsal", "accompaniment", "autopilot"];
 export const REVIEW = ["agent_decides", "request_review", "always_proceed"];
 export const FINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
-/** SCALVS Agent Studio roles (Architect builds the run from the persona). */
+/** SCALVS Agent Studio roles (Conductor builds the run from the persona). */
 export const SCALVS_AGENTS = ["researcher", "writer", "coder", "sales", "operator", "support"];
 const MAX_GOAL = 8000;
 
@@ -27,13 +27,13 @@ export class ApiError extends Error {
  */
 export async function readResponse(res) {
   if (res.type === "opaqueredirect" || res.status === 0 || (res.status >= 300 && res.status < 400)) {
-    throw new ApiError("signin", "Sign in to :\\ARCHITECT\\ at rchtch.app first.");
+    throw new ApiError("signin", "Sign in to /CNDCTR/ at rchtch.app first.");
   }
   const type = res.headers.get("content-type") || "";
   if (!type.includes("application/json")) {
     // An Access login or block page served in place of the API.
     if (res.status === 200 || res.status === 401 || res.status === 403) {
-      throw new ApiError("signin", "Sign in to :\\ARCHITECT\\ at rchtch.app first.", res.status);
+      throw new ApiError("signin", "Sign in to /CNDCTR/ at rchtch.app first.", res.status);
     }
     throw new ApiError("http", `Unexpected response (${res.status}).`, res.status);
   }

@@ -83,7 +83,7 @@ describe("safety checks", () => {
     expect(osv.status).toBe("skipped");
     expect(osv.install).toMatch(/osv-scanner/);
     expect(results.find((r) => r.id === "git-secrets")!.summary).toMatch(/not a git repository/);
-    expect(results.find((r) => r.id === "garak")!.summary).toMatch(/ARCHITECT_GARAK_ARGS/);
+    expect(results.find((r) => r.id === "garak")!.summary).toMatch(/CONDUCTOR_GARAK_ARGS/);
   });
 
   it("reports findings and limits each scanner to its own hosts", async () => {

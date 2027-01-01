@@ -1,6 +1,6 @@
 /**
  * Optional browser backend: Microsoft's Playwright MCP server (`@playwright/mcp`, Apache-2.0),
- * driven over stdio with the MCP client SDK Architect already depends on.
+ * driven over stdio with the MCP client SDK Conductor already depends on.
  *
  * It is an alternative to `BrowserInstrument`, not a replacement: the Cloudflare Worker edition
  * keeps using `BrowserInstrument` with Browser Rendering. See docs/playwright-mcp.md for the
@@ -125,7 +125,7 @@ export class PlaywrightMcpInstrument implements Instrument {
       args.push("--allowed-origins", opts.allowedHosts.flatMap((h) => [`https://${h}`, `http://${h}`]).join(";"));
     }
     const transport = new StdioClientTransport({ command: base.command, args, stderr: "ignore" });
-    const client = new Client({ name: "architect", version: "0.1.0" });
+    const client = new Client({ name: "conductor", version: "0.1.0" });
     await client.connect(transport);
     const listed = await client.listTools();
     const tools = new Map<string, McpTool>();

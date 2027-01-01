@@ -42,7 +42,7 @@ describe("project type check", () => {
     await mkdir(path.join(dir, "src"));
     await writeFile(path.join(dir, "src", "a.ts"), 'export const x: number = "s";\n');
     await writeFile(path.join(dir, "src", "secret.ts"), "export const y: string = 1;\n");
-    await writeFile(path.join(dir, ".architectignore"), "src/secret.ts\n");
+    await writeFile(path.join(dir, ".conductorignore"), "src/secret.ts\n");
   });
   afterAll(async () => {
     // Remove the junction itself first so the recursive delete can never reach the real package.

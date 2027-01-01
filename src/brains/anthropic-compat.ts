@@ -1,6 +1,6 @@
 /**
  * A Brain for any Anthropic Messages API endpoint (api.anthropic.com or a compatible gateway) over plain
- * fetch: x-api-key + anthropic-version. Architect's neutral format is already Anthropic-shaped, so
+ * fetch: x-api-key + anthropic-version. Conductor's neutral format is already Anthropic-shaped, so
  * history and tool calls pass straight through.
  */
 import { ScoreDraftSchema, type Brain, type ComposeResult, type ContentBlock, type TurnRequest, type TurnResult } from "../brain.js";

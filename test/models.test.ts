@@ -7,7 +7,7 @@ import type { Brain, TurnRequest } from "../src/brain.js";
 import { brainFromEnv, candidatesFrom, hasExplicitModelConfig, loadModelsFile, modelsFromEnv } from "../src/brains/config.js";
 import { OpenAICompatBrain, toOpenAIMessages } from "../src/brains/openai.js";
 import { RouterBrain, isTransient, trailingErrors } from "../src/brains/router.js";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 
 /** A fake OpenAI-compatible gateway (stands in for OmniRoute / Ollama). */
@@ -24,7 +24,7 @@ const chat = (message: Record<string, unknown>, finish = "stop", model?: string)
 const call = (name: string, args: unknown, id = `call_${name}`) => chat({ content: null, tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, "tool_calls");
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-models-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-models-"));
   server = createServer(async (req, res) => {
     let raw = "";
     for await (const c of req) raw += c;
@@ -219,7 +219,7 @@ describe("automatic model router", () => {
   });
 });
 
-describe("Architect on open models", () => {
+describe("Conductor on open models", () => {
   it("plans with the strong model, acts with the fast one, and prices each call", async () => {
     const ws = new WorkspaceInstrument(path.join(dir, "ws"));
     await mkdir(ws.root, { recursive: true });
@@ -236,8 +236,8 @@ describe("Architect on open models", () => {
     ];
     replies["qwen3:8b"] = [call("workspace_write", { path: "hello.txt", content: "hi" }), call("step_complete", { summary: "wrote hello.txt" })];
 
-    const architect = new Architect({ brain: router, instruments: [ws], dataDir: path.join(dir, "data") });
-    const run = await architect.run("Write hello.txt containing hi", { autonomy: "autopilot" });
+    const conductor = new Conductor({ brain: router, instruments: [ws], dataDir: path.join(dir, "data") });
+    const run = await conductor.run("Write hello.txt containing hi", { autonomy: "autopilot" });
 
     expect(run.status, run.error).toBe("succeeded");
     expect(await readFile(path.join(ws.root, "hello.txt"), "utf8")).toBe("hi");
@@ -257,8 +257,8 @@ describe("model configuration", () => {
       ["http://localhost:20128/v1", "auto"],
       ["https://rchtch.app/free/v1", "@cf/zai-org/glm-4.7-flash"],
     ]);
-    expect(modelsFromEnv({ ARCHITECT_FREE: "off" }).models).toHaveLength(1);
-    expect(modelsFromEnv({ ARCHITECT_FREE_URL: "http://localhost:8787/free/v1" }).models[1]).toMatchObject({ baseUrl: "http://localhost:8787/free/v1" });
+    expect(modelsFromEnv({ CONDUCTOR_FREE: "off" }).models).toHaveLength(1);
+    expect(modelsFromEnv({ CONDUCTOR_FREE_URL: "http://localhost:8787/free/v1" }).models[1]).toMatchObject({ baseUrl: "http://localhost:8787/free/v1" });
     const b = brainFromEnv({ OMNIROUTE_URL: "http://localhost:20128/v1" }, dir);
     expect(b).toBeInstanceOf(RouterBrain);
     expect((b as RouterBrain).candidates).toHaveLength(1);
@@ -271,7 +271,7 @@ describe("model configuration", () => {
   });
 
   it("loads the example file", () => {
-    const cfg = loadModelsFile(path.resolve("architect.models.example.json"));
+    const cfg = loadModelsFile(path.resolve("conductor.models.example.json"));
     expect(cfg.models.map((m) => (m.provider === "google" ? `google:${m.pick}` : m.model))).toEqual([
       "google:best", "google:auto", "qwen3:8b", "qwen3:32b", "deepseek-v3.2", "kimi-k3", "glm4", "auto", "claude-opus-5-5",
     ]);
@@ -295,7 +295,7 @@ describe("model configuration", () => {
   it("defaults to OmniRoute's open models when nothing is configured; Claude is opt-in only", () => {
     const b: Brain = brainFromEnv({}, dir);
     expect(b).toBeInstanceOf(RouterBrain);
-    expect(brainFromEnv({ ARCHITECT_BRAIN: "anthropic" }, dir)).not.toBeInstanceOf(RouterBrain);
+    expect(brainFromEnv({ CONDUCTOR_BRAIN: "anthropic" }, dir)).not.toBeInstanceOf(RouterBrain);
   });
 
   it("treats the OmniRoute default as implicit so the hosted Worker can keep Workers AI", () => {
@@ -303,7 +303,7 @@ describe("model configuration", () => {
     expect(modelsFromEnv({}).models.length).toBeGreaterThan(0);
     expect(hasExplicitModelConfig({ OMNIROUTE_URL: "http://localhost:20128/v1" })).toBe(true);
     expect(hasExplicitModelConfig({ ANTHROPIC_API_KEY: "x" })).toBe(true);
-    expect(hasExplicitModelConfig({ ARCHITECT_BRAIN: "anthropic" })).toBe(true);
+    expect(hasExplicitModelConfig({ CONDUCTOR_BRAIN: "anthropic" })).toBe(true);
     expect(hasExplicitModelConfig({ GROQ_API_KEY: "g" })).toBe(true);
     expect(hasExplicitModelConfig({ CLOUDFLARE_ACCOUNT_ID: "acct" })).toBe(false);
     expect(hasExplicitModelConfig({ CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_AI_TOKEN: "t" })).toBe(true);

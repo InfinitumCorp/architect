@@ -14,7 +14,7 @@ import type { Run, RunEvent } from "./types.js";
  *   <root>/runs/<runId>/events.jsonl   – append-only event log
  *   <root>/runs/<runId>/evidence/      – screenshots and other binary evidence
  */
-/** What Architect needs from storage. RunStore keeps runs on disk; the Worker uses Supabase. */
+/** What Conductor needs from storage. RunStore keeps runs on disk; the Worker uses Supabase. */
 export interface RunStoreLike {
   /** Base location (a directory on disk; a label for remote stores). */
   readonly root: string;
@@ -173,7 +173,7 @@ export class RunStore implements RunStoreLike {
     // be read (wrong or missing key), say so instead of showing an empty log.
     if (failure) {
       if (!events.length) throw failure;
-      console.warn(`[architect] skipped unreadable lines in the event log of ${runId}`);
+      console.warn(`[conductor] skipped unreadable lines in the event log of ${runId}`);
     }
     return events;
   }

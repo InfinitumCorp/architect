@@ -37,7 +37,7 @@ describe("@git leaves ignored files out", () => {
     repo = await mkdtemp(path.join(tmpdir(), "arch-ign-"));
     project = path.join(repo, "sub");
     await mkdir(path.join(project, "private"), { recursive: true });
-    await writeFile(path.join(project, ".architectignore"), "/private\nсекрет.env\n");
+    await writeFile(path.join(project, ".conductorignore"), "/private\nсекрет.env\n");
     await writeFile(path.join(project, "open.txt"), "one\n");
     await writeFile(path.join(project, "private", "k.txt"), "one\n");
     await writeFile(path.join(project, "секрет.env"), "one\n");

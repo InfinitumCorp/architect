@@ -1,6 +1,6 @@
 # Isolated runs
 
-By default every run shares one workspace folder (`.architect/workspace`, or `--workspace`). With
+By default every run shares one workspace folder (`.conductor/workspace`, or `--workspace`). With
 per-run isolation each run gets a folder of its own, handed out by a supervisor
 (`src/supervisor.ts`):
 
@@ -10,20 +10,20 @@ per-run isolation each run gets a folder of its own, handed out by a supervisor
   leases/<runId>.json  the supervisor's record (outside every run folder)
 ```
 
-Turn it on with environment variables (or pass a `RunSupervisor` to `createArchitect`):
+Turn it on with environment variables (or pass a `RunSupervisor` to `createConductor`):
 
 | Variable | Meaning |
 |---|---|
-| `ARCHITECT_ISOLATION=per-run` | One folder per run. |
-| `ARCHITECT_MAX_CONCURRENT_RUNS=4` | Runs that may hold a folder at once; further runs wait for a slot when they first touch the workspace. |
-| `ARCHITECT_WORKSPACE_SEED=<dir>` | Copy this folder into each new run folder (`node_modules` and `.git` skipped). |
-| `ARCHITECT_WORKSPACE_SEED=git:<repo>[#ref]` | Make each run folder a detached `git worktree` of a local repository. |
-| `ARCHITECT_RETAIN=on-failure` | Keep folders of failed and handed-off runs for a person (default). `always` keeps every folder, `never` removes them all. |
+| `CONDUCTOR_ISOLATION=per-run` | One folder per run. |
+| `CONDUCTOR_MAX_CONCURRENT_RUNS=4` | Runs that may hold a folder at once; further runs wait for a slot when they first touch the workspace. |
+| `CONDUCTOR_WORKSPACE_SEED=<dir>` | Copy this folder into each new run folder (`node_modules` and `.git` skipped). |
+| `CONDUCTOR_WORKSPACE_SEED=git:<repo>[#ref]` | Make each run folder a detached `git worktree` of a local repository. |
+| `CONDUCTOR_RETAIN=on-failure` | Keep folders of failed and handed-off runs for a person (default). `always` keeps every folder, `never` removes them all. |
 
 How a run's folder behaves:
 
 - It is created and seeded the first time the run uses the workspace.
-- `architect recover <runId>` gets the same folder back, files intact.
+- `conductor recover <runId>` gets the same folder back, files intact.
 - When the run stops performing, the supervisor keeps or removes the folder by the retain policy.
   A handed-off run's HANDOFF.md lists the folder under Artifacts.
 - The OS sandbox (see [sandbox.md](sandbox.md)) makes the run folder the only writable place, so

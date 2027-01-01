@@ -1,6 +1,6 @@
 /**
  * Project hooks, like Cursor's `.cursor/hooks.json`: scripts that run around the IDE's shell commands and
- * file writes. Read from `.architect/hooks.json`, else `.cursor/hooks.json`:
+ * file writes. Read from `.conductor/hooks.json`, else `.cursor/hooks.json`:
  *   { "version": 1, "hooks": { "beforeShellExecution": [{ "command": "./check.sh" }],
  *                              "afterFileEdit": [{ "command": "npx prettier --write" }] } }
  * The event is sent as JSON on stdin. A before-hook denies by exiting 2 or by printing
@@ -8,7 +8,7 @@
  * A hook that fails to start, or times out (10 s), never blocks anything.
  *
  * Hooks are commands that come with the folder (a cloned repo can carry them), so none runs until a person
- * trusts that exact file with `architect hooks trust`. Trust is kept in the person's home folder, never in
+ * trusts that exact file with `conductor hooks trust`. Trust is kept in the person's home folder, never in
  * the project, and ends when the file changes. While it is untrusted, a before-hook refuses the action
  * rather than letting it through unguarded, and after-hooks are skipped.
  */
@@ -18,7 +18,7 @@ import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
-export const HOOK_FILES = [".architect/hooks.json", ".cursor/hooks.json"];
+export const HOOK_FILES = [".conductor/hooks.json", ".architect/hooks.json", ".cursor/hooks.json"];
 export const HOOK_EVENTS = ["beforeShellExecution", "afterShellExecution", "afterFileEdit"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 export interface HookDecision { allowed: boolean; message?: string }
@@ -27,7 +27,7 @@ const MAX_HOOKS = 10;
 const TIMEOUT_MS = 10_000;
 
 /** Environment settings that grant trust. A project's own `.env` must not be able to set them. */
-export const HOOK_TRUST_ENV = ["ARCHITECT_TRUST_HOOKS", "ARCHITECT_TRUST_FILE"] as const;
+export const HOOK_TRUST_ENV = ["CONDUCTOR_TRUST_HOOKS", "CONDUCTOR_TRUST_FILE"] as const;
 
 interface HooksFile { file: string; text: string; hooks: Record<string, unknown> }
 
@@ -59,7 +59,7 @@ export async function loadHooks(root: string, event: HookEvent): Promise<string[
   return commandsFor(await readHooksFile(root), event);
 }
 
-const trustFile = () => process.env.ARCHITECT_TRUST_FILE || path.join(homedir(), ".architect", "trusted-hooks.json");
+const trustFile = () => process.env.CONDUCTOR_TRUST_FILE || path.join(homedir(), ".conductor", "trusted-hooks.json");
 const fingerprint = (c: HooksFile) => createHash("sha256").update(`${c.file}\n${c.text}`).digest("hex");
 const projectKey = (root: string) => realpath(root).catch(() => path.resolve(root));
 
@@ -78,7 +78,7 @@ async function writeTrust(data: Record<string, string>): Promise<void> {
 }
 
 async function isTrusted(root: string, config: HooksFile): Promise<boolean> {
-  if (process.env.ARCHITECT_TRUST_HOOKS === "1") return true;
+  if (process.env.CONDUCTOR_TRUST_HOOKS === "1") return true;
   return (await readTrust())[await projectKey(root)] === fingerprint(config);
 }
 
@@ -138,9 +138,9 @@ export async function runHooks(root: string, event: HookEvent, payload: Record<s
   const commands = commandsFor(config, event);
   if (!config || !commands.length) return { allowed: true };
   if (!(await isTrusted(root, config))) {
-    const message = `this project's hooks (${config.file}) are not trusted, so none was run. Review and trust them with: architect hooks trust -w "${path.resolve(root)}"`;
+    const message = `this project's hooks (${config.file}) are not trusted, so none was run. Review and trust them with: conductor hooks trust -w "${path.resolve(root)}"`;
     const key = `${root}\n${fingerprint(config)}`;
-    if (!warned.has(key)) { warned.add(key); console.warn(`architect: ${message}`); }
+    if (!warned.has(key)) { warned.add(key); console.warn(`conductor: ${message}`); }
     return event.startsWith("before") ? { allowed: false, message } : { allowed: true };
   }
   for (const command of commands) {

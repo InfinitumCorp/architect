@@ -1,5 +1,5 @@
-// :\ARCHITECT\ Desktop — the coding agent on your own machine.
-// Runs the Architect server locally (Electron's own Node, no install needed) on a project folder
+// /CNDCTR/ Desktop — the coding agent on your own machine.
+// Runs the Conductor server locally (Electron's own Node, no install needed) on a project folder
 // you choose, protected by a fresh random token each launch, and shows the web app in a window.
 // Model keys live in the settings folder's .env (Settings > Open settings folder); never in the app.
 // People sign in with Cumulus://ID in their browser: the app sends them to the OIDC issuer
@@ -98,7 +98,7 @@ function startCidSignIn(create) {
     ...(create ? { prompt: "create" } : {}),
   }).toString();
   shell.openExternal(u.toString());
-  showSignIn("Finish in your browser. :\\ARCHITECT\\ continues here once you're signed in.");
+  showSignIn("Finish in your browser. /CNDCTR/ continues here once you're signed in.");
 }
 
 /** architect://cid?code&state from the return page: trade the code for tokens and verify them. */
@@ -142,7 +142,7 @@ async function finishCidSignIn(link) {
 function showSignIn(note) {
   stopServer();
   current = null;
-  win.setTitle(":\\ARCHITECT\\");
+  win.setTitle("/CNDCTR/");
   win.loadFile(path.join(__dirname, "signin.html"), note ? { query: { note } } : undefined);
   buildMenu();
 }
@@ -197,7 +197,7 @@ function ensureSettings() {
     fs.writeFileSync(
       env,
       [
-        "# :\\ARCHITECT\\ Desktop settings. Add one model key, save, then restart the app (Server > Restart).",
+        "# /CNDCTR/ Desktop settings. Add one model key, save, then restart the app (Server > Restart).",
         "# Free: Google AI Studio key (Gemini free tier, tried first, best model chosen automatically):",
         "# GEMINI_API_KEY=",
         "# ANTHROPIC_API_KEY=",
@@ -220,7 +220,7 @@ async function startServer(project) {
   if (project) args.push("--workspace", project);
   server = spawn(process.execPath, args, {
     cwd: userDir(), // runs, schedules and .env live in the settings folder
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ARCHITECT_API_TOKEN: token, ARCHITECT_DESKTOP: "1" },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", CONDUCTOR_API_TOKEN: token, CONDUCTOR_DESKTOP: "1" },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -229,7 +229,7 @@ async function startServer(project) {
   server.stderr.pipe(log);
   server.on("exit", (code) => {
     if (code && win && !win.isDestroyed()) {
-      dialog.showErrorBox(":\\ARCHITECT\\", `The local server stopped (exit ${code}). See server.log in the settings folder.`);
+      dialog.showErrorBox("/CNDCTR/", `The local server stopped (exit ${code}). See server.log in the settings folder.`);
     }
   });
   current = { port, token, project };
@@ -268,7 +268,7 @@ async function openWebApp(project) {
   const cid = readCid();
   if (!cid) return showSignIn();
   const { port } = await startServer(project);
-  win.setTitle(`:\\ARCHITECT\\ — ${project ? path.basename(project) : "no project"}`);
+  win.setTitle(`/CNDCTR/ — ${project ? path.basename(project) : "no project"}`);
   // The web app shows who is signed in and can save to Labyrinth with this Cumulus ID session.
   const handoff = b64url(JSON.stringify({ token: cid.token, profile: cid.profile, until: cid.until }));
   await win.loadURL(`http://127.0.0.1:${port}/#cid_handoff=${handoff}`);
@@ -314,8 +314,8 @@ function buildMenu() {
     {
       label: "Help",
       submenu: [
-        { label: "Architect in the cloud (rchtch.app)", click: () => shell.openExternal("https://rchtch.app/") },
-        { label: "About", click: () => dialog.showMessageBox(win, { message: ":\\ARCHITECT\\ Desktop", detail: `Version ${app.getVersion()}\nInfinitum Corporation` }) },
+        { label: "Conductor in the cloud (rchtch.app)", click: () => shell.openExternal("https://rchtch.app/") },
+        { label: "About", click: () => dialog.showMessageBox(win, { message: "/CNDCTR/ Desktop", detail: `Version ${app.getVersion()}\nInfinitum Corporation` }) },
       ],
     },
   ];
@@ -327,11 +327,11 @@ app.whenReady().then(async () => {
     width: 1280,
     height: 860,
     backgroundColor: "#f6f7f8",
-    title: ":\\ARCHITECT\\",
+    title: "/CNDCTR/",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   // Marks this window as the app, so the web app accepts the Cumulus ID handoff (and nothing else does).
-  win.webContents.setUserAgent(`${win.webContents.getUserAgent()} ArchitectShell/desktop`);
+  win.webContents.setUserAgent(`${win.webContents.getUserAgent()} ConductorShell/desktop`);
   // The local server's machine token rides on the app's own requests; it never appears in the page.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1/*"] }, (details, done) => {
     const headers = details.requestHeaders;

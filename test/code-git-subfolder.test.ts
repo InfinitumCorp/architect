@@ -21,7 +21,7 @@ beforeAll(async () => {
   await mkdir(path.join(dir, "config"), { recursive: true });
   git("init", "-q", "-b", "main");
   git("config", "diff.noprefix", "true");
-  await put(".architectignore", "/config/keys.txt\n");
+  await put(".conductorignore", "/config/keys.txt\n");
   await put("config/keys.txt", "hidden-one\n");
   await put("файл.txt", "one\n");
   await writeFile(path.join(repo, "outside.txt"), "out\n");

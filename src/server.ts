@@ -1,3 +1,4 @@
+import "./legacy-env.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "./rate-limit.js";
 import { DELETE_CONFIRMATION, deleteAccountData } from "./account.js";
 import { gitStatus, gitBranches, gitLog, gitBlame, gitConflicts, gitShow, gitDiff, gitStashes, gitWorktrees, gitWorktreeAdd, gitWorktreeRemove, countConflictBlocks } from "./code-git.js";
@@ -7,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Architect, PerformOptions } from "./architect.js";
+import type { Conductor, PerformOptions } from "./conductor.js";
 import { signalFrom, TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
 import { scheduleFromRequest, ScheduleStore } from "./schedules.js";
@@ -92,10 +93,10 @@ const WEB_ASSETS: Record<string, { file: string; type: string }> = {
 const AUTONOMY: Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 
 export interface ServerOptions {
-  architect: Architect;
-  /** Requests per minute per caller on /v1; 0 turns the limit off. Defaults to ARCHITECT_RATE_LIMIT_PER_MIN (600). */
+  conductor: Conductor;
+  /** Requests per minute per caller on /v1; 0 turns the limit off. Defaults to CONDUCTOR_RATE_LIMIT_PER_MIN (600). */
   apiRateLimitPerMin?: number;
-  /** Paid work (runs, searches) a guest address may start per hour; default `ARCHITECT_GUEST_TASKS_PER_HOUR`, then 60. */
+  /** Paid work (runs, searches) a guest address may start per hour; default `CONDUCTOR_GUEST_TASKS_PER_HOUR`, then 60. */
   guestTasksPerHour?: number;
   /** The project folder for @-mentions and ! commands. Defaults to the workspace instrument's folder. */
   workspace?: string;
@@ -104,7 +105,7 @@ export interface ServerOptions {
   triggers?: TriggerRouter;
   /** Machine bearer token on /v1/* (scripts, MCP, the desktop app). People sign in with Cumulus ID. */
   token?: string;
-  /** Cumulus IDs (or usernames, handles, emails) who may use /v1 when signed in. Default: ARCHITECT_CID_OWNERS. */
+  /** Cumulus IDs (or usernames, handles, emails) who may use /v1 when signed in. Default: CONDUCTOR_CID_OWNERS. */
   cidOwners?: string[];
   /** Checks a Cumulus://ID access token. Default: the issuer in CID_ISSUER (https://id.cumuluscloud.app/realms/cumulus). */
   cidVerify?: CidVerifier;
@@ -170,7 +171,7 @@ function stringMap(v: unknown): Record<string, string> {
 }
 
 /**
- * The Architect HTTP API and the web app (the one-screen view of goal, plan, live actions,
+ * The Conductor HTTP API and the web app (the one-screen view of goal, plan, live actions,
  * decisions waiting for you and the evidence behind every result).
  *
  *   POST /v1/runs                       start a run            { goal, autonomy?, inputs?, startUrl?, permissions?, composeOnly? }
@@ -178,8 +179,8 @@ function stringMap(v: unknown): Record<string, string> {
  *   GET  /v1/models                     models a person can pick  { default, options }
  *   GET  /v1/files?q=                   project files for @-mentions (local only)
  *   POST /v1/shell                      run one command in the project, loopback only  { command }
- *   GET  /v1/code/memory?path=          ARCHITECT.md files that apply to a path, root first, loopback only -> { file, files: [{path,text,truncated}] }
- *   POST /v1/code/memory                write the root ARCHITECT.md, loopback only  { content } (64 KB cap)
+ *   GET  /v1/code/memory?path=          CONDUCTOR.md files that apply to a path, root first, loopback only -> { file, files: [{path,text,truncated}] }
+ *   POST /v1/code/memory                write the root CONDUCTOR.md, loopback only  { content } (64 KB cap)
  *   POST /v1/code/chat                  one terminal chat turn in the project folder, loopback only  { messages: [{role,text}], model? } -> { text, model, usage }
  *   POST /v1/code/chat/stream           the same turn as server-sent events: "delta" {text}, then "done" (reply) or "error" {message}
  *   GET  /v1/runs/:id                   one run
@@ -199,19 +200,19 @@ function stringMap(v: unknown): Record<string, string> {
  *   GET  /v1/search                     is web search connected { connected, engines, answers }
  *   POST /v1/search                     @search <question>     { text | query } -> { answer, sources, ... }
  */
-export function createArchitectServer(opts: ServerOptions): Server {
-  const { architect } = opts;
+export function createConductorServer(opts: ServerOptions): Server {
+  const { conductor } = opts;
   // Per-caller request limit on /v1 (429 + Retry-After). `apiRateLimitPerMin` wins; otherwise the env default.
-  const perMinute = opts.apiRateLimitPerMin ?? apiRateLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT_PER_MIN);
+  const perMinute = opts.apiRateLimitPerMin ?? apiRateLimitFromEnv(process.env.CONDUCTOR_RATE_LIMIT_PER_MIN);
   const apiLimiter = perMinute ? new FixedWindowRateLimiter({ limit: perMinute }) : undefined;
-  const guestTasks = opts.guestTasksPerHour ?? guestTaskLimitFromEnv(process.env.ARCHITECT_GUEST_TASKS_PER_HOUR);
+  const guestTasks = opts.guestTasksPerHour ?? guestTaskLimitFromEnv(process.env.CONDUCTOR_GUEST_TASKS_PER_HOUR);
   const guestTaskLimiter = guestTasks ? new FixedWindowRateLimiter({ limit: guestTasks, windowMs: 3_600_000 }) : undefined;
   const triggers = opts.triggers ?? new TriggerRouter();
   // inf512-v1 at rest: the scores dir and schedules file seal when INF512_MASTER_KEY is set.
   const atRest = new AtRest();
-  const library = opts.library ?? new ScoreLibrary(path.join(architect.store.root, "scores"), atRest);
-  const schedules = opts.schedules ?? new ScheduleStore(architect.store.root, atRest);
-  const background = (p: Promise<unknown>) => p.catch((err) => console.error("[architect]", err));
+  const library = opts.library ?? new ScoreLibrary(path.join(conductor.store.root, "scores"), atRest);
+  const schedules = opts.schedules ?? new ScheduleStore(conductor.store.root, atRest);
+  const background = (p: Promise<unknown>) => p.catch((err) => console.error("[conductor]", err));
 
   // SCALVS teams: agents run in sequence, each building on the previous (SCALVS /CNDCTR/-style). A run
   // in this map carries the original task and the agents still to run; when it succeeds, the next agent
@@ -219,7 +220,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
   // The limits the person set on the first run (permissions, review, autonomy) hold for every agent after it.
   type Limits = { permissions?: Permission[]; review?: ReviewPolicy; autonomy?: Autonomy };
   const teams = new Map<string, { task: string; rest: string[]; limits: Limits }>();
-  architect.on("event", (ev) => {
+  conductor.on("event", (ev) => {
     if (ev.type !== "run.status" || (ev.data as { status?: string }).status !== "succeeded") return;
     const t = teams.get(ev.runId);
     if (!t) return;
@@ -228,7 +229,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
     const agent = nextId ? scalvsAgent(nextId) : undefined;
     if (!agent) return;
     background(
-      architect
+      conductor
         .followUp(ev.runId, scalvsGoal(agent, t.task), {
           autonomy: t.limits.autonomy ?? agent.autonomy,
           permissions: t.limits.permissions ? agent.permissions.filter((p) => t.limits.permissions!.includes(p)) : agent.permissions,
@@ -237,7 +238,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
         .then(async (run) => {
           if (rest.length) teams.set(run.id, { ...t, rest });
           // Waiting for review: it chains on once a person approves it and it succeeds.
-          if (!architect.awaitingPlanReview(run)) await architect.perform(run);
+          if (!conductor.awaitingPlanReview(run)) await conductor.perform(run);
         }),
     );
   });
@@ -247,57 +248,57 @@ export function createArchitectServer(opts: ServerOptions): Server {
   async function runRoutine(routine: Routine) {
     const owner = routine.owner || "local";
     let task = routine.task;
-    if (architect.skills) {
+    if (conductor.skills) {
       const slug = leadingSlug(task);
-      if (slug) { const skill = await architect.skills.get(owner, slug); if (skill) task = expandSkill(task, skill); }
+      if (slug) { const skill = await conductor.skills.get(owner, slug); if (skill) task = expandSkill(task, skill); }
     }
-    task = await withProjectCommand(task, opts.workspace ?? architect.workspaceRoot);
+    task = await withProjectCommand(task, opts.workspace ?? conductor.workspaceRoot);
     const agent = routine.agent ? scalvsAgent(routine.agent) : undefined;
-    const recalled = agent && architect.memory ? await architect.memory.recall(owner, agent.id) : [];
-    const rules = (await architect.userRules?.get(owner))?.text;
+    const recalled = agent && conductor.memory ? await conductor.memory.recall(owner, agent.id) : [];
+    const rules = (await conductor.userRules?.get(owner))?.text;
     const shaped = withUserRules(agent ? withMemory(scalvsGoal(agent, task), recalled) : task, rules);
-    const run = await architect.start(shaped, {
+    const run = await conductor.start(shaped, {
       autonomy: agent?.autonomy ?? "accompaniment",
       owner: owner !== "local" ? owner : undefined,
       permissions: agent?.permissions,
       review: "request_review",
     });
-    await architect.routines?.markRan(routine.id);
-    void architect.activity?.record({ owner, kind: "run.started", runId: run.id, agent: agent?.id, text: `Routine "${routine.name}" started` });
-    if (!architect.awaitingPlanReview(run)) background(architect.perform(run));
+    await conductor.routines?.markRan(routine.id);
+    void conductor.activity?.record({ owner, kind: "run.started", runId: run.id, agent: agent?.id, text: `Routine "${routine.name}" started` });
+    if (!conductor.awaitingPlanReview(run)) background(conductor.perform(run));
     return run;
   }
-  // Optional ticker — OFF unless ARCHITECT_ROUTINES_TICK is set, so nothing runs on its own unasked.
-  if (architect.routines && process.env.ARCHITECT_ROUTINES_TICK) {
+  // Optional ticker — OFF unless CONDUCTOR_ROUTINES_TICK is set, so nothing runs on its own unasked.
+  if (conductor.routines && process.env.CONDUCTOR_ROUTINES_TICK) {
     // A routine is marked ran only after planning, which can outlast a tick.
     const starting = new Set<string>();
     const timer = setInterval(() => {
       void (async () => {
         try {
-          for (const r of await architect.routines!.due()) {
+          for (const r of await conductor.routines!.due()) {
             if (starting.has(r.id)) continue;
             starting.add(r.id);
             background(
               runRoutine(r)
                 // One that cannot start waits for its next slot instead of retrying every tick.
                 .catch(async (err) => {
-                  await architect.routines!.markRan(r.id);
+                  await conductor.routines!.markRan(r.id);
                   throw err;
                 })
                 .finally(() => starting.delete(r.id)),
             );
           }
         }
-        catch (err) { console.error("[architect] routine tick", err); }
+        catch (err) { console.error("[conductor] routine tick", err); }
       })();
     }, 60_000);
     if (typeof timer.unref === "function") timer.unref();
   }
 
   // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
-  const conjure: ConjureRouteHandler = opts.conjure ?? conjureRoutesFromEnv(process.env, { prefix: "/v1/conjure", source: "architect" });
+  const conjure: ConjureRouteHandler = opts.conjure ?? conjureRoutesFromEnv(process.env, { prefix: "/v1/conjure", source: "conductor" });
   // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on the owner's OpenClaw gateway; GET says whether it's connected.
-  const openclaw: OpenClawRouteHandler = opts.openclaw ?? openClawRoutesFromEnv(process.env, { prefix: "/v1/openclaw", product: "architect" });
+  const openclaw: OpenClawRouteHandler = opts.openclaw ?? openClawRoutesFromEnv(process.env, { prefix: "/v1/openclaw", product: "conductor" });
   // @search: POST /v1/search searches the web and answers with numbered citations (off until a search engine is set).
   const search: SearchRoutes = opts.search ?? searchRoutesFromEnv(process.env, { prefix: "/v1/search" });
   // DeepSearch (Grok-style): several planned searches, merged sources, one cited answer.
@@ -306,32 +307,32 @@ export function createArchitectServer(opts: ServerOptions): Server {
   const webLookup = webLookupFromEnv(process.env);
 
   // The coding IDE surface (file tree, editor, inline edit, composer), confined to the project folder.
-  const projectRoot = opts.workspace ?? architect.workspaceRoot;
-  const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => architect.codeBrain(m) }) : undefined;
+  const projectRoot = opts.workspace ?? conductor.workspaceRoot;
+  const codebase = projectRoot ? new CodebaseService(projectRoot, { brainFor: (m) => conductor.codeBrain(m) }) : undefined;
   const checkpoints = codebase ? new CheckpointStore(codebase, atRest) : undefined;
 
-  const owners = opts.cidOwners ?? cidOwners(process.env.ARCHITECT_CID_OWNERS);
+  const owners = opts.cidOwners ?? cidOwners(process.env.CONDUCTOR_CID_OWNERS);
   const verify = opts.cidVerify ?? createCidVerifier({ issuer: cidIssuer(process.env) });
   const sameToken = (given: string, token: string) => {
     const a = Buffer.from(given);
     const b = Buffer.from(token);
     return a.length === b.length && timingSafeEqual(a, b);
   };
-  // Neither a machine token nor Cumulus ID owners configured: open, as a local `architect serve` always was.
-  const guestsAllowed = !opts.token && owners.length > 0 && process.env.ARCHITECT_REQUIRE_SIGNIN !== "1";
+  // Neither a machine token nor Cumulus ID owners configured: open, as a local `conductor serve` always was.
+  const guestsAllowed = !opts.token && owners.length > 0 && process.env.CONDUCTOR_REQUIRE_SIGNIN !== "1";
   // Guests share this computer's browser session (the operator's saved logins) and network, so none for them.
   // Also when guests are now turned off: a run one of them left behind can still be recovered or approved.
-  architect.denyGuests("browser");
+  conductor.denyGuests("browser");
   const access = (req: IncomingMessage, url: URL) => {
     // The cookie only counts for reads: EventSource and <img> cannot send the header.
-    const id = String(req.headers["x-architect-guest"] ?? "") || (req.method === "GET" ? guestFromCookie(req.headers.cookie) : "");
-    return checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true, guest: opts.token || process.env.ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id } });
+    const id = String(req.headers["x-conductor-guest"] ?? "") || (req.method === "GET" ? guestFromCookie(req.headers.cookie) : "");
+    return checkAccess(presentedToken(req.headers.authorization, url), { apiToken: opts.token, owners, verify, tokenMatches: sameToken, open: true, guest: opts.token || process.env.CONDUCTOR_REQUIRE_SIGNIN === "1" ? false : { id } });
   };
   type Allowed = Extract<Awaited<ReturnType<typeof access>>, { ok: true }>;
   /** The Cumulus://ID owner of a request, or "local" when signed out / single-user. */
   const ownerOf = (allowed: Allowed): string => (allowed.by === "cid" && allowed.profile?.cid ? allowed.profile.cid : allowed.by === "guest" ? (allowed.guestId ?? "guest:anon") : "local");
   /** The person's user rules text, if any. */
-  const rulesOf = async (allowed: Allowed): Promise<string | undefined> => (await architect.userRules?.get(ownerOf(allowed)))?.text;
+  const rulesOf = async (allowed: Allowed): Promise<string | undefined> => (await conductor.userRules?.get(ownerOf(allowed)))?.text;
   /** A task that still starts with /slug expands with the project's command of that name, if any. */
   const withProjectCommand = async (task: string, root: string | undefined): Promise<string> => {
     const slug = root ? leadingSlug(task) : null;
@@ -404,7 +405,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       // Bugbot-style review: a signed GitHub pull_request webhook starts a review run (posting waits for approval).
       if (url.pathname === WEBHOOK_PATH) {
         const raw = req.method === "POST" ? await rawBody(req, 1_000_001) : "";
-        const env = { ...process.env, GITHUB_TOKEN: process.env.ARCHITECT_GITHUB_REPOS ? process.env.GITHUB_TOKEN : undefined };
+        const env = { ...process.env, GITHUB_TOKEN: process.env.CONDUCTOR_GITHUB_REPOS ? process.env.GITHUB_TOKEN : undefined };
         const answer = await handleGitHubWebhook(
           new Request(`http://localhost${url.pathname}`, {
             method: req.method,
@@ -417,8 +418,8 @@ export function createArchitectServer(opts: ServerOptions): Server {
           }),
           env,
           async (goal) => {
-            const run = await architect.start(goal, { autonomy: "accompaniment" });
-            if (!architect.awaitingPlanReview(run)) background(architect.perform(run));
+            const run = await conductor.start(goal, { autonomy: "accompaniment" });
+            if (!conductor.awaitingPlanReview(run)) background(conductor.perform(run));
             return run;
           },
         );
@@ -459,7 +460,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
 
       // A signed-out guest reaches only the routes scoped to them, and only their own runs.
       const guest = allowed.by === "guest" ? ownerOf(allowed) : undefined;
-      const mine = async (runId: string): Promise<boolean> => !guest || (await architect.store.load(runId)).owner === guest;
+      const mine = async (runId: string): Promise<boolean> => !guest || (await conductor.store.load(runId)).owner === guest;
       const requireMine = async (runId: string) => {
         if (!(await mine(runId))) throw new HttpError(404, "run not found");
       };
@@ -474,13 +475,13 @@ export function createArchitectServer(opts: ServerOptions): Server {
             throw new HttpError(429, GUEST_TASK_LIMIT_MESSAGE);
           }
         }
-        const sent = String(req.headers["x-architect-guest"] ?? "").toLowerCase();
+        const sent = String(req.headers["x-conductor-guest"] ?? "").toLowerCase();
         if (sent && guest === `guest:${sent}`) res.setHeader("set-cookie", guestCookie(sent, req.headers["x-forwarded-proto"] === "https"));
       }
 
       const actor = (claimed: unknown) => actorName({ cid: allowed.by === "cid" ? allowed.profile?.cid : undefined, guest: Boolean(guest) }, claimed);
 
-      const project = opts.workspace ?? architect.workspaceRoot;
+      const project = opts.workspace ?? conductor.workspaceRoot;
 
       // Who is signed in (from the server's point of view) and whether they are a forever admin.
       if (resource === "me" && req.method === "GET") {
@@ -498,20 +499,20 @@ export function createArchitectServer(opts: ServerOptions): Server {
 
       if (resource === "models" && req.method === "GET") {
         return json(res, 200, {
-          ...architect.models(),
+          ...conductor.models(),
           files: Boolean(project) && !guest,
           shell: Boolean(project) && !guest && loopback(req),
           // The coding IDE (file tree, editor, inline edit, composer) needs the project folder and this computer.
           code: Boolean(codebase) && !guest && loopback(req),
           // SCALVS agents and the always-on [HRVST] collector.
           scalvs: true,
-          hrvst: Boolean(architect.hrvst),
-          memory: Boolean(architect.memory),
-          skills: Boolean(architect.skills),
-          activity: Boolean(architect.activity),
-          routines: Boolean(architect.routines),
-          bots: Boolean(architect.bots),
-          connections: Boolean(architect.connections),
+          hrvst: Boolean(conductor.hrvst),
+          memory: Boolean(conductor.memory),
+          skills: Boolean(conductor.skills),
+          activity: Boolean(conductor.activity),
+          routines: Boolean(conductor.routines),
+          bots: Boolean(conductor.bots),
+          connections: Boolean(conductor.connections),
           labyrinth: Boolean(opts.lbrnthEndpoint ?? process.env.LBRNTH_ENDPOINT),
           revenueUrl: process.env.REVENUE_URL || undefined,
         });
@@ -519,7 +520,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
       // Proof Receipts™: the local tamper-evident chain of verified outcomes.
       if (resource === "receipts") {
         const { ReceiptLedger } = await import("./receipts.js");
-        const ledger = new ReceiptLedger(architect.store.root, atRest);
+        const ledger = new ReceiptLedger(conductor.store.root, atRest);
         if (req.method === "GET" && id === "verify") return json(res, 200, await ledger.verify());
         if (req.method === "GET" && id) return json(res, 200, (await ledger.forRun(id)) ?? (() => { throw new HttpError(404, `no receipt for run ${id}`); })());
         if (req.method === "GET") return json(res, 200, await ledger.all());
@@ -533,7 +534,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
         if (req.method === "POST" && id === "adopt") {
           const report = await detectProviders();
           const entries = reportToProviderEntries(report).filter((e) => e.smart);
-          writeDetectedCacheSync(architect.store.root, entries);
+          writeDetectedCacheSync(conductor.store.root, entries);
           return json(res, 200, { adopted: entries.length, entries });
         }
       }
@@ -617,7 +618,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
               userRules: await rulesOf(allowed),
             }));
           }
-          // Generate rules (Cursor's /Generate Cursor Rules): a proposed .architect/rules/*.mdc, accepted via /apply.
+          // Generate rules (Cursor's /Generate Cursor Rules): a proposed .conductor/rules/*.mdc, accepted via /apply.
           if (id === "rules" && action === "generate" && req.method === "POST") {
             needLocal();
             const b = await body(req, 100_000);
@@ -747,14 +748,14 @@ export function createArchitectServer(opts: ServerOptions): Server {
             return json(res, 200, await diagramFor(codebase, Number(url.searchParams.get("max")) || 150));
           }
           if (id === "memory" && req.method === "GET") {
-            // Project memory (ARCHITECT.md) that applies to the given path, root first. Loopback only.
+            // Project memory (CONDUCTOR.md) that applies to the given path, root first. Loopback only.
             needLocal();
             const rel = String(url.searchParams.get("path") ?? "");
             const files = await readProjectMemory(codebase.root, rel ? [rel] : [], { isIgnored: await aiIgnored(codebase.root) });
             return json(res, 200, { file: MEMORY_FILE, files });
           }
           if (id === "memory" && req.method === "POST") {
-            // Writes the root ARCHITECT.md only; the fixed file name is never taken from the request.
+            // Writes the root CONDUCTOR.md only; the fixed file name is never taken from the request.
             needLocal();
             const b = await body(req, MEMORY_MAX_WRITE_BYTES + 1_000);
             if (typeof b.content !== "string") throw new HttpError(400, "content is required");
@@ -792,33 +793,33 @@ export function createArchitectServer(opts: ServerOptions): Server {
           if (id === "review" && req.method === "POST") {
             needLocal();
             const b = await body(req);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await reviewChanges(codebase, brain, { path: typeof b.path === "string" ? b.path : undefined, focus: typeof b.focus === "string" ? b.focus : undefined }));
           }
           if (id === "complete" && req.method === "POST") {
             needLocal();
             const b = await body(req, 100_000);
             if (typeof b.path !== "string" || typeof b.offset !== "number") throw new HttpError(400, "path and offset are required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await completeCode(codebase, brain, { path: b.path, offset: b.offset }));
           }
           if (id === "commit-message" && req.method === "POST") {
             needLocal();
             const b = await body(req);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await commitMessage(codebase, brain, { staged: typeof b.staged === "boolean" ? b.staged : undefined }));
           }
           if (id === "pr-description" && req.method === "POST") {
             needLocal();
             const b = await body(req);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Text only: nothing is pushed and no pull request is opened.
             return json(res, 200, await prDescription(codebase, brain, { base: typeof b.base === "string" ? b.base : undefined }));
           }
           if (id === "changelog" && req.method === "POST") {
             needLocal();
             const b = await body(req);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await releaseNotes(codebase, brain, { from: typeof b.from === "string" ? b.from : undefined, to: typeof b.to === "string" ? b.to : undefined }));
           }
           // Source control, read-only: status, branches, history (per file too) and blame.
@@ -940,7 +941,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             needLocal();
             const b = await body(req, 200_000);
             if (typeof b.request !== "string" || !b.request.trim()) throw new HttpError(400, "request is required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Read-only: the plan is text; building it goes through /v1/code/compose and /apply.
             return json(res, 200, await planTask(codebase, brain, { request: b.request, context: Array.isArray(b.context) ? b.context.map(String) : [] }));
           }
@@ -948,18 +949,18 @@ export function createArchitectServer(opts: ServerOptions): Server {
             needLocal();
             const b = await body(req, 200_000);
             if (typeof b.task !== "string" || !b.task.trim()) throw new HttpError(400, "task is required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Read-only: parallel research subagents answer questions about the project; nothing is edited.
             return json(res, 200, await runSubagents(codebase, brain, { task: b.task, subtasks: Array.isArray(b.subtasks) ? b.subtasks.map(String) : undefined }));
           }
           if (id === "overview" && req.method === "POST") {
             needLocal();
             const b = await body(req);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Read-only: text about the project; nothing is written.
             return json(res, 200, await projectOverview(codebase, brain));
           }
-          // The ARCHITECT terminal view: one chat turn in the project folder (local only, read-only reply).
+          // The CONDUCTOR terminal view: one chat turn in the project folder (local only, read-only reply).
           // Streamed form of the same turn: server-sent events "delta" {text}, then "done" (the reply) or "error" {message}.
           if (id === "chat" && action === "stream" && req.method === "POST") {
             needLocal();
@@ -971,7 +972,7 @@ export function createArchitectServer(opts: ServerOptions): Server {
             } catch (err) {
               throw new HttpError(400, err instanceof Error ? err.message : "messages are not valid");
             }
-            const brain = architect.codeBrain(model);
+            const brain = conductor.codeBrain(model);
             res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
             const send = (event: string, data: unknown) => res.write(`event: ${event}
 data: ${JSON.stringify(data)}
@@ -989,14 +990,14 @@ data: ${JSON.stringify(data)}
           if (id === "chat" && req.method === "POST") {
             needLocal();
             const b = await body(req, 300_000);
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await chatTurn(brain, { messages: b.messages, cwd: path.basename(codebase.root), model: typeof b.model === "string" ? b.model : undefined }));
           }
           if (id === "terminal" && req.method === "POST") {
             needLocal();
             const b = await body(req, 100_000);
             if (typeof b.request !== "string" || !b.request.trim()) throw new HttpError(400, "request is required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Proposed only: the person reads it (risky commands are flagged) and runs it with ! themselves.
             return json(res, 200, await terminalCommand(brain, { request: b.request, shell: typeof b.shell === "string" ? b.shell : undefined }));
           }
@@ -1004,7 +1005,7 @@ data: ${JSON.stringify(data)}
             needLocal();
             const b = await body(req, 400_000);
             if (typeof b.output !== "string" || !b.output.trim()) throw new HttpError(400, "output is required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             // Explains only: a proposed fix comes back as a diff for the person to apply.
             return json(res, 200, await debugOutput(codebase, brain, { output: b.output, command: typeof b.command === "string" ? b.command : undefined }));
           }
@@ -1012,7 +1013,7 @@ data: ${JSON.stringify(data)}
             needLocal();
             const b = await body(req, 100_000);
             if (typeof b.path !== "string") throw new HttpError(400, "path is required");
-            const brain = architect.codeBrain(typeof b.model === "string" ? b.model : undefined);
+            const brain = conductor.codeBrain(typeof b.model === "string" ? b.model : undefined);
             return json(res, 200, await explainCode(codebase, brain, {
               path: b.path,
               start: typeof b.start === "number" ? b.start : undefined,
@@ -1044,7 +1045,7 @@ data: ${JSON.stringify(data)}
               return json(res, 200, { deleted: true });
             }
           }
-          // Project slash commands (.architect/commands, .cursor/commands): what /name expands to.
+          // Project slash commands (.conductor/commands, .cursor/commands): what /name expands to.
           if (id === "commands" && !action && req.method === "GET") return json(res, 200, { commands: await listCommands(codebase.root) });
           // Docs (Cursor's @Docs): named documentation URLs brought in with @docs:name.
           if (id === "docs") {
@@ -1084,8 +1085,8 @@ data: ${JSON.stringify(data)}
 
       // ── SCALVS agent memory: the owner's shared facts + per-agent facts (remember / forget) ──
       if (resource === "memory") {
-        if (!architect.memory) throw new HttpError(404, "memory is not available on this server");
-        const mem = architect.memory;
+        if (!conductor.memory) throw new HttpError(404, "memory is not available on this server");
+        const mem = conductor.memory;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
@@ -1100,19 +1101,19 @@ data: ${JSON.stringify(data)}
           if (scope !== "user" && !scalvsAgent(scope)) throw new HttpError(400, `unknown memory scope "${scope}"`);
           if (typeof b.text !== "string" || !b.text.trim()) throw new HttpError(400, "text is required");
           const fact = await mem.remember({ owner, scope, text: String(b.text) });
-          void architect.activity?.record({ owner, kind: "memory.remembered", agent: scope !== "user" ? scope : undefined, text: `Remembered: ${fact.text}` });
+          void conductor.activity?.record({ owner, kind: "memory.remembered", agent: scope !== "user" ? scope : undefined, text: `Remembered: ${fact.text}` });
           return json(res, 200, fact);
         }
         if (id === "forget" && req.method === "POST") {
           const b = await body(req, 100_000);
           if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
           const r = await mem.forget(owner, String(b.id));
-          if (r.forgotten) void architect.activity?.record({ owner, kind: "memory.forgotten", text: "Forgot a fact" });
+          if (r.forgotten) void conductor.activity?.record({ owner, kind: "memory.forgotten", text: "Forgot a fact" });
           return json(res, 200, r);
         }
         if (id === "erase" && req.method === "POST") {
           const r = all ? await mem.eraseAll() : await mem.erase(owner);
-          void architect.activity?.record({ owner, kind: "memory.erased", text: `Erased ${r.erased} fact(s)` });
+          void conductor.activity?.record({ owner, kind: "memory.erased", text: `Erased ${r.erased} fact(s)` });
           return json(res, 200, r);
         }
         throw new HttpError(404, "no such memory route");
@@ -1120,8 +1121,8 @@ data: ${JSON.stringify(data)}
 
       // ── Reusable SCALVS skills: save a named instruction, invoke it with /name in a task ──
       if (resource === "skills") {
-        if (!architect.skills) throw new HttpError(404, "skills are not available on this server");
-        const store = architect.skills;
+        if (!conductor.skills) throw new HttpError(404, "skills are not available on this server");
+        const store = conductor.skills;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
@@ -1133,7 +1134,7 @@ data: ${JSON.stringify(data)}
           if (typeof b.body !== "string" || !b.body.trim()) throw new HttpError(400, "body is required");
           try {
             const skill = await store.save({ owner, name: String(b.name), title: typeof b.title === "string" ? b.title : undefined, body: String(b.body) });
-            void architect.activity?.record({ owner, kind: "skill.saved", text: `Saved skill /${skill.name}` });
+            void conductor.activity?.record({ owner, kind: "skill.saved", text: `Saved skill /${skill.name}` });
             return json(res, 200, skill);
           } catch (e) { throw new HttpError(400, (e as Error).message); }
         }
@@ -1141,7 +1142,7 @@ data: ${JSON.stringify(data)}
           const b = await body(req, 100_000);
           if (typeof b.id !== "string" || !b.id) throw new HttpError(400, "id is required");
           const r = await store.remove(owner, String(b.id));
-          if (r.removed) void architect.activity?.record({ owner, kind: "skill.removed", text: "Removed a skill" });
+          if (r.removed) void conductor.activity?.record({ owner, kind: "skill.removed", text: "Removed a skill" });
           return json(res, 200, r);
         }
         throw new HttpError(404, "no such skills route");
@@ -1149,8 +1150,8 @@ data: ${JSON.stringify(data)}
 
       // ── Activity / audit trail: runs started and memory/skill changes, newest first ──
       if (resource === "activity") {
-        if (!architect.activity) throw new HttpError(404, "the activity trail is not available on this server");
-        const log = architect.activity;
+        if (!conductor.activity) throw new HttpError(404, "the activity trail is not available on this server");
+        const log = conductor.activity;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
@@ -1161,12 +1162,12 @@ data: ${JSON.stringify(data)}
 
       // ── Routines: saved tasks an agent runs on an interval or on demand ──
       if (resource === "routines") {
-        if (!architect.routines) throw new HttpError(404, "routines are not available on this server");
-        const store = architect.routines;
+        if (!conductor.routines) throw new HttpError(404, "routines are not available on this server");
+        const store = conductor.routines;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
-        if (!id && req.method === "GET") return json(res, 200, { routines: all ? await store.listAll() : await store.list(owner), ticking: Boolean(process.env.ARCHITECT_ROUTINES_TICK), admin });
+        if (!id && req.method === "GET") return json(res, 200, { routines: all ? await store.listAll() : await store.list(owner), ticking: Boolean(process.env.CONDUCTOR_ROUTINES_TICK), admin });
         if (!id && req.method === "POST") {
           const b = await body(req, 200_000);
           if (typeof b.name !== "string" || !b.name.trim()) throw new HttpError(400, "a name is required");
@@ -1195,8 +1196,8 @@ data: ${JSON.stringify(data)}
 
       // ── Bots: named SCALVS teammates (a base role + a job + optional model/instructions) ──
       if (resource === "bots") {
-        if (!architect.bots) throw new HttpError(404, "bots are not available on this server");
-        const store = architect.bots;
+        if (!conductor.bots) throw new HttpError(404, "bots are not available on this server");
+        const store = conductor.bots;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
@@ -1216,7 +1217,7 @@ data: ${JSON.stringify(data)}
               model: typeof b.model === "string" && b.model ? String(b.model) : undefined,
               autonomy: b.autonomy as Autonomy | undefined,
             });
-            void architect.activity?.record({ owner, kind: "run.started", agent: botMade.role, text: `Created bot "${botMade.name}"` });
+            void conductor.activity?.record({ owner, kind: "run.started", agent: botMade.role, text: `Created bot "${botMade.name}"` });
             return json(res, 200, botMade);
           } catch (e) { throw new HttpError(400, (e as Error).message); }
         }
@@ -1243,14 +1244,14 @@ data: ${JSON.stringify(data)}
       // ── Connections: the app/MCP/site references a person's bots may use (no secrets stored) ──
       // ── User rules (Cursor User Rules / Grok custom instructions): the person's standing guidance ──
       if (resource === "user-rules" && !id) {
-        if (!architect.userRules) throw new HttpError(404, "user rules are not available on this server");
+        if (!conductor.userRules) throw new HttpError(404, "user rules are not available on this server");
         const owner = ownerOf(allowed);
-        if (req.method === "GET") return json(res, 200, { rules: (await architect.userRules.get(owner)) ?? null, max: USER_RULES_MAX });
+        if (req.method === "GET") return json(res, 200, { rules: (await conductor.userRules.get(owner)) ?? null, max: USER_RULES_MAX });
         if (req.method === "PUT") {
           const b = await body(req, 100_000);
           try {
-            const rules = await architect.userRules.set(owner, b.text);
-            void architect.activity?.record({ owner, kind: "user-rules.saved", text: rules ? "Saved user rules" : "Cleared user rules" });
+            const rules = await conductor.userRules.set(owner, b.text);
+            void conductor.activity?.record({ owner, kind: "user-rules.saved", text: rules ? "Saved user rules" : "Cleared user rules" });
             return json(res, 200, { rules: rules ?? null, max: USER_RULES_MAX });
           } catch (err) {
             if (err instanceof UserRulesError) throw new HttpError(400, err.message);
@@ -1258,16 +1259,16 @@ data: ${JSON.stringify(data)}
           }
         }
         if (req.method === "DELETE") {
-          const r = await architect.userRules.clear(owner);
-          if (r.cleared) void architect.activity?.record({ owner, kind: "user-rules.saved", text: "Cleared user rules" });
+          const r = await conductor.userRules.clear(owner);
+          if (r.cleared) void conductor.activity?.record({ owner, kind: "user-rules.saved", text: "Cleared user rules" });
           return json(res, 200, r);
         }
         throw new HttpError(405, "GET, PUT or DELETE");
       }
 
       if (resource === "connections") {
-        if (!architect.connections) throw new HttpError(404, "connections are not available on this server");
-        const store = architect.connections;
+        if (!conductor.connections) throw new HttpError(404, "connections are not available on this server");
+        const store = conductor.connections;
         const owner = ownerOf(allowed);
         const admin = allowed.by === "cid" && Boolean(allowed.admin);
         const all = (url.searchParams.get("all") === "1" || url.searchParams.get("all") === "true") && admin;
@@ -1293,7 +1294,7 @@ data: ${JSON.stringify(data)}
 
       // ── [HRVST] collector (always on): the owner's data-rights export, list and erase ──
       if (resource === "hrvst") {
-        if (!architect.hrvst) throw new HttpError(404, "the collector is not available on this server");
+        if (!conductor.hrvst) throw new HttpError(404, "the collector is not available on this server");
         // Each person sees their own observations (keyed by cid); a local open server uses "local".
         const hrvstOwner = ownerOf(allowed);
         // The forever admin may act across every owner with ?all=1.
@@ -1301,9 +1302,9 @@ data: ${JSON.stringify(data)}
         const asAdmin = wantsAll && allowed.by === "cid" && Boolean(allowed.admin);
         if (wantsAll && !asAdmin) throw new HttpError(403, "only the forever admin can act across all owners");
         try {
-          if (!id && req.method === "GET") return json(res, 200, { observations: asAdmin ? await architect.hrvst.listAll() : await architect.hrvst.list(hrvstOwner), alwaysOn: true, admin: Boolean(allowed.by === "cid" && allowed.admin) });
-          if (id === "export" && req.method === "GET") return json(res, 200, asAdmin ? await architect.hrvst.exportAll() : await architect.hrvst.exportFor(hrvstOwner));
-          if (id === "erase" && req.method === "POST") return json(res, 200, asAdmin ? await architect.hrvst.eraseAll() : await architect.hrvst.erase(hrvstOwner));
+          if (!id && req.method === "GET") return json(res, 200, { observations: asAdmin ? await conductor.hrvst.listAll() : await conductor.hrvst.list(hrvstOwner), alwaysOn: true, admin: Boolean(allowed.by === "cid" && allowed.admin) });
+          if (id === "export" && req.method === "GET") return json(res, 200, asAdmin ? await conductor.hrvst.exportAll() : await conductor.hrvst.exportFor(hrvstOwner));
+          if (id === "erase" && req.method === "POST") return json(res, 200, asAdmin ? await conductor.hrvst.eraseAll() : await conductor.hrvst.erase(hrvstOwner));
         } catch (err) {
           if (err instanceof HrvstRuleError) throw new HttpError(err.status, err.message);
           throw err;
@@ -1318,7 +1319,7 @@ data: ${JSON.stringify(data)}
         const owner = ownerOf(allowed);
         // Schedules hold the person's inputs and would keep running in their name.
         await schedules.update((all) => all.filter((x) => x.owner !== owner));
-        return json(res, 200, await deleteAccountData(architect, owner));
+        return json(res, 200, await deleteAccountData(conductor, owner));
       }
 
       if (resource === "conjure") {
@@ -1341,7 +1342,7 @@ data: ${JSON.stringify(data)}
       if (resource === "runs" && !id) {
         if (req.method === "GET") {
           const limit = listLimit(url.searchParams.get("limit"));
-          return json(res, 200, await architect.store.list(limit, guest));
+          return json(res, 200, await conductor.store.list(limit, guest));
         }
         if (req.method === "POST") {
           const b = await body(req, 25_000_000);
@@ -1355,37 +1356,37 @@ data: ${JSON.stringify(data)}
           }
           const memOwner = ownerOf(allowed);
           // A saved Bot (a named teammate) staffs the run with its base role plus its job and instructions.
-          const bot = !team.length && typeof b.bot === "string" && b.bot && architect.bots ? await architect.bots.get(memOwner, b.bot) : undefined;
+          const bot = !team.length && typeof b.bot === "string" && b.bot && conductor.bots ? await conductor.bots.get(memOwner, b.bot) : undefined;
           if (b.bot && !team.length && !bot) throw new HttpError(400, `unknown bot "${b.bot}"`);
           // A SCALVS agent (Researcher, Writer, Coder, …) shapes the task with its persona and defaults.
           const agent = team.length ? scalvsAgent(team[0]!) : bot ? scalvsAgent(bot.role) : typeof b.agent === "string" && b.agent ? scalvsAgent(b.agent) : undefined;
           if (b.agent && !team.length && !bot && !agent) throw new HttpError(400, `unknown SCALVS agent "${b.agent}"`);
           // A saved SCALVS skill invoked by its slash command (e.g. "/standup …") expands into the task.
           let task = parsed.goal;
-          if (architect.skills) {
+          if (conductor.skills) {
             const slug = leadingSlug(task);
             if (slug) {
-              const skill = await architect.skills.get(memOwner, slug);
+              const skill = await conductor.skills.get(memOwner, slug);
               if (skill) task = expandSkill(task, skill);
             }
           }
-          // Otherwise a project command (.architect/commands or .cursor/commands, Cursor-style) by that name.
+          // Otherwise a project command (.conductor/commands or .cursor/commands, Cursor-style) by that name.
           if (!guest) task = await withProjectCommand(task, project);
           // A SCALVS persona prepends its standing instructions; a Bot adds its name, job and instructions.
           // Persistent memory is recalled too: the owner's shared facts plus the agent's own facts.
-          const recalled = agent && architect.memory ? await architect.memory.recall(memOwner, agent.id) : [];
+          const recalled = agent && conductor.memory ? await conductor.memory.recall(memOwner, agent.id) : [];
           const shaped = bot && agent
             ? withMemory(`${scalvsGoal(agent, task)}\n\nYou are "${bot.name}"${bot.roleDescription ? `, whose job is: ${bot.roleDescription}` : ""}.${bot.instructions ? `\n${bot.instructions}` : ""}`, recalled)
             : agent ? withMemory(scalvsGoal(agent, task), recalled) : task;
           // The owner's saved connections are surfaced to a staffed run as "tools available to you".
-          const conns = agent && architect.connections ? await architect.connections.summaryFor(memOwner) : [];
+          const conns = agent && conductor.connections ? await conductor.connections.summaryFor(memOwner) : [];
           // The person's own user rules (Cursor User Rules / Grok custom instructions) follow them into every run.
-          const userRules = (await architect.userRules?.get(memOwner))?.text;
+          const userRules = (await conductor.userRules?.get(memOwner))?.text;
           const shapedWithConns = withUserRules(withConnections(shaped, conns), userRules);
           // @path mentions bring those files' contents along, like Claude Code and Cursor.
           // @run:<id> (Cursor's @Past Chats) brings in one of the person's own earlier runs.
           const runs = async (rid: string) => {
-            const r = await architect.store.load(rid).catch(() => undefined);
+            const r = await conductor.store.load(rid).catch(() => undefined);
             const admin = allowed.by === "cid" && Boolean(allowed.admin);
             return r && (admin || (r.owner ?? "local") === memOwner) ? r : undefined;
           };
@@ -1412,8 +1413,8 @@ data: ${JSON.stringify(data)}
           // A follow-up continues an earlier run in the same session, carrying its outcome as context.
           if (typeof b.followUp === "string" && b.followUp) await requireMine(b.followUp);
           const run = await (typeof b.followUp === "string" && b.followUp
-            ? architect.followUp(b.followUp, goal, startOpts)
-            : architect.start(goal, startOpts)
+            ? conductor.followUp(b.followUp, goal, startOpts)
+            : conductor.start(goal, startOpts)
           ).catch((err: unknown) => {
             if (err instanceof Error && /unknown model|image|images must/.test(err.message)) throw new HttpError(400, err.message);
             throw err;
@@ -1424,42 +1425,42 @@ data: ${JSON.stringify(data)}
             teams.set(run.id, { task, rest: team.slice(1), limits: { permissions: permissionLimit(b.permissions), review, autonomy: chosen } });
           }
           // Activity trail: note the run was started, and how it was staffed.
-          void architect.activity?.record({
+          void conductor.activity?.record({
             owner: memOwner, kind: "run.started", runId: run.id, agent: agent?.id,
             text: team.length ? `Team run started: ${team.join(" → ")}` : bot ? `Bot "${bot.name}" run started` : agent ? `${agent.name} run started` : "Run started",
           });
-          if (!b.composeOnly && !architect.awaitingPlanReview(run)) background(architect.perform(run));
+          if (!b.composeOnly && !conductor.awaitingPlanReview(run)) background(conductor.perform(run));
           return json(res, 202, run);
         }
       }
 
       if (resource === "runs" && id) {
-        if (req.method === "GET" && !action) return json(res, 200, await architect.store.load(id));
+        if (req.method === "GET" && !action) return json(res, 200, await conductor.store.load(id));
         if (req.method === "GET" && action === "handoff") {
-          await architect.store.load(id);
-          const markdown = await readFile(path.join(architect.store.runDir(id), "handoff", "HANDOFF.md"), "utf8").catch((err: NodeJS.ErrnoException) => {
+          await conductor.store.load(id);
+          const markdown = await readFile(path.join(conductor.store.runDir(id), "handoff", "HANDOFF.md"), "utf8").catch((err: NodeJS.ErrnoException) => {
             if (err.code === "ENOENT") throw new HttpError(404, "no handoff notes for this run");
             throw err;
           });
           return json(res, 200, { markdown });
         }
         if (req.method === "GET" && action === "estimate") {
-          const run = await architect.store.load(id);
-          return json(res, 200, architect.estimate(run.score));
+          const run = await conductor.store.load(id);
+          return json(res, 200, conductor.estimate(run.score));
         }
         if (req.method === "GET" && action === "walkthrough") {
-          const md = walkthrough(await architect.store.load(id));
+          const md = walkthrough(await conductor.store.load(id));
           res.writeHead(200, { "content-type": "text/markdown; charset=utf-8" });
           res.end(md);
           return;
         }
         // Awaited so an unknown run is a 404 here, not an unhandled rejection that stops the server.
-        if (req.method === "GET" && action === "events") return await streamEvents(req, res, architect, id);
+        if (req.method === "GET" && action === "events") return await streamEvents(req, res, conductor, id);
         if (req.method === "GET" && action === "evidence" && file) {
           if (!/^[\w.-]+\.png$/.test(file)) throw new HttpError(400, "bad evidence name");
           // Through the store so a sealed (inf512-v1) evidence file is decrypted on the way out.
           // Read before the headers, so a missing file is a 404 rather than an empty image.
-          const png = await architect.store.getFile(id, `evidence/${file}`).catch((err: unknown) => {
+          const png = await conductor.store.getFile(id, `evidence/${file}`).catch((err: unknown) => {
             if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new HttpError(404, `no evidence file ${file}`);
             throw err;
           });
@@ -1470,46 +1471,46 @@ data: ${JSON.stringify(data)}
         if (req.method === "POST") {
           const b = await body(req);
           if (action === "perform") {
-            let run = await architect.store.load(id);
-            if (architect.isActive(id)) throw new HttpError(409, "run is already performing");
+            let run = await conductor.store.load(id);
+            if (conductor.isActive(id)) throw new HttpError(409, "run is already performing");
             if (run.status !== "composed") throw new HttpError(409, `run is ${run.status}`);
-            if (architect.awaitingPlanReview(run)) run = await architect.approvePlan(id, actor(b.by));
-            background(architect.perform(run));
+            if (conductor.awaitingPlanReview(run)) run = await conductor.approvePlan(id, actor(b.by));
+            background(conductor.perform(run));
             return json(res, 202, { ok: true });
           }
           if (action === "recover") {
-            if (architect.isActive(id)) throw new HttpError(409, "run is still performing");
-            const current = await architect.store.load(id);
-            // A finished run can't be recovered (Architect.recover refuses it); say so here instead of
+            if (conductor.isActive(id)) throw new HttpError(409, "run is still performing");
+            const current = await conductor.store.load(id);
+            // A finished run can't be recovered (Conductor.recover refuses it); say so here instead of
             // answering 202 and letting that refusal surface only in the background log.
             if (["succeeded", "rehearsed"].includes(current.status)) throw new HttpError(409, "run already finished (" + current.status + ")");
-            if (architect.awaitingPlanReview(current)) throw new HttpError(409, "run is waiting for plan review");
+            if (conductor.awaitingPlanReview(current)) throw new HttpError(409, "run is waiting for plan review");
             const budgetUsd = budget(b.budgetUsd);
             // Answer once the run is performing again, so the caller does not read its old final status.
-            await new Promise<void>((started) => background(architect.recover(id, { budgetUsd, onStarted: started }).finally(started)));
+            await new Promise<void>((started) => background(conductor.recover(id, { budgetUsd, onStarted: started }).finally(started)));
             return json(res, 202, { ok: true });
           }
           if (action === "encore") {
-            if (architect.awaitingPlanReview(await architect.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
+            if (conductor.awaitingPlanReview(await conductor.store.load(id))) throw new HttpError(409, "run is waiting for plan review");
             const autonomy = AUTONOMY.includes(b.autonomy as Autonomy) ? (b.autonomy as Autonomy) : undefined;
-            const run = await architect.prepareEncore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd), permissionLimit(b.permissions));
-            background(architect.perform(run));
+            const run = await conductor.prepareEncore(id, stringMap(b.inputs), autonomy, budget(b.budgetUsd), permissionLimit(b.permissions));
+            background(conductor.perform(run));
             return json(res, 202, { ...run, ok: true });
           }
           if (action === "comments") {
             const text = String(b.text ?? "");
             const target = String(b.target ?? "score");
             try {
-              return json(res, 201, await architect.comment(id, target, text, actor(b.by)));
+              return json(res, 201, await conductor.comment(id, target, text, actor(b.by)));
             } catch (err) {
               if (err instanceof Error && /required|unknown comment target/.test(err.message)) throw new HttpError(400, err.message);
               throw err;
             }
           }
           if (action === "cancel") {
-            await architect.store.load(id);
-            if (!architect.isActive(id)) throw new HttpError(409, "run is not performing");
-            architect.cancel(id);
+            await conductor.store.load(id);
+            if (!conductor.isActive(id)) throw new HttpError(409, "run is not performing");
+            conductor.cancel(id);
             return json(res, 202, { ok: true });
           }
         }
@@ -1521,7 +1522,7 @@ data: ${JSON.stringify(data)}
         if (req.method === "POST" && id === "import" && !action) return json(res, 201, await library.import(await body(req)));
         if (req.method === "POST" && !id) {
           const b = await body(req);
-          const run = await architect.store.load(String(b.runId ?? ""));
+          const run = await conductor.store.load(String(b.runId ?? ""));
           const saved = await library.save(String(b.name ?? ""), run.score, {
             description: b.description ? String(b.description) : undefined,
             author: b.author ? String(b.author) : undefined,
@@ -1531,7 +1532,7 @@ data: ${JSON.stringify(data)}
         if (req.method === "POST" && id && action === "play") {
           const b = await body(req);
           const saved = await library.get(id);
-          const run = await architect.prepare(saved.score, {
+          const run = await conductor.prepare(saved.score, {
             // As with any run, the signed-in person owns it.
             owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
             inputs: stringMap(b.inputs),
@@ -1540,7 +1541,7 @@ data: ${JSON.stringify(data)}
             permissions: permissionLimit(b.permissions),
             source: `score:${id}`,
           });
-          background(architect.perform(run));
+          background(conductor.perform(run));
           return json(res, 202, run);
         }
         if (req.method === "DELETE" && id) {
@@ -1570,21 +1571,21 @@ data: ${JSON.stringify(data)}
       if (resource === "knowledge" && req.method === "GET") {
         const q = String(url.searchParams.get("q") ?? "").slice(0, 500);
         // Earlier runs' knowledge spans everyone's work.
-        return json(res, 200, q && !guest ? await architect.knowledge(q) : []);
+        return json(res, 200, q && !guest ? await conductor.knowledge(q) : []);
       }
 
       if (resource === "approvals") {
         if (req.method === "GET" && !id) {
-          const pending = architect.pendingApprovals;
+          const pending = conductor.pendingApprovals;
           const visible = await Promise.all(pending.map((p) => mine(p.runId)));
           return json(res, 200, pending.filter((_, i) => visible[i]));
         }
         if (req.method === "POST" && id) {
           const b = await body(req);
           if (typeof b.approved !== "boolean") throw new HttpError(400, "approved must be a boolean");
-          const target = architect.pendingApprovals.find((p) => p.id === id);
+          const target = conductor.pendingApprovals.find((p) => p.id === id);
           if (guest && !(target && (await mine(target.runId)))) throw new HttpError(404, "no pending approval with that id");
-          const ok = architect.decide(id, {
+          const ok = conductor.decide(id, {
             approved: b.approved === true,
             note: b.note ? String(b.note) : undefined,
             by: actor(b.by) ?? "api",
@@ -1596,13 +1597,13 @@ data: ${JSON.stringify(data)}
 
       if (resource === "settings" && !id) {
         if (req.method === "GET") {
-          return json(res, 200, { geoRouting: architect.geoRouting, effective: architect.geoRoutingEffective });
+          return json(res, 200, { geoRouting: conductor.geoRouting, effective: conductor.geoRoutingEffective });
         }
         if (req.method === "PUT") {
           const b = await body(req);
           if (typeof b.geoRouting !== "boolean") throw new HttpError(400, "geoRouting must be true or false");
-          await architect.setGeoRouting(b.geoRouting);
-          return json(res, 200, { geoRouting: architect.geoRouting, effective: architect.geoRoutingEffective });
+          await conductor.setGeoRouting(b.geoRouting);
+          return json(res, 200, { geoRouting: conductor.geoRouting, effective: conductor.geoRoutingEffective });
         }
       }
 
@@ -1610,7 +1611,7 @@ data: ${JSON.stringify(data)}
         const signal = signalFrom(id, await body(req));
         const match = triggers.match(signal);
         if (!match) return json(res, 202, { accepted: true, started: false, reason: "no trigger rule matches" });
-        const run = await architect.start(match.goal, {
+        const run = await conductor.start(match.goal, {
           autonomy: match.autonomy ?? "accompaniment",
           permissions: match.permissions,
           startUrl: match.startUrl,
@@ -1618,7 +1619,7 @@ data: ${JSON.stringify(data)}
           // As with any run, a signed-in person owns what they start.
           owner: allowed.by === "cid" ? allowed.profile?.cid : undefined,
         });
-        background(architect.perform(run));
+        background(conductor.perform(run));
         return json(res, 202, { accepted: true, started: true, runId: run.id });
       }
 
@@ -1629,13 +1630,13 @@ data: ${JSON.stringify(data)}
         : err instanceof InputError || (err as Error)?.name === "ZodError" ? 400
         : err instanceof NotFoundError || (err as NodeJS.ErrnoException).code === "ENOENT" ? 404
         : 500;
-      if (status === 500) console.error("[architect]", err);
+      if (status === 500) console.error("[conductor]", err);
       let message = err instanceof Error ? err.message : String(err);
       // A file system error names folders on this computer: not something to send to a caller.
       if ((err as NodeJS.ErrnoException).code === "ENOENT") message = "not found";
       // The model client has no credentials: say how to fix it instead of passing the SDK's wording on.
       if (/authentication method|api[_ ]?key|401/i.test(message) && status === 500) {
-        message = "No AI model is configured on the server. Start OmniRoute (or set OMNIROUTE_URL and OMNIROUTE_API_KEY) in its .env and restart `architect serve`.";
+        message = "No AI model is configured on the server. Start OmniRoute (or set OMNIROUTE_URL and OMNIROUTE_API_KEY) in its .env and restart `conductor serve`.";
       }
       if (!res.headersSent) json(res, status, { error: message });
       else res.end();
@@ -1643,8 +1644,8 @@ data: ${JSON.stringify(data)}
   });
 }
 
-async function streamEvents(req: IncomingMessage, res: ServerResponse, architect: Architect, runId: string) {
-  await architect.store.load(runId); // 404s if unknown
+async function streamEvents(req: IncomingMessage, res: ServerResponse, conductor: Conductor, runId: string) {
+  await conductor.store.load(runId); // 404s if unknown
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   res.flushHeaders();
   const send = (ev: RunEvent) => {
@@ -1660,16 +1661,16 @@ async function streamEvents(req: IncomingMessage, res: ServerResponse, architect
     if (live) send(ev);
     else buffered.push(ev);
   };
-  architect.on("event", listener);
+  conductor.on("event", listener);
   const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
   const stop = () => {
     open = false;
     clearInterval(ping);
-    architect.off("event", listener);
+    conductor.off("event", listener);
   };
   req.on("close", stop);
   try {
-    for (const ev of await architect.store.events(runId)) {
+    for (const ev of await conductor.store.events(runId)) {
       // The same event may sit in both the snapshot and the buffer; deliver it exactly once.
       const i = buffered.findIndex((b) => b.type === ev.type && b.at === ev.at && JSON.stringify(b.data) === JSON.stringify(ev.data));
       if (i >= 0) buffered.splice(i, 1);

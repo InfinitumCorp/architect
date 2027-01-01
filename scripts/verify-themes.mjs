@@ -20,7 +20,7 @@ try {
   console.log("light:", JSON.stringify(light));
   await page.screenshot({ path: "../../.tmp/theme-light.png" });
 
-  await page.evaluate(() => window.__architectThemeToggle());
+  await page.evaluate(() => window.__conductorThemeToggle());
   await page.waitForTimeout(150);
   const dark = await state();
   console.log("dark :", JSON.stringify(dark));

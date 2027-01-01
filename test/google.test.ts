@@ -154,6 +154,6 @@ describe("config", () => {
     expect(models.some((m) => m.provider === "openai")).toBe(true);
     expect(candidatesFrom({ models }, env)[0]!.id).toBe("google/best#strong");
     expect(hasExplicitModelConfig({ GOOGLE_API_KEY: "k" })).toBe(true);
-    expect(modelsFromEnv({ GEMINI_API_KEY: "k", ARCHITECT_GOOGLE: "off" }).models.some((m) => m.provider === "google")).toBe(false);
+    expect(modelsFromEnv({ GEMINI_API_KEY: "k", CONDUCTOR_GOOGLE: "off" }).models.some((m) => m.provider === "google")).toBe(false);
   });
 });

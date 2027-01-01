@@ -54,7 +54,7 @@ const open = (browser: BrowserInstrument, c: ToolContext, url: string) => browse
 let dir: string;
 beforeEach(async () => {
   files.clear();
-  dir = await mkdtemp(path.join(tmpdir(), "architect-isolation-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-isolation-"));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

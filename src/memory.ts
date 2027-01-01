@@ -1,5 +1,5 @@
 /**
- * Persistent memory for SCALVS agents inside Architect — one of the OpenBot-style capabilities a
+ * Persistent memory for SCALVS agents inside Conductor — one of the OpenBot-style capabilities a
  * SCALVS bot has: it remembers facts between runs. There are two scopes, exactly as OpenBot frames
  * them: **shared user facts** (scope "user"), which every agent on a task can draw on, and **per-agent
  * facts** (scope = an agent id), which only that agent sees. When a run is staffed with an agent, the

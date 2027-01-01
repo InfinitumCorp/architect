@@ -85,7 +85,7 @@ describe("workspace commands", () => {
   afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("refuses a denied command before it runs, and runs others through the sandbox", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sbx-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sbx-"));
     const wrapped: string[] = [];
     const sandbox: CommandSandbox = {
       name: "test-sandbox",
@@ -113,7 +113,7 @@ describe("workspace commands", () => {
   });
 
   it("can run with sandboxing off", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sbx-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sbx-"));
     const ws = new WorkspaceInstrument(dir, { sandbox: new PassthroughSandbox() });
     const out = await ws.run("echo plain");
     expect(out).toMatchObject({ code: 0, sandbox: "none" });

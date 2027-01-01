@@ -2,8 +2,8 @@
 // the selection or the page to it as a draft goal (the user still presses Start).
 import { draftFrom } from "./api.js";
 
-const MENU_SELECTION = "architect-selection";
-const MENU_PAGE = "architect-page";
+const MENU_SELECTION = "conductor-selection";
+const MENU_PAGE = "conductor-page";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});

@@ -1,8 +1,9 @@
+import "./legacy-env.js";
 import path from "node:path";
 import { AnthropicBrain, type AnthropicBrainOptions, type Brain } from "./brain.js";
 import { brainFromEnv } from "./brains/config.js";
 import { AtRest } from "./crypto/atrest.js";
-import { Architect, type ArchitectOptions } from "./architect.js";
+import { Conductor, type ConductorOptions } from "./conductor.js";
 import { BrowserInstrument, type BrowserInstrumentOptions } from "./instruments/browser.js";
 import { EcosystemInstrument } from "./instruments/ecosystem.js";
 import { HttpInstrument } from "./instruments/http.js";
@@ -45,8 +46,8 @@ export * from "./types.js";
 export { RunSupervisor, supervisorFromEnv, workspaceKey, type SupervisorOptions, type WorkspaceSeed, type RetainPolicy } from "./supervisor.js";
 export { evaluateCommand, policyFrom, loadPolicyFile, DEFAULT_POLICY as DEFAULT_COMMAND_POLICY, type CommandPolicy, type CommandRule, type CommandDecision } from "./sandbox/execpolicy.js";
 export { sandboxFor, PassthroughSandbox, RuntimeSandbox, type CommandSandbox, type SandboxLimits, type SandboxMode } from "./sandbox/runtime.js";
-export { Architect } from "./architect.js";
-export type { ArchitectOptions, ComposeOptions, PerformOptions } from "./architect.js";
+export { Conductor } from "./conductor.js";
+export type { ConductorOptions, ComposeOptions, PerformOptions } from "./conductor.js";
 export { AnthropicBrain, ScoreDraftSchema } from "./brain.js";
 export { OpenAICompatBrain, ModelCallError, type OpenAICompatOptions } from "./brains/openai.js";
 export { RouterBrain, DEFAULT_POLICY, type Candidate, type RouterPolicy, type Tier, type Task } from "./brains/router.js";
@@ -67,7 +68,7 @@ export { TriggerRouter, type TriggerRule } from "./triggers.js";
 export { ScoreLibrary, type SavedScore, digestOf } from "./library.js";
 export { Scheduler, ScheduleStore, validateSchedule, isDue, type Schedule } from "./schedules.js";
 export { estimateCost, costOf, type RunUsage, type TurnUsage } from "./usage.js";
-export { createArchitectServer } from "./server.js";
+export { createConductorServer } from "./server.js";
 export { CodebaseService } from "./code.js";
 export type { TreeNode, FileContents, EditProposal, CodebaseOptions } from "./code.js";
 export { SCALVS_AGENTS, scalvsAgent, scalvsGoal, scalvsCatalogue, type ScalvsAgent } from "./scalvs.js";
@@ -87,13 +88,13 @@ export { ConnectionStore, withConnections } from "./connections.js";
 export { UserRulesStore, withUserRules, userRulesPrompt, USER_RULES_MAX } from "./user-rules.js";
 export type { Connection, ConnectionKind } from "./connections.js";
 
-export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "brain" | "instruments">> {
+export interface CreateConductorOptions extends Partial<Omit<ConductorOptions, "brain" | "instruments">> {
   brain?: Brain;
   brainOptions?: AnthropicBrainOptions;
   browser?: BrowserInstrumentOptions | false;
-  /** Folder Architect may read, write and run commands in. Defaults to <dataDir>/workspace. */
+  /** Folder Conductor may read, write and run commands in. Defaults to <dataDir>/workspace. */
   workspace?: string | false;
-  /** Give each run its own folder under the workspace. Defaults to ARCHITECT_ISOLATION=per-run. */
+  /** Give each run its own folder under the workspace. Defaults to CONDUCTOR_ISOLATION=per-run. */
   supervisor?: RunSupervisor | false;
   /** Use this browser instrument instead of the built-in one (e.g. `await PlaywrightMcpInstrument.start()`). */
   browserInstrument?: Instrument;
@@ -104,22 +105,22 @@ export interface CreateArchitectOptions extends Partial<Omit<ArchitectOptions, "
   http?: boolean;
   ecosystem?: boolean;
   /**
-   * Cloud coding on GitHub (repo_* tools, PR review). On when GITHUB_TOKEN and ARCHITECT_GITHUB_REPOS are
+   * Cloud coding on GitHub (repo_* tools, PR review). On when GITHUB_TOKEN and CONDUCTOR_GITHUB_REPOS are
    * both set (a token alone is common on developer machines, so the repo list is the opt-in); false turns it off.
    */
   github?: false;
 }
 
-/** An Architect with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
-export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
-  const dataDir = path.resolve(opts.dataDir ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+/** An Conductor with the standard instruments: browser, workspace, HTTP and the Infinitum ecosystem. */
+export function createConductor(opts: CreateConductorOptions = {}): Conductor {
+  const dataDir = path.resolve(opts.dataDir ?? process.env.CONDUCTOR_DATA_DIR ?? ".conductor");
   // inf512-v1 encryption at rest; without INF512_MASTER_KEY this is a pass-through (plaintext).
   const atRest = new AtRest();
   const instruments: Instrument[] = [];
   if (opts.browserInstrument) instruments.push(opts.browserInstrument);
   else if (opts.browser !== false) instruments.push(new BrowserInstrument(opts.browser ?? {}));
   if (opts.workspace !== false) {
-    const root = path.resolve(opts.workspace ?? process.env.ARCHITECT_WORKSPACE ?? path.join(dataDir, "workspace"));
+    const root = path.resolve(opts.workspace ?? process.env.CONDUCTOR_WORKSPACE ?? path.join(dataDir, "workspace"));
     const supervisor = opts.supervisor === false ? undefined : (opts.supervisor ?? supervisorFromEnv(root));
     void supervisor?.reclaimStale().catch(() => {});
     const workspace = new WorkspaceInstrument(root, { supervisor });
@@ -129,9 +130,9 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   }
   if (opts.http !== false) instruments.push(new HttpInstrument());
   if (opts.ecosystem !== false) instruments.push(new EcosystemInstrument());
-  const ghRepos = (process.env.ARCHITECT_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
+  const ghRepos = (process.env.CONDUCTOR_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
   if (opts.github !== false && process.env.GITHUB_TOKEN && ghRepos.length) instruments.push(new GitHubInstrument({ token: process.env.GITHUB_TOKEN, repos: ghRepos }));
-  return new Architect({
+  return new Conductor({
     ...opts,
     dataDir,
     brain: opts.brain ?? (opts.brainOptions ? new AnthropicBrain(opts.brainOptions) : brainFromEnv(process.env, process.cwd(), dataDir)),
@@ -150,4 +151,4 @@ export function createArchitect(opts: CreateArchitectOptions = {}): Architect {
   });
 }
 
-export { createArchitectLabyrinth } from "./labyrinth/index.js";
+export { createConductorLabyrinth } from "./labyrinth/index.js";

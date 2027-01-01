@@ -56,7 +56,7 @@ describe("approval gate", () => {
 
   it("refuses the system as a commander", () => {
     expect(() =>
-      assessDecision(drafted, roster(), step("pending_approval", 1, "architect-mil"), {
+      assessDecision(drafted, roster(), step("pending_approval", 1, "conductor-mil"), {
         id: "dec.system",
         at: "2026-12-13T08:00:01.000Z",
       }),

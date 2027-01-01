@@ -1,5 +1,5 @@
 /** The system records decisions. It is never a commander. */
-export const SYSTEM_ID = "architect-mil";
+export const SYSTEM_ID = "conductor-mil";
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 

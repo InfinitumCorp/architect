@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { ScoreLibrary } from "../src/library.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 // A permission limit a person puts on a run is either applied or refused, never silently dropped.
@@ -17,7 +17,7 @@ const run = promisify(execFile);
 let dir: string;
 let server: Server;
 let base: string;
-let architect: Architect;
+let conductor: Conductor;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "permit-"));
@@ -31,16 +31,16 @@ beforeAll(async () => {
     },
     [],
   );
-  architect = new Architect({ brain, instruments: [new WorkspaceInstrument(path.join(dir, "ws"))], dataDir: path.join(dir, "data") });
+  conductor = new Conductor({ brain, instruments: [new WorkspaceInstrument(path.join(dir, "ws"))], dataDir: path.join(dir, "data") });
   const library = new ScoreLibrary(path.join(dir, "scores"));
-  await library.save("tidy", await architect.compose("tidy"));
-  server = createArchitectServer({ architect, library, token: "secret" });
+  await library.save("tidy", await conductor.compose("tidy"));
+  server = createConductorServer({ conductor, library, token: "secret" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => {
   server.close();
-  await architect.dispose();
+  await conductor.dispose();
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -58,30 +58,30 @@ describe("permission limits", () => {
     ["a bare string", "workspace.read"],
     ["a misspelled name", ["workspace.raed"]],
   ])("refuses %s without creating a run", async (_label, permissions) => {
-    const before = (await architect.store.list()).length;
+    const before = (await conductor.store.list()).length;
     for (const route of ["/v1/runs", "/v1/scores/tidy/play"]) {
       const res = await post(route, { goal: "tidy", composeOnly: true, permissions });
       expect(res.status, route).toBe(400);
       expect(res.body.error).toMatch(/permissions/);
     }
-    expect(await architect.store.list()).toHaveLength(before);
+    expect(await conductor.store.list()).toHaveLength(before);
   });
 
   it("narrows a saved plan played over the API, and its encore", async () => {
     const played = await post("/v1/scores/tidy/play", { permissions: ["workspace.read"] });
     expect(played.status).toBe(202);
     expect(played.body.score!.permissions).toEqual(["workspace.read"]);
-    const source = await architect.compose("tidy");
-    const full = await architect.prepare(source);
+    const source = await conductor.compose("tidy");
+    const full = await conductor.prepare(source);
     const encored = await post(`/v1/runs/${full.id}/encore`, { permissions: ["shell"] });
     expect(encored.status).toBe(202);
     expect(encored.body.score!.permissions).toEqual(["shell"]);
   });
 
   it("keeps a plan's own permissions when no limit is given, and never widens them", async () => {
-    const score = { ...(await architect.compose("tidy")), permissions: ["workspace.read" as const] };
-    expect((await architect.prepare(score)).score.permissions).toEqual(["workspace.read"]);
-    expect((await architect.prepare(score, { permissions: ["shell", "workspace.read"] })).score.permissions).toEqual(["workspace.read"]);
+    const score = { ...(await conductor.compose("tidy")), permissions: ["workspace.read" as const] };
+    expect((await conductor.prepare(score)).score.permissions).toEqual(["workspace.read"]);
+    expect((await conductor.prepare(score, { permissions: ["shell", "workspace.read"] })).score.permissions).toEqual(["workspace.read"]);
   });
 
   it.each([

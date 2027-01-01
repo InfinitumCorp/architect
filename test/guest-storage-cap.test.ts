@@ -49,7 +49,7 @@ describe("guest storage caps", () => {
     const guests = Array.from({ length: 20_000 }, (_, i) => ({ id: `obs_${i}`, owner: `guest:${i}`, note: "x" }));
     await seed(data, "hrvst", "observations.json", { version: 1, observations: [{ id: "obs_mine", owner: "local", note: "mine" }, ...guests] });
     const collector = new HrvstCollector(data);
-    await collector.observe({ owner: "guest:new", note: "hello", placeLabel: "architect" });
+    await collector.observe({ owner: "guest:new", note: "hello", placeLabel: "conductor" });
     expect((await collector.list("local")).map((o) => o.id)).toEqual(["obs_mine"]);
     expect(await collector.list("guest:0")).toEqual([]);
     expect(await collector.list("guest:new")).toHaveLength(1);

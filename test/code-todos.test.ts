@@ -12,7 +12,7 @@ beforeAll(async () => {
   await writeFile(path.join(dir, "a.ts"), "const x = 1; // TODO: wire this up\nconst todo = 'TODO in a string';\n// FIXME(bob) crash on empty\n");
   await writeFile(path.join(dir, "b.py"), "# HACK: temporary\n");
   await writeFile(path.join(dir, "c.html"), "<!-- BUG layout breaks -->\n");
-  await writeFile(path.join(dir, ".architectignore"), "private\n");
+  await writeFile(path.join(dir, ".conductorignore"), "private\n");
   await writeFile(path.join(dir, "private", "p.ts"), "// TODO secret plan\n");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

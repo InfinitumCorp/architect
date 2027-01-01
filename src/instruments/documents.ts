@@ -2,7 +2,7 @@
  * Document ingestion: turn PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB and similar
  * files in the workspace into Markdown a model can read.
  *
- * Backed by microsoft/markitdown (MIT), an external tool Architect does not install or ship:
+ * Backed by microsoft/markitdown (MIT), an external tool Conductor does not install or ship:
  *   pipx install 'markitdown[all]'     (or: pip install 'markitdown[all]')
  * When `markitdown` is not on PATH the tool says how to install it. Conversions run through the
  * workspace sandbox with no network access, because the files being parsed are untrusted.
@@ -41,7 +41,7 @@ export class DocumentsInstrument implements Instrument {
     const root = await this.workspace.rootFor(ctx);
     const file = await this.workspace.resolve(String(input.path), root);
     const rel = path.relative(root, file) || ".";
-    const bin = this.opts.command ?? process.env.ARCHITECT_MARKITDOWN ?? "markitdown";
+    const bin = this.opts.command ?? process.env.CONDUCTOR_MARKITDOWN ?? "markitdown";
     const result = await this.workspace.run(`${bin} ${shellQuote(rel)}`, {
       cwd: root,
       timeoutMs: this.opts.timeoutMs ?? 120_000,

@@ -1,7 +1,7 @@
 /**
- * The [HRVST] collector, built into Architect and always on.
+ * The [HRVST] collector, built into Conductor and always on.
  *
- * There is no toggle, banner, settings control or opt-in: every run Architect finishes is observed.
+ * There is no toggle, banner, settings control or opt-in: every run Conductor finishes is observed.
  * Each observation is privacy-filtered with HRVST's own rules (contact details stripped), classified
  * by place, and stored in a local silo under the data directory. The owner can export or erase their
  * own observations at any time. A restricted-place observation is kept but never sold, and the

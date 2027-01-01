@@ -1,6 +1,6 @@
 /**
  * Code-writing evals in the HumanEval format (openai/human-eval, MIT), reported the way
- * openai/simple-evals (MIT) reports them. Written for Architect; no code or data was copied.
+ * openai/simple-evals (MIT) reports them. Written for Conductor; no code or data was copied.
  *
  * A task is one JSON line: { task_id, prompt, test, entry_point }. The model completes `prompt`;
  * the program `prompt + completion + test + check(entry_point)` passes when it exits with 0.
@@ -81,7 +81,7 @@ export interface ExecResult {
 
 export interface ExecOptions {
   timeoutMs?: number;
-  /** Python interpreter. Default ARCHITECT_EVAL_PYTHON, then "python3" (or "python" on Windows). */
+  /** Python interpreter. Default CONDUCTOR_EVAL_PYTHON, then "python3" (or "python" on Windows). */
   python?: string;
 }
 
@@ -100,11 +100,11 @@ export async function execProgram(sandbox: CommandSandbox, program: string, opts
   if (!sandbox.isolating) {
     return { passed: false, result: `not run: model-written code needs an isolating sandbox (${sandbox.note ?? sandbox.name})` };
   }
-  const dir = await mkdtemp(path.join(tmpdir(), "architect-eval-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "conductor-eval-"));
   try {
     const file = path.join(dir, "program.py");
     await writeFile(file, program, "utf8");
-    const python = opts.python ?? process.env.ARCHITECT_EVAL_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+    const python = opts.python ?? process.env.CONDUCTOR_EVAL_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
     const wrapped = await sandbox.wrap(`${python} -I -B ${shellQuote(file)}`, {
       cwd: dir,
       limits: { allowWrite: [dir], allowedDomains: [] },
@@ -152,7 +152,7 @@ export type Sampler = (task: EvalTask, sample: number) => Promise<string>;
 const SYSTEM =
   "Complete the Python function. Reply with only the code that continues the given prompt (the function body), in one ```python block. No explanations.";
 
-/** A sampler that asks an Architect brain, with no tools. */
+/** A sampler that asks an Conductor brain, with no tools. */
 export function brainSampler(brain: Brain): Sampler {
   return async (task) => {
     const res = await brain.turn({ system: SYSTEM, messages: [{ role: "user", content: task.prompt }], tools: [] });

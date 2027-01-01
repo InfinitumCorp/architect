@@ -1,12 +1,12 @@
 /**
- * :\ARCHITECT\ MIL — ODIN Decide layer.
+ * /CNDCTR/ MIL — ODIN Decide layer.
  * Copyright Infinitum. Licensed under the Apache License, Version 2.0.
  *
- * Public surface for an accredited host. The commercial Architect package
+ * Public surface for an accredited host. The commercial Conductor package
  * does not import this module.
  */
 
-export { ArchitectMil, type MilOptions } from "./service.js";
+export { ConductorMil, type MilOptions } from "./service.js";
 export { Ledger } from "./store.js";
 export { createMilServer, type MilServerOptions } from "./server.js";
 export { parseRoster, requireRole, type Commander, type Roster } from "./roster.js";

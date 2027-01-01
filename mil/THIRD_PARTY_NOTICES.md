@@ -1,6 +1,6 @@
 # Third-party notices
 
-`architect-mil` runtime code is first-party and licensed under the Apache License, Version 2.0. The packed tarball has no runtime dependencies.
+`conductor-mil` runtime code is first-party and licensed under the Apache License, Version 2.0. The packed tarball has no runtime dependencies.
 
 Development tools, which are not included in the tarball:
 

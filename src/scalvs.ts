@@ -1,12 +1,12 @@
 /**
- * SCALVS agents inside Architect.
+ * SCALVS agents inside Conductor.
  *
  * SCALVS (scalvs.app) is Infinitum's AI workforce platform: build agents that research, write,
- * code, sell and operate for you. Architect already hands coding work to a SCALVS agent on the
+ * code, sell and operate for you. Conductor already hands coding work to a SCALVS agent on the
  * owner's OpenClaw gateway (@scalvs / @scalus, see src/openclaw). This module brings SCALVS's
- * Agent Studio idea into Architect directly: the same six agent templates, each a persona that
+ * Agent Studio idea into Conductor directly: the same six agent templates, each a persona that
  * seeds a task with a role, standing instructions, the Instruments it should use and a default
- * autonomy. Picking one in the composer starts an ordinary Architect run — the plan, the gate,
+ * autonomy. Picking one in the composer starts an ordinary Conductor run — the plan, the gate,
  * verification and evidence are unchanged — but shaped by the persona, so a person can staff a
  * job with "a Researcher" or "a Coder" the way they would on SCALVS.
  *
@@ -36,7 +36,7 @@ export interface ScalvsAgent {
 
 /**
  * The SCALVS Agent Studio catalogue: Researcher, Writer, Coder, Sales rep, Operator, Support.
- * Kept faithful to the SCALVS product; Architect executes each as a normal, gated run.
+ * Kept faithful to the SCALVS product; Conductor executes each as a normal, gated run.
  */
 export const SCALVS_AGENTS: ScalvsAgent[] = [
   {

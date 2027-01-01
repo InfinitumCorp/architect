@@ -17,7 +17,7 @@ describe("run supervisor", () => {
   afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   it("gives each run its own folder and keeps runs apart", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     const sup = new RunSupervisor({ baseDir: dir });
     const ws = new WorkspaceInstrument(path.join(dir, "shared"), { supervisor: sup, sandbox: new PassthroughSandbox() });
 
@@ -36,7 +36,7 @@ describe("run supervisor", () => {
   });
 
   it("keeps failed runs' folders, removes successful ones, and returns the same folder on recovery", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     const sup = new RunSupervisor({ baseDir: dir });
     const a = await sup.acquire("ok_run");
     const b = await sup.acquire("bad_run");
@@ -54,7 +54,7 @@ describe("run supervisor", () => {
   });
 
   it("bounds how many runs hold a folder at once", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     const sup = new RunSupervisor({ baseDir: dir, maxConcurrent: 1, retain: "never" });
     await sup.acquire("first");
     let second = false;
@@ -67,7 +67,7 @@ describe("run supervisor", () => {
   });
 
   it("wakes queued acquires when a parked open fails instead of stranding them", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     const sup = new RunSupervisor({ baseDir: dir, maxConcurrent: 1, retain: "never" });
     // Make the first seed attempt fail, the rest succeed.
     const inner = sup as unknown as { seed(root: string): Promise<void> };
@@ -96,7 +96,7 @@ describe("run supervisor", () => {
   });
 
   it("seeds new folders from a template, skipping node_modules and .git", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     const tpl = path.join(dir, "template");
     await mkdir(path.join(tpl, "node_modules", "x"), { recursive: true });
     await mkdir(path.join(tpl, "src"), { recursive: true });
@@ -108,7 +108,7 @@ describe("run supervisor", () => {
   });
 
   it("reclaims leases left by a process that is gone", async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-sup-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-sup-"));
     await mkdir(path.join(dir, "leases"), { recursive: true });
     await writeFile(
       path.join(dir, "leases", "old.json"),
@@ -123,6 +123,6 @@ describe("run supervisor", () => {
     expect(workspaceKey("../../etc")).toBe("______etc");
     expect(() => workspaceKey("///")).toThrow();
     expect(supervisorFromEnv("/tmp/x", {})).toBeUndefined();
-    expect(supervisorFromEnv("/tmp/x", { ARCHITECT_ISOLATION: "per-run", ARCHITECT_MAX_CONCURRENT_RUNS: "2" })?.maxConcurrent).toBe(2);
+    expect(supervisorFromEnv("/tmp/x", { CONDUCTOR_ISOLATION: "per-run", CONDUCTOR_MAX_CONCURRENT_RUNS: "2" })?.maxConcurrent).toBe(2);
   });
 });

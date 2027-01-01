@@ -77,7 +77,7 @@ describe("ship", () => {
       for (const file of files) {
         if (!/\.(ts|tsx|js|mjs|cjs|java|kt)$/.test(file)) continue;
         const text = readFileSync(file, "utf8");
-        if (/architect-mil|from ["'][^"']*\/mil\//.test(text)) hits.push(relative(repo, file));
+        if (/conductor-mil|from ["'][^"']*\/mil\//.test(text)) hits.push(relative(repo, file));
       }
     }
     expect(hits).toEqual([]);

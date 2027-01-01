@@ -1,8 +1,8 @@
 {
-  "name": { "message": ":\\ARCHITECT\\™" },
-  "short_name": { "message": "ARCHITECT" },
-  "description": { "message": "Give :\\ARCHITECT\\ a goal from any page: send the selection or the current page, follow the run and answer approvals." },
-  "action_title": { "message": ":\\ARCHITECT\\" },
-  "menu_selection": { "message": "Send selection to :\\ARCHITECT\\" },
-  "menu_page": { "message": "Send this page to :\\ARCHITECT\\" }
+  "name": { "message": "/CNDCTR/™" },
+  "short_name": { "message": "CONDUCTOR" },
+  "description": { "message": "Give /CNDCTR/ a goal from any page: send the selection or the current page, follow the run and answer approvals." },
+  "action_title": { "message": "/CNDCTR/" },
+  "menu_selection": { "message": "Send selection to /CNDCTR/" },
+  "menu_page": { "message": "Send this page to /CNDCTR/" }
 }

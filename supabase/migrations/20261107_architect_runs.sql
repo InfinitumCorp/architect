@@ -1,7 +1,7 @@
--- :\ARCHITECT\ hosted state: runs, their event logs and their files (evidence, handoff notes).
--- Tables live in the `architect` schema with row-level security on and no client policies.
--- The only way in is the public.architect_* functions below, which only the service role
--- (held by the Architect Worker as a secret) may call. The schema itself is never exposed
+-- /CNDCTR/ hosted state: runs, their event logs and their files (evidence, handoff notes).
+-- Tables live in the `conductor` schema with row-level security on and no client policies.
+-- The only way in is the public.conductor_* functions below, which only the service role
+-- (held by the Conductor Worker as a secret) may call. The schema itself is never exposed
 -- to the API, so the shared project's API settings stay unchanged.
 
 create schema if not exists architect;

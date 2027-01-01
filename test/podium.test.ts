@@ -4,11 +4,11 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import { chromium, type Browser, type Page } from 'playwright';
 import { beforeAll, afterAll, it, expect } from 'vitest';
-import { Architect } from '../src/architect.js';
-import { createArchitectServer } from '../src/server.js';
+import { Conductor } from '../src/conductor.js';
+import { createConductorServer } from '../src/server.js';
 import { ScriptedBrain, toolUse } from './helpers.js';
 
-let server: Server, browser: Browser, dir: string, base: string, architect: Architect;
+let server: Server, browser: Browser, dir: string, base: string, conductor: Conductor;
 beforeAll(async () => {
  dir = await mkdtemp(path.join(tmpdir(),'conductor-podium-'));
  const brain = new ScriptedBrain({summary:'Prepare a supplier comparison',permissions:[],startUrl:null,steps:[{title:'Compare suppliers',instruction:'Compare {{supplier}} and record the result',instruments:[],checkpoint:true}],successCriteria:['Comparison recorded']},[
@@ -16,13 +16,13 @@ beforeAll(async () => {
   () => [toolUse('submit_verdict',{passed:true,summary:'Comparison verified',criteria:[{criterion:'Comparison recorded',met:true,evidence:'Supplier comparison evidence'}]})],
   () => [toolUse('step_complete',{summary:'Rehearsed'})],
  ]);
- architect = new Architect({brain,instruments:[],dataDir:dir,approvalTimeoutMs:30000});
- server = createArchitectServer({architect,token:'podium-test'});
+ conductor = new Conductor({brain,instruments:[],dataDir:dir,approvalTimeoutMs:30000});
+ server = createConductorServer({conductor,token:'podium-test'});
  await new Promise<void>(r => server.listen(0,'127.0.0.1',r));
  base = `http://127.0.0.1:${(server.address() as {port:number}).port}`;
  browser = await chromium.launch({headless:true});
 },30000);
-afterAll(async () => { await browser?.close(); await architect?.dispose(); server?.close(); await rm(dir,{recursive:true,force:true}); });
+afterAll(async () => { await browser?.close(); await conductor?.dispose(); server?.close(); await rm(dir,{recursive:true,force:true}); });
 async function waitFor(page: Page, text: string) { await page.getByText(text,{exact:false}).first().waitFor({timeout:15000}); }
 it('composes, reviews cost, approves, verifies, saves, schedules, exports and encores through the browser', async () => {
  const page = await browser.newPage({viewport:{width:1440,height:1000}}); const errors: string[] = [];

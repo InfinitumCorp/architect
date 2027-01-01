@@ -7,7 +7,7 @@
  * Run records are not keyed to a person in the run store, so they are removed with the deletion request;
  * nothing here invents an issuer endpoint.
  */
-import type { Architect } from "./architect.js";
+import type { Conductor } from "./conductor.js";
 
 /** The word the person types (or the app sends) to confirm. */
 export const DELETE_CONFIRMATION = "DELETE";
@@ -36,16 +36,16 @@ export function accountDeletionNotice(erased: Partial<AccountDeletion["erased"]>
 }
 
 /** Erases one owner's data from every store this server keeps. Idempotent: a second call erases nothing. */
-export async function deleteAccountData(architect: Architect, owner: string): Promise<AccountDeletion> {
-  const skills = architect.skills ? await architect.skills.list(owner) : [];
-  for (const s of skills) await architect.skills!.remove(owner, s.id);
-  const routines = architect.routines ? await architect.routines.list(owner) : [];
-  for (const r of routines) await architect.routines!.remove(owner, r.id);
-  const rules = architect.userRules ? (await architect.userRules.clear(owner)).cleared : false;
-  const memory = architect.memory ? (await architect.memory.erase(owner)).erased : 0;
-  const observations = architect.hrvst ? (await architect.hrvst.erase(owner)).erased : 0;
-  const bots = architect.bots ? (await architect.bots.erase(owner)).erased : 0;
-  const connections = architect.connections ? (await architect.connections.erase(owner)).erased : 0;
-  const activity = architect.activity ? (await architect.activity.clear(owner)).cleared : 0;
+export async function deleteAccountData(conductor: Conductor, owner: string): Promise<AccountDeletion> {
+  const skills = conductor.skills ? await conductor.skills.list(owner) : [];
+  for (const s of skills) await conductor.skills!.remove(owner, s.id);
+  const routines = conductor.routines ? await conductor.routines.list(owner) : [];
+  for (const r of routines) await conductor.routines!.remove(owner, r.id);
+  const rules = conductor.userRules ? (await conductor.userRules.clear(owner)).cleared : false;
+  const memory = conductor.memory ? (await conductor.memory.erase(owner)).erased : 0;
+  const observations = conductor.hrvst ? (await conductor.hrvst.erase(owner)).erased : 0;
+  const bots = conductor.bots ? (await conductor.bots.erase(owner)).erased : 0;
+  const connections = conductor.connections ? (await conductor.connections.erase(owner)).erased : 0;
+  const activity = conductor.activity ? (await conductor.activity.clear(owner)).cleared : 0;
   return accountDeletionNotice({ memory, skills: skills.length, routines: routines.length, rules, observations, activity, bots, connections });
 }

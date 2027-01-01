@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import type { Instrument } from "../src/instruments/types.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
@@ -40,12 +40,12 @@ const repo: Instrument = {
 };
 
 let dir: string;
-let arch: Architect;
+let arch: ConductorEngine;
 let env: Env;
 let prompts: string[];
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-guest-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-guest-"));
   const brain = new ScriptedBrain(draft, []);
   prompts = [];
   const compose = brain.compose.bind(brain);
@@ -53,10 +53,10 @@ beforeEach(async () => {
     prompts.push(String(args[1]));
     return compose();
   };
-  arch = new Architect({ brain, instruments: [repo], dataDir: path.join(dir, "data") });
-  env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
+  arch = new ConductorEngine({ brain, instruments: [repo], dataDir: path.join(dir, "data") });
+  env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
   const conductor = new Conductor({} as never, env);
-  (conductor as unknown as { architect: Architect }).architect = arch;
+  (conductor as unknown as { conductor: ConductorEngine }).conductor = arch;
   env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
   // Workers-only comparison used by the machine token check.
   Object.assign(crypto.subtle, {
@@ -74,7 +74,7 @@ const call = (pathname: string, who: Who, body?: unknown) =>
     new Request(`https://rchtch.app${pathname}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
-        ...(who.guest ? { "x-architect-guest": who.guest } : {}),
+        ...(who.guest ? { "x-conductor-guest": who.guest } : {}),
         ...(who.token ? { authorization: "Bearer machine-token" } : {}),
         ...who.headers,
       },
@@ -115,7 +115,7 @@ describe("hosted Worker: guest isolation", () => {
 
   it("ignores a client-sent internal guest header", async () => {
     const alice = await start({ guest: ALICE }, "alice work");
-    const spoof = { headers: { "x-architect-caller-guest": `guest:${ALICE}` } };
+    const spoof = { headers: { "x-conductor-caller-guest": `guest:${ALICE}` } };
     expect(await ids({ ...spoof, guest: BOB })).toEqual([]);
     expect(await ids({ ...spoof, token: true })).toEqual([alice.id]);
   });
@@ -179,7 +179,7 @@ describe("hosted Worker: guest isolation", () => {
     expect((await call(`/v1/runs/${run.id}`, sent)).status).toBe(200);
     // Reads only: a write still needs the header.
     expect((await call(`/v1/runs/${run.id}/comments`, sent, { text: "x" })).status).toBe(404);
-    expect(guestFromCookie("a=1; architect_guest=short")).toBe("");
+    expect(guestFromCookie("a=1; conductor_guest=short")).toBe("");
   });
 });
 
@@ -210,7 +210,7 @@ describe("hosted Worker: signed-in run ownership", () => {
     const url = `https://id.test/realms/${path.basename(dir)}`;
     const id = await issuer(url);
     vi.stubGlobal("fetch", id.answer);
-    Object.assign(env, { CID_ISSUER: url, ARCHITECT_CID_OWNERS: "cid_ann,cid_ben" });
+    Object.assign(env, { CID_ISSUER: url, CONDUCTOR_CID_OWNERS: "cid_ann,cid_ben" });
     const as = async (cid: string, headers: Record<string, string> = {}): Promise<Who> => ({
       headers: { authorization: `Bearer ${await id.sign(cid)}`, ...headers },
     });
@@ -240,7 +240,7 @@ describe("hosted Worker: signed-in run ownership", () => {
 
   it("ignores a client-sent internal cid header", async () => {
     const as = await signedIn();
-    const spoof = { "x-architect-caller-cid": "cid_ben" };
+    const spoof = { "x-conductor-caller-cid": "cid_ben" };
     expect((await start({ token: true, headers: spoof }, "operator work")).owner).toBeUndefined();
     expect((await start({ guest: ALICE, headers: spoof }, "guest work")).owner).toBe(`guest:${ALICE}`);
     expect((await start(await as("cid_ann", spoof), "ann work")).owner).toBe("cid_ann");

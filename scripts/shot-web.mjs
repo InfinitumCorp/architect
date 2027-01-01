@@ -1,4 +1,4 @@
-/* Screenshot the running ARCHITECT dashboard (desktop + narrow). */
+/* Screenshot the running CONDUCTOR dashboard (desktop + narrow). */
 import { chromium } from "playwright";
 
 const out = process.argv[2] ?? "../../.tmp/dash.png";

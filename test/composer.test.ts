@@ -3,12 +3,12 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect, validImages } from "../src/architect.js";
+import { Conductor, validImages } from "../src/conductor.js";
 import type { Brain, TurnRequest } from "../src/brain.js";
 import { RouterBrain } from "../src/brains/router.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { expandMentions, findFiles, MENTION_MARK, mentionedPaths, mentionedSymbols, runShell } from "../src/mentions.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain, toolUse } from "./helpers.js";
 
 const DRAFT = {
@@ -67,7 +67,7 @@ describe("image attachments", () => {
 describe("@-mentions and ! commands", () => {
   let root: string;
   beforeAll(async () => {
-    root = await mkdtemp(path.join(tmpdir(), "architect-mentions-"));
+    root = await mkdtemp(path.join(tmpdir(), "conductor-mentions-"));
     await mkdir(path.join(root, "src", "ui"), { recursive: true });
     await mkdir(path.join(root, "node_modules", "x"), { recursive: true });
     await writeFile(path.join(root, "src", "ui", "Button.tsx"), "export const Button = 1;\n");
@@ -122,12 +122,12 @@ describe("composer endpoints", () => {
   let server: Server;
   let base: string;
   let brain: ScriptedBrain;
-  let architect: Architect;
+  let conductor: Conductor;
   const call = (p: string, init: RequestInit = {}) =>
     fetch(`${base}${p}`, { ...init, headers: { authorization: "Bearer t", "content-type": "application/json" } });
 
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-composer-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-composer-"));
     const ws = new WorkspaceInstrument(path.join(dir, "ws"));
     await mkdir(ws.root, { recursive: true });
     await writeFile(path.join(ws.root, "index.html"), "<h1>hi</h1>");
@@ -135,8 +135,8 @@ describe("composer endpoints", () => {
       () => [toolUse("step_complete", { summary: "looked" })],
       () => [toolUse("submit_verdict", { passed: true, summary: "ok", criteria: [{ criterion: "looked", met: true, evidence: "x" }] })],
     ]);
-    architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t" });
+    conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t" });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });
@@ -181,7 +181,7 @@ describe("composer endpoints", () => {
     const run = (await res.json()) as { id: string; score: { goal: string }; attachments: unknown };
     expect(run.score.goal).toContain(`${MENTION_MARK}@index.html:`);
     expect(run.attachments).toEqual([{ file: "attachments/image-1.png", mediaType: "image/png" }]);
-    for (let i = 0; i < 50 && (await architect.store.load(run.id)).status !== "succeeded"; i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 50 && (await conductor.store.load(run.id)).status !== "succeeded"; i++) await new Promise((r) => setTimeout(r, 50));
     const first = brain.requests[0]!.messages[0]!.content as Array<{ type: string; source?: { data: string } }>;
     expect(first.map((b) => b.type)).toEqual(["text", "image"]);
     expect(first[1]!.source!.data).toBe(PNG);

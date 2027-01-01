@@ -29,7 +29,7 @@ export interface Bot {
   roleDescription: string;
   /** Extra standing instructions appended to the role persona, optional. */
   instructions?: string;
-  /** Preferred model id, or undefined to let Architect route (auto). */
+  /** Preferred model id, or undefined to let Conductor route (auto). */
   model?: string;
   /** Default autonomy for this bot; the run mode can still override it. */
   autonomy: Autonomy;

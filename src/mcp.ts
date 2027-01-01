@@ -1,16 +1,16 @@
 /**
- * :\ARCHITECT\ as an MCP server, so Claude Code, Cursor, OpenClaw and other agents can hand Architect
+ * /CNDCTR/ as an MCP server, so Claude Code, Cursor, OpenClaw and other agents can hand Conductor
  * a coding task (see src/openclaw-skill.ts and docs/openclaw.md).
  *
- *   architect mcp                      # stdio; talks to `architect serve` at ARCHITECT_URL (default http://localhost:7337)
+ *   conductor mcp                      # stdio; talks to `conductor serve` at CONDUCTOR_URL (default http://localhost:7337)
  *
- * It is a thin client over the Architect HTTP API. Approvals are deliberately NOT exposed:
+ * It is a thin client over the Conductor HTTP API. Approvals are deliberately NOT exposed:
  * a calling agent can start, watch, recover and cancel runs, but risky actions still wait
  * for a person in the web app or the CLI. An agent must never approve its own actions.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ArchitectClient } from "./sdk.js";
+import { ConductorClient } from "./sdk.js";
 import { PERMISSIONS, type Run } from "./types.js";
 
 const TERMINAL = new Set(["succeeded", "failed", "rehearsed", "handed_off"]);
@@ -47,7 +47,7 @@ function fail(err: unknown) {
 /** A plan held for review never starts by itself, so waiting on it would only run out the clock. */
 const awaitingPlan = (run: Run) => run.status === "composed" && Boolean(run.planReview?.required) && !run.planReview?.approvedAt;
 
-async function waitFor(client: ArchitectClient, runId: string, timeoutSec: number, intervalMs: number) {
+async function waitFor(client: ConductorClient, runId: string, timeoutSec: number, intervalMs: number) {
   const deadline = Date.now() + timeoutSec * 1000;
   for (;;) {
     const run = await client.getRun(runId);
@@ -59,29 +59,29 @@ async function waitFor(client: ArchitectClient, runId: string, timeoutSec: numbe
 }
 
 export interface McpOptions {
-  client?: ArchitectClient;
+  client?: ConductorClient;
   /** Poll interval while waiting on a run. */
   pollMs?: number;
 }
 
 export function createMcpServer(opts: McpOptions = {}): McpServer {
   const client =
-    opts.client ?? new ArchitectClient({ baseUrl: process.env.ARCHITECT_URL, token: process.env.ARCHITECT_API_TOKEN });
+    opts.client ?? new ConductorClient({ baseUrl: process.env.CONDUCTOR_URL, token: process.env.CONDUCTOR_API_TOKEN });
   const pollMs = opts.pollMs ?? 2_000;
-  const server = new McpServer({ name: "architect", version: "0.1.0" });
+  const server = new McpServer({ name: "conductor", version: "0.1.0" });
   const approvalNote = (run: Run) =>
     run.status === "awaiting_approval"
-      ? { note: "This run is waiting for a person to approve an action in the Architect app or CLI. You cannot approve it." }
+      ? { note: "This run is waiting for a person to approve an action in the Conductor app or CLI. You cannot approve it." }
       : awaitingPlan(run)
-        ? { note: "This run's plan is waiting for a person to review it in the Architect app or CLI. You cannot approve it." }
+        ? { note: "This run's plan is waiting for a person to review it in the Conductor app or CLI. You cannot approve it." }
         : {};
 
   server.registerTool(
-    "architect_run",
+    "conductor_run",
     {
-      title: "Start an Architect run",
+      title: "Start an Conductor run",
       description:
-        "Give Architect, a coding agent, a task in plain language: fix a bug, build a feature, write tests, review or explain code, " +
+        "Give Conductor, a coding agent, a task in plain language: fix a bug, build a feature, write tests, review or explain code, " +
         "or drive a browser. It plans the work, edits and runs code in its workspace, and verifies the result. " +
         "follow_up: an earlier run id to continue that conversation (\"now add a test for it\"). " +
         "autonomy: rehearsal (plan and simulate, no side effects), accompaniment (default; risky actions wait for a person), autopilot. " +
@@ -120,7 +120,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_get_run",
+    "conductor_get_run",
     {
       title: "Get a run",
       description: "Status, plan steps, verdict and spend for one run. With wait=true, waits until it finishes or needs approval.",
@@ -137,7 +137,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_list_runs",
+    "conductor_list_runs",
     {
       title: "List runs",
       description: "Recent runs, newest first.",
@@ -155,10 +155,10 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_pending_approvals",
+    "conductor_pending_approvals",
     {
       title: "Pending approvals",
-      description: "Actions waiting for a person. Read-only: approve or decline them in the Architect app or CLI, not through this server.",
+      description: "Actions waiting for a person. Read-only: approve or decline them in the Conductor app or CLI, not through this server.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -172,7 +172,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_recover",
+    "conductor_recover",
     {
       title: "Recover a run",
       description: "Resume a failed or handed-off run from where it stopped, optionally with a new spending limit.",
@@ -189,7 +189,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_cancel",
+    "conductor_cancel",
     {
       title: "Cancel a run",
       description: "Stop a run that is in progress.",
@@ -207,7 +207,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_deep_search",
+    "conductor_deep_search",
     {
       title: "DeepSearch the web",
       description:
@@ -226,10 +226,10 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_code_symbols",
+    "conductor_code_symbols",
     {
       title: "Find code symbols",
-      description: "Go to symbol in the Architect server's project: functions, classes, interfaces and types matching a name (fuzzy).",
+      description: "Go to symbol in the Conductor server's project: functions, classes, interfaces and types matching a name (fuzzy).",
       inputSchema: { query: z.string().max(200).default(""), max: z.number().int().min(1).max(500).default(50) },
       annotations: { readOnlyHint: true },
     },
@@ -243,10 +243,10 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_code_search",
+    "conductor_code_search",
     {
       title: "Search the codebase",
-      description: "Codebase search in the Architect server's project (like Cursor's @Codebase): the passages most relevant to a question, ranked by keyword relevance. Ignored files are never searched.",
+      description: "Codebase search in the Conductor server's project (like Cursor's @Codebase): the passages most relevant to a question, ranked by keyword relevance. Ignored files are never searched.",
       inputSchema: { query: z.string().min(1).max(300), max: z.number().int().min(1).max(50).default(8) },
       annotations: { readOnlyHint: true },
     },
@@ -260,7 +260,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_code_review",
+    "conductor_code_review",
     {
       title: "Review uncommitted changes",
       description: "AI review of the project's uncommitted changes (git diff against HEAD): real defects with file, line and severity. Changes nothing.",
@@ -277,7 +277,7 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_generate_rules",
+    "conductor_generate_rules",
     {
       title: "Generate project rules",
       description:
@@ -296,11 +296,11 @@ export function createMcpServer(opts: McpOptions = {}): McpServer {
   );
 
   server.registerTool(
-    "architect_user_rules",
+    "conductor_user_rules",
     {
       title: "Read or set your user rules",
       description:
-        "Your standing instructions for every Architect run and edit (like Cursor's User Rules or Grok's custom instructions). " +
+        "Your standing instructions for every Conductor run and edit (like Cursor's User Rules or Grok's custom instructions). " +
         "Without text: read them. With text: replace them (empty text clears them).",
       inputSchema: { text: z.string().max(4000).optional() },
       annotations: { readOnlyHint: false, idempotentHint: true },

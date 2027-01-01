@@ -3,12 +3,12 @@ import { request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
-let dir: string, server: Server, port: number, architect: Architect;
+let dir: string, server: Server, port: number, conductor: Conductor;
 const call = (p: string, init: RequestInit = {}) =>
   fetch(`http://127.0.0.1:${port}${p}`, { ...init, headers: { authorization: "Bearer t", "content-type": "application/json" } });
 
@@ -26,8 +26,8 @@ beforeAll(async () => {
     },
     [],
   );
-  architect = new Architect({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
-  server = createArchitectServer({ architect, token: "t" });
+  conductor = new Conductor({ brain, instruments: [ws], dataDir: path.join(dir, "data") });
+  server = createConductorServer({ conductor, token: "t" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   port = (server.address() as { port: number }).port;
 });
@@ -52,20 +52,20 @@ describe("server", () => {
   });
 
   it("answers 404 for evidence that does not exist", async () => {
-    const run = await architect.start("look");
+    const run = await conductor.start("look");
     expect((await call(`/v1/runs/${run.id}/evidence/nope.png`)).status).toBe(404);
   });
 
   it("does not rerun a plan that is still waiting for review", async () => {
-    const run = await architect.start("look", { review: "request_review" });
-    expect(architect.awaitingPlanReview(run)).toBe(true);
+    const run = await conductor.start("look", { review: "request_review" });
+    expect(conductor.awaitingPlanReview(run)).toBe(true);
     expect((await call(`/v1/runs/${run.id}/encore`, { method: "POST", body: "{}" })).status).toBe(409);
-    await expect(architect.encore(run.id, {})).rejects.toThrow(/plan review/);
+    await expect(conductor.encore(run.id, {})).rejects.toThrow(/plan review/);
   });
 
   it("keeps every comment when several arrive at once", async () => {
-    const run = await architect.start("look");
-    await Promise.all(["one", "two", "three", "four"].map((t) => architect.comment(run.id, "score", t)));
-    expect((await architect.store.load(run.id)).comments?.map((c) => c.text).sort()).toEqual(["four", "one", "three", "two"]);
+    const run = await conductor.start("look");
+    await Promise.all(["one", "two", "three", "four"].map((t) => conductor.comment(run.id, "score", t)));
+    expect((await conductor.store.load(run.id)).comments?.map((c) => c.text).sort()).toEqual(["four", "one", "three", "two"]);
   });
 });

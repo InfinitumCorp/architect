@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateProjectImage, imageConfig, imageStem, ImageError, validateImageRequest } from "../src/code-images.js";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-const env = { ARCHITECT_IMAGE_ENDPOINT: "https://images.example/v1/", ARCHITECT_IMAGE_MODEL: "img-1", ARCHITECT_IMAGE_KEY: "k-test" } as NodeJS.ProcessEnv;
+const env = { CONDUCTOR_IMAGE_ENDPOINT: "https://images.example/v1/", CONDUCTOR_IMAGE_MODEL: "img-1", CONDUCTOR_IMAGE_KEY: "k-test" } as NodeJS.ProcessEnv;
 
 let dir: string;
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "code-images-")); });
@@ -23,7 +23,7 @@ function fakeFetch(respond: () => Response | Promise<Response>) {
 describe("image generation config", () => {
   it("stays idle until both the endpoint and the model are set, and trims the trailing slash", () => {
     expect(imageConfig({} as NodeJS.ProcessEnv)).toBeUndefined();
-    expect(imageConfig({ ARCHITECT_IMAGE_ENDPOINT: "https://x.example" } as NodeJS.ProcessEnv)).toBeUndefined();
+    expect(imageConfig({ CONDUCTOR_IMAGE_ENDPOINT: "https://x.example" } as NodeJS.ProcessEnv)).toBeUndefined();
     expect(imageConfig(env)).toEqual({ endpoint: "https://images.example/v1", model: "img-1", key: "k-test" });
   });
 
@@ -51,24 +51,24 @@ describe("image request validation", () => {
 });
 
 describe("generating an image", () => {
-  it("posts to the configured endpoint with the bearer key and saves the PNG under .architect/images", async () => {
+  it("posts to the configured endpoint with the bearer key and saves the PNG under .conductor/images", async () => {
     const f = fakeFetch(() => new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64") }] }), { status: 200 }));
     const out = await generateProjectImage(dir, { prompt: "A red fox, flat style", size: "1024x1536" }, {
       env, fetchImpl: f.impl, now: new Date("2026-12-03T05:06:07.000Z"),
     });
-    expect(out).toEqual({ path: ".architect/images/20261203-050607-a-red-fox-flat-style.png", bytes: PNG.length, model: "img-1", size: "1024x1536" });
+    expect(out).toEqual({ path: ".conductor/images/20261203-050607-a-red-fox-flat-style.png", bytes: PNG.length, model: "img-1", size: "1024x1536" });
     expect(f.calls[0]!.url).toBe("https://images.example/v1/images/generations");
     const headers = f.calls[0]!.init.headers as Record<string, string>;
     expect(headers.authorization).toBe("Bearer k-test");
     const sent = JSON.parse(String(f.calls[0]!.init.body));
     expect(sent).toMatchObject({ model: "img-1", size: "1024x1536", n: 1, response_format: "b64_json" });
     expect(await readFile(path.join(dir, out.path))).toEqual(PNG);
-    expect(await readdir(path.join(dir, ".architect", "images"))).toContain(path.basename(out.path));
+    expect(await readdir(path.join(dir, ".conductor", "images"))).toContain(path.basename(out.path));
   });
 
   it("does not send an Authorization header when no key is configured", async () => {
     const f = fakeFetch(() => new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64") }] })));
-    await generateProjectImage(dir, { prompt: "no key" }, { env: { ...env, ARCHITECT_IMAGE_KEY: "" } as NodeJS.ProcessEnv, fetchImpl: f.impl });
+    await generateProjectImage(dir, { prompt: "no key" }, { env: { ...env, CONDUCTOR_IMAGE_KEY: "" } as NodeJS.ProcessEnv, fetchImpl: f.impl });
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBeUndefined();
   });
 

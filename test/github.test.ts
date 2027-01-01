@@ -59,8 +59,8 @@ describe("GitHub cloud coding", () => {
     const repo = new GitHubInstrument({ token: "t", repos: ["acme/app"], fetch: gh.fetchImpl });
     expect((await repo.execute("repo_read", { repo: "acme/app", path: "src/a.ts" }, ctx)).text).toContain("const x = 1;");
     const edit = await repo.execute("repo_edit", { repo: "acme/app", path: "src/a.ts", old_string: "const x = 1;", new_string: "const x = 2;" }, ctx);
-    expect(edit.text).toContain("Committed to architect/run_abc");
-    expect(gh.branches.get("architect/run_abc")!.get("src/a.ts")).toContain("const x = 2;");
+    expect(edit.text).toContain("Committed to conductor/run_abc");
+    expect(gh.branches.get("conductor/run_abc")!.get("src/a.ts")).toContain("const x = 2;");
     expect(gh.branches.get("main")!.get("src/a.ts")).toContain("const x = 1;");
     expect((await repo.execute("repo_diff", { repo: "acme/app" }, ctx)).text).toContain("+const x = 2;");
     expect((await repo.execute("repo_open_pr", { repo: "acme/app", title: "Bump x" }, ctx)).text).toBe("Opened https://github.com/acme/app/pull/7");

@@ -47,7 +47,7 @@ describe("free model endpoint", () => {
     expect((await freeModel(chat({}), { AI: ai }))!.status).toBe(400);
     expect((await freeModel(at("/free/v1/chat/completions"), { AI: ai }))!.status).toBe(405);
     expect((await freeModel(chat({ messages: [{ role: "user", content: "x" }] }), {}))!.status).toBe(503);
-    expect((await freeModel(chat({ messages: [{ role: "user", content: "x" }] }), { AI: ai, ARCHITECT_FREE: "off" }))!.status).toBe(503);
+    expect((await freeModel(chat({ messages: [{ role: "user", content: "x" }] }), { AI: ai, CONDUCTOR_FREE: "off" }))!.status).toBe(503);
     const seen = new Map<string, number>();
     const FREE_RATE = { async limit({ key }: { key: string }) { seen.set(key, (seen.get(key) ?? 0) + 1); return { success: seen.get(key)! <= 1 }; } };
     const msg = { messages: [{ role: "user", content: "x" }] };

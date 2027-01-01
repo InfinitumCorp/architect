@@ -1,5 +1,5 @@
 /**
- * Project memory: ARCHITECT.md files, read hierarchically like CLAUDE.md. The project root's file applies
+ * Project memory: CONDUCTOR.md files, read hierarchically like CLAUDE.md. The project root's file applies
  * everywhere; a file in a subfolder applies to work on that folder. For a set of target paths, the files
  * are returned root first, nearest last, so the most specific instruction comes last in the prompt.
  *
@@ -9,7 +9,9 @@
 import { lstat, readFile, rename, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 
-export const MEMORY_FILE = "ARCHITECT.md";
+export const MEMORY_FILE = "CONDUCTOR.md";
+/** The name used before the 2027-01-01 rebrand; still read when a folder has no CONDUCTOR.md. */
+export const LEGACY_MEMORY_FILE = "ARCHITECT.md";
 export const MEMORY_MAX_WRITE_BYTES = 64_000;
 export const MEMORY_PER_FILE_CHARS = 6_000;
 export const MEMORY_TOTAL_CHARS = 20_000;
@@ -42,7 +44,7 @@ export function memoryFileFor(dir: string): string {
 }
 
 /**
- * Reads the ARCHITECT.md files that apply to `relPaths`, root first. Missing, empty, symlinked and
+ * Reads the CONDUCTOR.md files that apply to `relPaths`, root first. Missing, empty, symlinked and
  * AI-ignored files are skipped. The total is capped so memory cannot crowd out the task.
  */
 export async function readProjectMemory(
@@ -55,10 +57,17 @@ export async function readProjectMemory(
   const out: MemorySection[] = [];
   let used = 0;
   for (const dir of memoryDirs(relPaths)) {
-    const rel = memoryFileFor(dir);
+    let rel = memoryFileFor(dir);
     if (opts.isIgnored?.(rel)) continue;
-    const full = path.join(root, rel);
-    const st = await lstat(full).catch(() => null);
+    let full = path.join(root, rel);
+    let st = await lstat(full).catch(() => null);
+    if (!st) {
+      const legacyRel = dir ? `${dir}/${LEGACY_MEMORY_FILE}` : LEGACY_MEMORY_FILE;
+      if (opts.isIgnored?.(legacyRel)) continue;
+      const legacyFull = path.join(root, legacyRel);
+      const legacySt = await lstat(legacyFull).catch(() => null);
+      if (legacySt) { rel = legacyRel; full = legacyFull; st = legacySt; }
+    }
     if (!st || !st.isFile()) continue; // missing, a folder, or a symlink (lstat reports links as non-files)
     const text = (await readFile(full, "utf8").catch(() => "")).replace(/^﻿/, "").trim();
     if (!text) continue;
@@ -81,12 +90,12 @@ export function memoryPrompt(sections: readonly MemorySection[]): string {
 }
 
 /**
- * Writes the root ARCHITECT.md atomically (temp file, then rename). Refuses content over the cap and a
+ * Writes the root CONDUCTOR.md atomically (temp file, then rename). Refuses content over the cap and a
  * root file that is a symlink. Returns the bytes written.
  */
 export async function writeProjectMemory(root: string, content: string): Promise<{ path: string; bytes: number }> {
   const bytes = Buffer.byteLength(content, "utf8");
-  if (bytes > MEMORY_MAX_WRITE_BYTES) throw new RangeError(`ARCHITECT.md is limited to ${MEMORY_MAX_WRITE_BYTES} bytes`);
+  if (bytes > MEMORY_MAX_WRITE_BYTES) throw new RangeError(`CONDUCTOR.md is limited to ${MEMORY_MAX_WRITE_BYTES} bytes`);
   const full = path.join(root, MEMORY_FILE);
   const existing = await lstat(full).catch(() => null);
   if (existing && (existing.isSymbolicLink() || !existing.isFile())) {

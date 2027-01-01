@@ -30,7 +30,7 @@ function run(partial: Partial<Run> & { id: string }): Run {
 }
 
 function tmp(): string {
-  return mkdtempSync(path.join(tmpdir(), "architect-receipts-"));
+  return mkdtempSync(path.join(tmpdir(), "conductor-receipts-"));
 }
 
 describe("Proof Receipts™", () => {

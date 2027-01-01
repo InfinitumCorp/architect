@@ -4,21 +4,21 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import { chromium, type Browser, type Page } from 'playwright';
 import { beforeAll, afterAll, it, expect } from 'vitest';
-import { Architect } from '../src/architect.js';
-import { createArchitectServer } from '../src/server.js';
+import { Conductor } from '../src/conductor.js';
+import { createConductorServer } from '../src/server.js';
 import { ScriptedBrain } from './helpers.js';
 
-let server: Server, browser: Browser, dir: string, base: string, architect: Architect;
+let server: Server, browser: Browser, dir: string, base: string, conductor: Conductor;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'conductor-refresh-'));
   const brain = new ScriptedBrain({ summary: 'unused', permissions: [], startUrl: null, steps: [], successCriteria: [] }, []);
-  architect = new Architect({ brain, instruments: [], dataDir: dir });
-  server = createArchitectServer({ architect });
+  conductor = new Conductor({ brain, instruments: [], dataDir: dir });
+  server = createConductorServer({ conductor });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   browser = await chromium.launch({ headless: true });
 }, 30000);
-afterAll(async () => { await browser?.close(); await architect?.dispose(); server?.close(); await rm(dir, { recursive: true, force: true }); });
+afterAll(async () => { await browser?.close(); await conductor?.dispose(); server?.close(); await rm(dir, { recursive: true, force: true }); });
 
 /** The podium on a stand-in API, with the 5 s poll off and one chosen reply held back until released. */
 async function podium(extra: Record<string, unknown> = {}) {

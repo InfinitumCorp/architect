@@ -1,7 +1,7 @@
 # Code-writing evals
 
-`architect eval` measures how well a model writes code. It uses the task format from
-openai/human-eval and reports pass@k the way openai/simple-evals does (both MIT). Architect's
+`conductor eval` measures how well a model writes code. It uses the task format from
+openai/human-eval and reports pass@k the way openai/simple-evals does (both MIT). Conductor's
 harness was written from scratch; no code or data was copied.
 
 ## Safety first
@@ -17,28 +17,28 @@ Model-written code is untrusted, so it only runs inside the OS sandbox from
   runs out.
 
 If no isolating sandbox is available (for example Windows without the sandbox installed, or
-`ARCHITECT_SANDBOX=off`), the harness refuses to run anything. `architect eval` always asks for
-the sandbox, whatever `ARCHITECT_SANDBOX` says.
+`CONDUCTOR_SANDBOX=off`), the harness refuses to run anything. `conductor eval` always asks for
+the sandbox, whatever `CONDUCTOR_SANDBOX` says.
 
 ## Running
 
 ```bash
-architect eval evals/sample-tasks.jsonl
+conductor eval evals/sample-tasks.jsonl
 ```
 
 ```bash
-architect eval tasks.jsonl --samples 10 --json
+conductor eval tasks.jsonl --samples 10 --json
 ```
 
 To score completions produced elsewhere (one `{"task_id", "completion"}` per line), without
 calling a model:
 
 ```bash
-architect eval tasks.jsonl --completions completions.jsonl
+conductor eval tasks.jsonl --completions completions.jsonl
 ```
 
-The model comes from the usual settings (`ARCHITECT_MODEL`, the router, or `architect.models.json`).
-Set `ARCHITECT_EVAL_PYTHON` to choose the Python interpreter.
+The model comes from the usual settings (`CONDUCTOR_MODEL`, the router, or `conductor.models.json`).
+Set `CONDUCTOR_EVAL_PYTHON` to choose the Python interpreter.
 
 ## Task format
 
@@ -56,7 +56,7 @@ exits with 0.
 
 ## Datasets
 
-Architect ships only `evals/sample-tasks.jsonl`, three small tasks written for this repository.
+Conductor ships only `evals/sample-tasks.jsonl`, three small tasks written for this repository.
 It does not ship third-party datasets. In particular the openai/evals registry data is CC-BY-SA
 or GFDL and is not included. To run the original HumanEval set, download it yourself from
 openai/human-eval and pass the unzipped `.jsonl` file.

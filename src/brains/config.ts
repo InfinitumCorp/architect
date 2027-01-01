@@ -1,20 +1,20 @@
 /**
  * Choose the brain from configuration.
  *
- * Architect runs on open-weight models by default, through OmniRoute, with open-model
+ * Conductor runs on open-weight models by default, through OmniRoute, with open-model
  * backups when they are configured. Nothing proprietary is used unless the models file
  * names it explicitly.
  *
- *   architect.models.json  – explicit model list and routing policy (see architect.models.example.json)
+ *   conductor.models.json  – explicit model list and routing policy (see conductor.models.example.json)
  *   OMNIROUTE_URL       – OmniRoute gateway; default http://localhost:20128/v1, model "auto"
  *   CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN – backup: Cloudflare Workers AI open models
  *   GEMINI_API_KEY      – Google AI Studio free tier (theinfinitumcorp@gmail.com project), auto/best model choice, tried FIRST
- *                         (also GOOGLE_API_KEY; GEMINI_SMART_MODEL / GEMINI_FAST_MODEL pin one; ARCHITECT_GOOGLE=off disables)
+ *                         (also GOOGLE_API_KEY; GEMINI_SMART_MODEL / GEMINI_FAST_MODEL pin one; CONDUCTOR_GOOGLE=off disables)
  *   GROQ_API_KEY        – backup: Groq open models (gpt-oss, Qwen3)
- *   ARCHITECT_OPENAI_BASE_URL + ARCHITECT_OPENAI_MODEL – any other OpenAI-compatible endpoint (self-hosted vLLM, Ollama)
- *   ARCHITECT_BRAIN        – "anthropic" forces the single Claude brain (opt-in only); "auto" is the default router
+ *   CONDUCTOR_OPENAI_BASE_URL + CONDUCTOR_OPENAI_MODEL – any other OpenAI-compatible endpoint (self-hosted vLLM, Ollama)
+ *   CONDUCTOR_BRAIN        – "anthropic" forces the single Claude brain (opt-in only); "auto" is the default router
  *   (nothing set)       – the free open-weight model at rchtch.app/free/v1, no key needed
- *                         (ARCHITECT_FREE_URL to point elsewhere, ARCHITECT_FREE=off to turn it off)
+ *                         (CONDUCTOR_FREE_URL to point elsewhere, CONDUCTOR_FREE=off to turn it off)
  *
  * Secrets never live in the models file: entries name the env var that holds the key (apiKeyEnv).
  */
@@ -121,14 +121,14 @@ export function modelsFromEnv(env: Env = process.env): ModelsFile {
     if (env.OMNIROUTE_FAST_MODEL) add("fast", env.OMNIROUTE_FAST_MODEL);
     if (env.OMNIROUTE_STRONG_MODEL) add("strong", env.OMNIROUTE_STRONG_MODEL);
   }
-  if (env.ARCHITECT_OPENAI_BASE_URL && env.ARCHITECT_OPENAI_MODEL) {
+  if (env.CONDUCTOR_OPENAI_BASE_URL && env.CONDUCTOR_OPENAI_MODEL) {
     models.push({
       provider: "openai",
-      baseUrl: env.ARCHITECT_OPENAI_BASE_URL,
-      model: env.ARCHITECT_OPENAI_MODEL,
-      tier: (env.ARCHITECT_OPENAI_TIER as "fast" | "balanced" | "strong") ?? "balanced",
-      apiKeyEnv: env.ARCHITECT_OPENAI_API_KEY ? "ARCHITECT_OPENAI_API_KEY" : undefined,
-      vision: env.ARCHITECT_OPENAI_VISION === "on",
+      baseUrl: env.CONDUCTOR_OPENAI_BASE_URL,
+      model: env.CONDUCTOR_OPENAI_MODEL,
+      tier: (env.CONDUCTOR_OPENAI_TIER as "fast" | "balanced" | "strong") ?? "balanced",
+      apiKeyEnv: env.CONDUCTOR_OPENAI_API_KEY ? "CONDUCTOR_OPENAI_API_KEY" : undefined,
+      vision: env.CONDUCTOR_OPENAI_VISION === "on",
     });
   }
   if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) {
@@ -148,18 +148,18 @@ export function modelsFromEnv(env: Env = process.env): ModelsFile {
   }
   // Built in: the free open-weight model on rchtch.app, so a fresh install works with no key.
   // It is the fallback when OmniRoute is not running and nothing else is configured.
-  if (env.ARCHITECT_FREE !== "off" && models.length === 1 && !env.OMNIROUTE_URL) {
+  if (env.CONDUCTOR_FREE !== "off" && models.length === 1 && !env.OMNIROUTE_URL) {
     models.push({
       provider: "openai",
       id: "free/glm-4.7-flash",
-      baseUrl: env.ARCHITECT_FREE_URL ?? FREE_BASE_URL,
-      model: env.ARCHITECT_FREE_MODEL ?? "@cf/zai-org/glm-4.7-flash",
+      baseUrl: env.CONDUCTOR_FREE_URL ?? FREE_BASE_URL,
+      model: env.CONDUCTOR_FREE_MODEL ?? "@cf/zai-org/glm-4.7-flash",
       tier: "balanced",
       cost: 0.5,
     });
   }
   // Google free tier goes first when a key exists; everything above stays as the fallback chain.
-  if (googleKey(env) && env.ARCHITECT_GOOGLE !== "off") {
+  if (googleKey(env) && env.CONDUCTOR_GOOGLE !== "off") {
     models.unshift(
       { provider: "google", id: "google/best#strong", tier: "strong", pick: "best" },
       { provider: "google", id: "google/auto#balanced", tier: "balanced", pick: "auto" },
@@ -177,15 +177,15 @@ export function modelsFromEnv(env: Env = process.env): ModelsFile {
 export function hasExplicitModelConfig(env: Env = process.env): boolean {
   return Boolean(
     env.ANTHROPIC_API_KEY ||
-      env.ARCHITECT_BRAIN === "anthropic" ||
+      env.CONDUCTOR_BRAIN === "anthropic" ||
       env.OMNIROUTE_URL ||
-      (env.ARCHITECT_OPENAI_BASE_URL && env.ARCHITECT_OPENAI_MODEL) ||
+      (env.CONDUCTOR_OPENAI_BASE_URL && env.CONDUCTOR_OPENAI_MODEL) ||
       (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) ||
       env.GROQ_API_KEY ||
       googleKey(env) ||
       env.AI_PROVIDERS_JSON ||
       env.AI_PROVIDERS_FILE ||
-      env.ARCHITECT_MODELS_FILE,
+      env.CONDUCTOR_MODELS_FILE,
   );
 }
 
@@ -203,22 +203,22 @@ export function loadModelsFile(file: string): ModelsFile {
   return parsed.data;
 }
 
-/** The brain Architect uses by default. */
+/** The brain Conductor uses by default. */
 export function brainFromEnv(env: Env = process.env, cwd = process.cwd(), dataDir?: string): Brain {
-  if (env.ARCHITECT_BRAIN === "anthropic") return new AnthropicBrain();
-  const file = env.ARCHITECT_MODELS_FILE ?? path.join(cwd, "architect.models.json");
+  if (env.CONDUCTOR_BRAIN === "anthropic") return new AnthropicBrain();
+  const file = env.CONDUCTOR_MODELS_FILE ?? path.join(cwd, "conductor.models.json");
   const config = existsSync(file) ? loadModelsFile(file) : modelsFromEnv(env);
   const explicit = [...candidatesFrom(config, env), ...customCandidates(env)];
   return new RouterBrain([...explicit, ...autoDetectCandidates(dataDir ?? cwd, env)], { ...DEFAULT_POLICY, ...config.policy });
 }
 
 /**
- * Providers AutoDetect found and the operator adopted (`architect models detect --apply`).
+ * Providers AutoDetect found and the operator adopted (`conductor models detect --apply`).
  * They sit behind every explicitly configured source and are skipped entirely when
- * ARCHITECT_AUTODETECT=off, so detection can only ever widen the fallback chain.
+ * CONDUCTOR_AUTODETECT=off, so detection can only ever widen the fallback chain.
  */
 export function autoDetectCandidates(dataDir: string, env: Env = process.env): Candidate[] {
-  if (env.ARCHITECT_AUTODETECT === "off") return [];
+  if (env.CONDUCTOR_AUTODETECT === "off") return [];
   const cache = readDetectedCacheSync(dataDir);
   if (!cache || cache.stale) return [];
   return cache.entries.flatMap((e) => {

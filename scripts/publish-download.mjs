@@ -2,8 +2,8 @@
 // Publish a build to the hosted downloads (rchtch.app/download/<file>) in 8 MB parts,
 // retrying each part, so a slow connection does not time out the whole upload. Progress is kept
 // in <file>.upload.json: run the same command again to resume after a failure.
-//   node scripts/publish-download.mjs dist/Architect-Desktop-0.3.0-win32-x64.zip [--server https://rchtch.app]
-// The API token comes from ARCHITECT_API_TOKEN (environment or .env); it is never printed.
+//   node scripts/publish-download.mjs dist/Conductor-Desktop-0.3.0-win32-x64.zip [--server https://rchtch.app]
+// The API token comes from CONDUCTOR_API_TOKEN (environment or .env); it is never printed.
 import { openSync, readSync, closeSync, readFileSync, statSync, existsSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -11,9 +11,9 @@ import { parseArgs } from "node:util";
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { server: { type: "string", default: "https://rchtch.app" } } });
 const file = positionals[0];
 if (!file || !existsSync(file)) throw new Error("usage: node scripts/publish-download.mjs <file> [--server URL]");
-let token = process.env.ARCHITECT_API_TOKEN;
-if (!token && existsSync(".env")) token = readFileSync(".env", "utf8").match(/^ARCHITECT_API_TOKEN=(.+)$/m)?.[1]?.trim();
-if (!token) throw new Error("Set ARCHITECT_API_TOKEN (environment or .env).");
+let token = process.env.CONDUCTOR_API_TOKEN;
+if (!token && existsSync(".env")) token = readFileSync(".env", "utf8").match(/^CONDUCTOR_API_TOKEN=(.+)$/m)?.[1]?.trim();
+if (!token) throw new Error("Set CONDUCTOR_API_TOKEN (environment or .env).");
 
 const PART = 8 * 1024 * 1024;
 const name = path.basename(file);

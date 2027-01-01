@@ -1,4 +1,4 @@
-# Build a signed Architect for Android and publish it at https://rchtch.app/download.
+# Build a signed Conductor for Android and publish it at https://rchtch.app/download.
 # Manual only: Actions > Android release > Run workflow.
 # Needs these repo secrets (the upload key is created once by a person and never committed):
 #   ANDROID_KEYSTORE_BASE64     base64 of the .jks keystore
@@ -43,29 +43,29 @@ jobs:
         working-directory: android
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ARCHITECT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ARCHITECT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ARCHITECT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CONDUCTOR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CONDUCTOR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CONDUCTOR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          export ARCHITECT_KEYSTORE="$RUNNER_TEMP/upload.jks"
-          printf '%s' "$KS" | base64 -d > "$ARCHITECT_KEYSTORE"
+          export CONDUCTOR_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KS" | base64 -d > "$CONDUCTOR_KEYSTORE"
           ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease bundleRelease
-          rm -f "$ARCHITECT_KEYSTORE"
+          rm -f "$CONDUCTOR_KEYSTORE"
           apk=$(find build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -1)
           [ -n "$apk" ] || { echo "::error::No signed APK was produced"; exit 1; }
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | head -3
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' build.gradle.kts)
-          cp "$apk" "$RUNNER_TEMP/Architect-Android-$version.apk"
-          echo "APK=$RUNNER_TEMP/Architect-Android-$version.apk" >> "$GITHUB_ENV"
-          echo "APK_NAME=Architect-Android-$version.apk" >> "$GITHUB_ENV"
+          cp "$apk" "$RUNNER_TEMP/Conductor-Android-$version.apk"
+          echo "APK=$RUNNER_TEMP/Conductor-Android-$version.apk" >> "$GITHUB_ENV"
+          echo "APK_NAME=Conductor-Android-$version.apk" >> "$GITHUB_ENV"
           # Google Play takes an Android App Bundle; the signed .aab is a build artifact, never committed.
           aab=$(find build/outputs/bundle/release -name '*.aab' | head -1)
           [ -n "$aab" ] || { echo "::error::No app bundle was produced"; exit 1; }
-          cp "$aab" "$RUNNER_TEMP/Architect-Android-$version.aab"
-          echo "AAB=$RUNNER_TEMP/Architect-Android-$version.aab" >> "$GITHUB_ENV"
+          cp "$aab" "$RUNNER_TEMP/Conductor-Android-$version.aab"
+          echo "AAB=$RUNNER_TEMP/Conductor-Android-$version.aab" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
-          name: architect-android-aab
+          name: conductor-android-aab
           path: ${{ env.AAB }}
           if-no-files-found: error
       - uses: actions/setup-node@v4

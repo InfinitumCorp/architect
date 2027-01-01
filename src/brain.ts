@@ -53,7 +53,7 @@ export interface ComposeResult {
   model?: string;
 }
 
-/** The model behind Architect. Swappable so tests (and on-prem #THRONE runs) can supply their own. */
+/** The model behind Conductor. Swappable so tests (and on-prem #THRONE runs) can supply their own. */
 export interface Brain {
   /** Model id, used for pricing. */
   readonly model: string;
@@ -118,9 +118,9 @@ export class AnthropicBrain implements Brain {
 
   constructor(opts: AnthropicBrainOptions = {}) {
     this._client = opts.client;
-    this.model = opts.model ?? process.env.ARCHITECT_MODEL ?? "claude-opus-5-5";
-    this.effort = opts.effort ?? (process.env.ARCHITECT_EFFORT as AnthropicBrainOptions["effort"]) ?? "high";
-    this.fallbacks = opts.fallbacks ?? process.env.ARCHITECT_FALLBACKS !== "off";
+    this.model = opts.model ?? process.env.CONDUCTOR_MODEL ?? "claude-opus-5-5";
+    this.effort = opts.effort ?? (process.env.CONDUCTOR_EFFORT as AnthropicBrainOptions["effort"]) ?? "high";
+    this.fallbacks = opts.fallbacks ?? process.env.CONDUCTOR_FALLBACKS !== "off";
   }
 
   /** Created on first use, so commands that never call the model work without credentials. */

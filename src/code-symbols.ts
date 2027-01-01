@@ -15,7 +15,7 @@ export interface CodeSymbol {
   line: number;
 }
 
-const SKIP = new Set([".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".gradle"]);
+const SKIP = new Set([".git", "node_modules", ".conductor", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".gradle"]);
 
 type Rule = [RegExp, CodeSymbol["kind"]];
 const JS: Rule[] = [

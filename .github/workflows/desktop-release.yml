@@ -1,4 +1,4 @@
-# Build Architect Desktop for Windows and publish it at https://rchtch.app/download.
+# Build Conductor Desktop for Windows and publish it at https://rchtch.app/download.
 # Manual only: Actions > Desktop release > Run workflow. Uses the CLOUDFLARE_API_TOKEN repo secret
 # (R2 write on this account) to put the zip in the architect-downloads bucket.
 name: Desktop release
@@ -39,7 +39,7 @@ jobs:
       - name: Publish to rchtch.app/download
         run: |
           version=$(node -p "require('./desktop/package.json').version")
-          file="Architect-Desktop-$version-win32-x64.zip"
+          file="Conductor-Desktop-$version-win32-x64.zip"
           npx wrangler r2 object put "architect-downloads/$file" --file "dist/$file" --content-type application/zip --remote
           echo "Published https://rchtch.app/download/$file" >> "$GITHUB_STEP_SUMMARY"
         env:

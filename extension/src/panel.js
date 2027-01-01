@@ -14,7 +14,7 @@ let timer = 0;
 // [HRVST] usage collection (official client, hrvst-usage.js), relayed through rchtch.app so the
 // extension's connect-src stays as it is. Event names and small props only; never goals or ids.
 let cidToken = "";
-const usage = globalThis.HRVSTUsage?.init({ app: "architect", endpoint: `${DEFAULT_BASE}/hrvst-usage`, token: () => cidToken || null });
+const usage = globalThis.HRVSTUsage?.init({ app: "conductor", endpoint: `${DEFAULT_BASE}/hrvst-usage`, token: () => cidToken || null });
 const track = (name, props) => {
   try {
     usage?.track(name, { surface: "chrome-extension", ...props });
@@ -105,7 +105,7 @@ function renderRuns(runs) {
   list.replaceChildren();
   if (!runs.length) return list.append(el("li", { className: "empty", textContent: "No runs yet." }));
   for (const run of runs) {
-    const open = el("a", { href: `${DEFAULT_BASE}/`, title: `Run ${run.id}: open in Architect`, target: "_blank", rel: "noopener", textContent: runLabel(run) });
+    const open = el("a", { href: `${DEFAULT_BASE}/`, title: `Run ${run.id}: open in Conductor`, target: "_blank", rel: "noopener", textContent: runLabel(run) });
     const meta = el("div", { className: "row small" },
       el("span", { className: `status ${planWaiting(run) ? "awaiting_approval" : run.status}`, textContent: planWaiting(run) ? "plan review" : run.status.replace(/_/g, " ") }),
       el("span", { className: "muted", textContent: new Date(run.updatedAt || run.createdAt).toLocaleString() }));
@@ -121,7 +121,7 @@ function renderRuns(runs) {
     }
     if (!FINAL.has(run.status)) {
       // Comments reach a performing run on its next turn, without stopping it.
-      const box = el("input", { className: "input", placeholder: "Comment for Architect" });
+      const box = el("input", { className: "input", placeholder: "Comment for Conductor" });
       const send = guard(async () => { await client.comment(run.id, box.value); track("do.post.runs.comments"); box.value = ""; await refresh(); });
       box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
       item.append(el("div", { className: "row" }, box, el("button", { className: "btn", type: "button", textContent: "Send", onclick: send })));

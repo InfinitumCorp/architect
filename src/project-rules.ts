@@ -12,14 +12,14 @@
  *   auto        globs set                        → the whole rule goes in when a file in play matches
  *   requested   a description, no globs          → listed by description; the agent reads it if relevant
  *   manual      neither                          → listed by name only; used when someone @-mentions it
- * `.architect/rules/` is read the same way (ARCHITECT's own name for the folder).
+ * `.conductor/rules/` is read the same way (CONDUCTOR's own name for the folder).
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { staysInside } from "./fs-safe.js";
 import { isIgnored, parseIgnore } from "./ignore.js";
 
-export const RULE_DIRS = [".cursor/rules", ".architect/rules"];
+export const RULE_DIRS = [".cursor/rules", ".conductor/rules", ".architect/rules"];
 
 export interface ProjectRule {
   path: string;

@@ -94,7 +94,7 @@ describe("scheduler tick", () => {
     const make = (name: string) => validateSchedule({ name, score: "s", everyMinutes: 5 });
     await store.upsert(make("fires"));
     await store.upsert({ ...make("doomed"), enabled: false });
-    const architect = {
+    const conductor = {
       isActive: () => false,
       prepare: async () => {
         await store.remove("doomed");
@@ -104,7 +104,7 @@ describe("scheduler tick", () => {
       perform: async () => {},
     };
     const library = { get: async () => ({ score: {} }) };
-    const scheduler = new Scheduler(architect as never, library as never, store, () => {});
+    const scheduler = new Scheduler(conductor as never, library as never, store, () => {});
     expect(await scheduler.tick()).toEqual(["run_1"]);
     const after = await store.list();
     expect(after.map((s) => s.name).sort()).toEqual(["added", "fires"]);

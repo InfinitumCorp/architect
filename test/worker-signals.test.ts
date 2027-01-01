@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
 import { ScriptedBrain } from "./helpers.js";
@@ -27,16 +27,16 @@ const draft: ScoreDraft = {
 };
 
 let dir: string;
-let arch: Architect;
+let arch: ConductorEngine;
 let env: Env;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-worker-signals-"));
-  arch = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-worker-signals-"));
+  arch = new ConductorEngine({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
   vi.spyOn(arch, "perform").mockImplementation(async (run) => run);
-  env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
+  env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off" } as unknown as Env;
   const conductor = new Conductor({ storage: { setAlarm: async () => {} } } as never, env);
-  (conductor as unknown as { architect: Architect }).architect = arch;
+  (conductor as unknown as { conductor: ConductorEngine }).conductor = arch;
   env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
   // Workers-only comparison used by the machine token check.
   Object.assign(crypto.subtle, {
@@ -73,25 +73,25 @@ describe("hosted Worker signals", () => {
   });
 
   it("is closed to guests", async () => {
-    const res = await signal("spectre", { type: "renewal_risk" }, { "x-architect-guest": "0b8f2a52-7c3e-4a1e-9b0a-1f4d6c2e9a11" });
+    const res = await signal("spectre", { type: "renewal_risk" }, { "x-conductor-guest": "0b8f2a52-7c3e-4a1e-9b0a-1f4d6c2e9a11" });
     expect(res.status).toBe(401);
     expect(await arch.store.list(10)).toEqual([]);
   });
 
-  it("uses the rules in ARCHITECT_TRIGGERS instead of the defaults", async () => {
-    env.ARCHITECT_TRIGGERS = JSON.stringify([{ product: "shop", type: "*", goal: "Restock {{payload.item}}" }]);
+  it("uses the rules in CONDUCTOR_TRIGGERS instead of the defaults", async () => {
+    env.CONDUCTOR_TRIGGERS = JSON.stringify([{ product: "shop", type: "*", goal: "Restock {{payload.item}}" }]);
     const out = (await (await signal("shop", { type: "low", payload: { item: "paper" } })).json()) as { runId: string };
     expect((await arch.store.load(out.runId)).score.goal).toBe("Restock paper");
     expect(await (await signal("spectre", { type: "renewal_risk" })).json()).toMatchObject({ started: false });
   });
 
-  it("starts nothing when ARCHITECT_TRIGGERS cannot be read", async () => {
+  it("starts nothing when CONDUCTOR_TRIGGERS cannot be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const bad of ["not json", "{}", JSON.stringify([{ product: "spectre", type: "*", goal: "g", permissions: ["root"] }])]) {
-      env.ARCHITECT_TRIGGERS = bad;
+      env.CONDUCTOR_TRIGGERS = bad;
       const res = await signal("spectre", { type: "renewal_risk" });
       expect(res.status).toBe(500);
-      expect(await res.text()).toContain("ARCHITECT_TRIGGERS");
+      expect(await res.text()).toContain("CONDUCTOR_TRIGGERS");
     }
     expect(await arch.store.list(10)).toEqual([]);
   });

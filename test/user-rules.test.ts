@@ -3,10 +3,10 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { Brain, TurnRequest } from "../src/brain.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { USER_RULES_MAX, UserRulesError, UserRulesStore, userRulesPrompt, withUserRules } from "../src/user-rules.js";
 
 let dir: string;
@@ -76,8 +76,8 @@ describe("user rules over HTTP", () => {
     const ws = path.join(dir, "ws");
     await import("node:fs/promises").then((fs) => fs.mkdir(ws, { recursive: true }));
     await writeFile(path.join(ws, "a.ts"), "export const a = 1;\n");
-    const architect = new Architect({ brain, instruments: [new WorkspaceInstrument(ws)], dataDir: path.join(dir, "data"), userRules: new UserRulesStore(path.join(dir, "data")) });
-    server = createArchitectServer({ architect, token: "t", workspace: ws });
+    const conductor = new Conductor({ brain, instruments: [new WorkspaceInstrument(ws)], dataDir: path.join(dir, "data"), userRules: new UserRulesStore(path.join(dir, "data")) });
+    server = createConductorServer({ conductor, token: "t", workspace: ws });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

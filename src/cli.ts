@@ -1,10 +1,11 @@
 #!/usr/bin/env node
+import "./legacy-env.js";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import path from "node:path";
 import { chat, ignoreDataDir, MODES, type ModeKey } from "./chat.js";
 import { SCALVS_AGENTS } from "./scalvs.js";
-import { createArchitect } from "./index.js";
+import { createConductor } from "./index.js";
 import { WorkspaceInstrument } from "./instruments/workspace.js";
 import { PlaywrightMcpInstrument } from "./instruments/playwright-mcp.js";
 import { formatResults, installGitSecretsHooks, runSafetyChecks } from "./safety/scanners.js";
@@ -19,7 +20,7 @@ import {
   readJsonl,
   runEval,
 } from "./evals/humaneval.js";
-import { createArchitectServer } from "./server.js";
+import { createConductorServer } from "./server.js";
 import { readFile } from "node:fs/promises";
 import { TriggerRouter } from "./triggers.js";
 import { ScoreLibrary } from "./library.js";
@@ -33,75 +34,75 @@ import { hookStatus, trustHooks, untrustHooks } from "./project-hooks.js";
 import { loadFolderEnv } from "./folder-env.js";
 import { PERMISSIONS, type ApprovalHandler, type Autonomy, type Run, type RunEvent } from "./types.js";
 
-const HELP = `:\\ARCHITECT\\™ — the coding agent.
+const HELP = `/CNDCTR/™ — the coding agent.
 
 Usage
-  architect                           Start a coding session in this folder (like Claude Code)
-  architect "<task>"                  Start a session with a first task, e.g. architect "fix the failing test"
-  architect run "<goal>" [options]    Plan the task, carry it out, verify the result
-  architect compose "<goal>" [opts]   Plan and print the plan without carrying it out
-  architect recover <runId>           Resume a failed or handed-off run
-  architect encore <runId> -i k=v ... Rerun a plan with new inputs
-  architect runs                      List recent runs
-  architect show <runId>              Print a run as JSON
-  architect walkthrough <runId>       Print the run's step-by-step walkthrough (markdown)
-  architect receipts [--verify]       Proof Receipts™: show the tamper-evident chain of verified
+  conductor                           Start a coding session in this folder (like Claude Code)
+  conductor "<task>"                  Start a session with a first task, e.g. conductor "fix the failing test"
+  conductor run "<goal>" [options]    Plan the task, carry it out, verify the result
+  conductor compose "<goal>" [opts]   Plan and print the plan without carrying it out
+  conductor recover <runId>           Resume a failed or handed-off run
+  conductor encore <runId> -i k=v ... Rerun a plan with new inputs
+  conductor runs                      List recent runs
+  conductor show <runId>              Print a run as JSON
+  conductor walkthrough <runId>       Print the run's step-by-step walkthrough (markdown)
+  conductor receipts [--verify]       Proof Receipts™: show the tamper-evident chain of verified
                                       outcomes; --verify re-walks every hash and reports any break
-  architect serve [--port 7337]       Start the API, triggers, schedules and the app
-  architect models                    Show the automatic model routing table and check each model
-  architect models detect [--apply]   Scan this machine and environment for LLM providers (Ollama,
+  conductor serve [--port 7337]       Start the API, triggers, schedules and the app
+  conductor models                    Show the automatic model routing table and check each model
+  conductor models detect [--apply]   Scan this machine and environment for LLM providers (Ollama,
                                       LM Studio, vLLM, cloud keys), probe them, and with --apply
                                       adopt what answers into the routing fallback chain
-  architect mcp                       MCP server (stdio) for Claude Code, Cursor and other agents;
-                                      talks to \`serve\` at ARCHITECT_URL. Approvals stay with people.
-  architect openclaw [-w <workspace>] [--server <url>]
-                                      Make Architect the coding agent of your OpenClaw assistant: installs
-                                      the "architect" skill and MCP server. See docs/openclaw.md.
-  architect hooks [list|trust|untrust] [-w <folder>]
+  conductor mcp                       MCP server (stdio) for Claude Code, Cursor and other agents;
+                                      talks to \`serve\` at CONDUCTOR_URL. Approvals stay with people.
+  conductor openclaw [-w <workspace>] [--server <url>]
+                                      Make Conductor the coding agent of your OpenClaw assistant: installs
+                                      the "conductor" skill and MCP server. See docs/openclaw.md.
+  conductor hooks [list|trust|untrust] [-w <folder>]
                                       A project's hooks run only after you trust the file (and again
                                       after it changes).
-  architect scan [dir] [--only ids] [--install-hooks]
+  conductor scan [dir] [--only ids] [--install-hooks]
                                       Safety checks with the scanners installed here (osv-scanner,
                                       git-secrets, SkillSpector, garak). See docs/safety-scanning.md.
-  architect eval <tasks.jsonl> [--samples n] [--completions file.jsonl]
+  conductor eval <tasks.jsonl> [--samples n] [--completions file.jsonl]
                                       Score code-writing ability on HumanEval-format tasks, running
                                       the model's code only inside the sandbox. See docs/evals.md.
 
 Saved plans (reusable workflows)
-  architect save <runId> <name>       Save a run's plan to the library
-  architect scores                    List saved plans
-  architect play <name> -i k=v ...    Run a saved plan with inputs
-  architect export <name>             Print a Marketplace package (JSON) for a saved plan
-  architect import <file.json>        Install a plan package
+  conductor save <runId> <name>       Save a run's plan to the library
+  conductor scores                    List saved plans
+  conductor play <name> -i k=v ...    Run a saved plan with inputs
+  conductor export <name>             Print a Marketplace package (JSON) for a saved plan
+  conductor import <file.json>        Install a plan package
 
 Autopilot schedules (run by \`serve\`)
-  architect schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd] [-p perm]
+  conductor schedule add <name> --score <saved> (--every <min> | --daily HH:MM) [-i k=v] [--budget usd] [-p perm]
                                       [--from HH:MM --to HH:MM] [--days mon,wed,…]   office hours
-  architect schedule list
-  architect schedule remove <name>
+  conductor schedule list
+  conductor schedule remove <name>
 
 Options
   -a, --autonomy <level>     rehearsal | accompaniment (default) | autopilot
   -u, --url <url>            Start URL for the browser
   -i, --input k=v            Plan input (repeatable)
   -p, --permit <perm>        Limit permissions of run, compose, play, encore, schedule add (repeatable): ${PERMISSIONS.join(", ")}
-  -w, --workspace <dir>      Folder Architect works in (session: this folder; run/serve: .architect/workspace)
+  -w, --workspace <dir>      Folder Conductor works in (session: this folder; run/serve: .conductor/workspace)
   -m, --mode <mode>          Session mode: ask (default) | plan | auto | rehearse
       --headed               Show the browser window
       --state <file>         Playwright storage state to reuse a session you signed in to yourself
       --allow-host <host>    Restrict the browser to these hosts (repeatable)
   -b, --budget <usd>         Spending limit for the run; it hands off instead of going over
-      --data <dir>           Data directory (default: .architect)
+      --data <dir>           Data directory (default: .conductor)
       --geo / --no-geo       Save geo routing on or off (default off)
       --json                 Print the final run as JSON
 
 Environment
   OMNIROUTE_URL        default http://localhost:20128/v1 (open-weight models, model "auto")
   OMNIROUTE_API_KEY    OmniRoute key           CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN, GROQ_API_KEY  backups
-  ARCHITECT_EFFORT        default high
-  ARCHITECT_API_TOKEN     bearer token for \`serve\`    ARCHITECT_PRODUCT_<KEY>_URL / _TOKEN  ecosystem products
-  ARCHITECT_SANDBOX       auto | required | off       ARCHITECT_EXECPOLICY  command policy file (JSON)
-  ARCHITECT_ISOLATION     per-run: one folder per run  ARCHITECT_BROWSER_BACKEND  builtin | playwright-mcp
+  CONDUCTOR_EFFORT        default high
+  CONDUCTOR_API_TOKEN     bearer token for \`serve\`    CONDUCTOR_PRODUCT_<KEY>_URL / _TOKEN  ecosystem products
+  CONDUCTOR_SANDBOX       auto | required | off       CONDUCTOR_EXECPOLICY  command policy file (JSON)
+  CONDUCTOR_ISOLATION     per-run: one folder per run  CONDUCTOR_BROWSER_BACKEND  builtin | playwright-mcp
   INFINITUM_GEO_ENABLED   geo notes for hosts (default off). Overrides the saved switch.
   INFINITUM_GEO_DIR       directory with geoip.dat and geosite.dat (default data/geo)`;
 
@@ -180,7 +181,7 @@ function cliApprovals(): ApprovalHandler {
 }
 
 async function main() {
-  // Pick up OMNIROUTE_*, ARCHITECT_* and provider keys from a local .env (gitignored). Real env vars win.
+  // Pick up OMNIROUTE_*, CONDUCTOR_* and provider keys from a local .env (gitignored). Real env vars win.
   // It may come with a cloned repo, so it cannot loosen protections; see folder-env.ts.
   const ignored = loadFolderEnv();
   if (ignored.length) console.warn(`Ignored from .env: ${ignored.join(", ")} (set these in your shell if you mean them).`);
@@ -221,7 +222,7 @@ async function main() {
   const [command, ...rest] = positionals;
   if (values.geo && values["no-geo"]) throw new Error("pass only one of --geo or --no-geo");
   if (values.geo || values["no-geo"]) {
-    const dataDir = path.resolve(values.data ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+    const dataDir = path.resolve(values.data ?? process.env.CONDUCTOR_DATA_DIR ?? ".conductor");
     await writeGeoSettings(path.join(dataDir, "settings.json"), values.geo === true);
     if (!command) { console.log(`Geo routing ${values.geo ? "on" : "off"}.`); return; }
   }
@@ -243,32 +244,32 @@ async function main() {
     return;
   }
   if (command === "openclaw") {
-    const { installOpenClaw, DEFAULT_ARCHITECT_URL } = await import("./openclaw-skill.js");
+    const { installOpenClaw, DEFAULT_CONDUCTOR_URL } = await import("./openclaw-skill.js");
     const { fileURLToPath } = await import("node:url");
-    const url = values.server ?? process.env.ARCHITECT_URL ?? DEFAULT_ARCHITECT_URL;
+    const url = values.server ?? process.env.CONDUCTOR_URL ?? DEFAULT_CONDUCTOR_URL;
     const r = await installOpenClaw({
       workspace: values.workspace,
       cli: fileURLToPath(import.meta.url),
       url,
-      token: process.env.ARCHITECT_API_TOKEN || undefined,
+      token: process.env.CONDUCTOR_API_TOKEN || undefined,
     });
     console.log(`${C.green}✓${C.off} Skill installed: ${r.skill}`);
-    if (r.mcp.status === "added") console.log(`${C.green}✓${C.off} MCP server "architect" added to OpenClaw (Architect server: ${url})`);
+    if (r.mcp.status === "added") console.log(`${C.green}✓${C.off} MCP server "conductor" added to OpenClaw (Conductor server: ${url})`);
     else {
       console.log(`${C.yellow}!${C.off} ${r.mcp.status === "no-openclaw" ? "The openclaw CLI was not found." : `openclaw mcp add failed${r.mcp.detail ? `: ${r.mcp.detail}` : "."} Stop the OpenClaw Gateway first, then retry.`}`);
       console.log(`  Register the MCP server yourself with:
   ${r.mcp.command}`);
     }
     console.log(`
-Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace <project folder>${C.off}, then restart the OpenClaw Gateway`);
-    console.log(`and ask your assistant for coding work ("fix the failing test"). Check with: openclaw skills check · openclaw mcp doctor architect --probe`);
+Next: start Conductor on the project, e.g. ${C.bold}conductor serve --workspace <project folder>${C.off}, then restart the OpenClaw Gateway`);
+    console.log(`and ask your assistant for coding work ("fix the failing test"). Check with: openclaw skills check · openclaw mcp doctor conductor --probe`);
     return;
   }
 
   if (command === "hooks") {
     const dir = path.resolve(values.workspace ?? ".");
     const action = rest[0] ?? "list";
-    if (!["list", "trust", "untrust"].includes(action)) throw new Error("use: architect hooks [list|trust|untrust] [-w <folder>]");
+    if (!["list", "trust", "untrust"].includes(action)) throw new Error("use: conductor hooks [list|trust|untrust] [-w <folder>]");
     if (action === "untrust") {
       await untrustHooks(dir);
       console.log(`Hooks in ${dir} are no longer trusted.`);
@@ -279,12 +280,12 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     console.log(`${C.bold}${status.file}${C.off} ${status.trusted ? `${C.green}trusted${C.off}` : `${C.yellow}not trusted${C.off}`}`);
     // JSON quoting keeps control characters in a command from rewriting what the person reads.
     for (const h of status.commands) console.log(`  ${h.event}: ${JSON.stringify(h.command)}`);
-    if (!status.trusted) console.log(`Read the commands (and any scripts they call), then: architect hooks trust -w "${dir}"`);
+    if (!status.trusted) console.log(`Read the commands (and any scripts they call), then: conductor hooks trust -w "${dir}"`);
     return;
   }
 
   if (command === "agents") {
-    console.log(`${C.bold}SCALVS agents${C.off} ${C.dim}— staff a task with a persona (architect run with /agent, or the app's Agents view)${C.off}\n`);
+    console.log(`${C.bold}SCALVS agents${C.off} ${C.dim}— staff a task with a persona (conductor run with /agent, or the app's Agents view)${C.off}\n`);
     for (const a of SCALVS_AGENTS) {
       console.log(`  ${C.bold}${a.name.padEnd(12)}${C.off} ${C.dim}${a.id}${C.off}`);
       console.log(`    ${a.tagline}`);
@@ -335,7 +336,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     const sampler = values.completions
       ? fileSampler(await readJsonl(values.completions, CompletionSchema))
       : brainSampler(brain!);
-    // Model-written code runs only inside the OS sandbox, whatever ARCHITECT_SANDBOX says.
+    // Model-written code runs only inside the OS sandbox, whatever CONDUCTOR_SANDBOX says.
     const sandbox = await sandboxFor("required");
     const report = await runEval({
       tasks,
@@ -349,9 +350,9 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     return;
   }
 
-  const browserBackend = process.env.ARCHITECT_BROWSER_BACKEND ?? "builtin";
+  const browserBackend = process.env.CONDUCTOR_BROWSER_BACKEND ?? "builtin";
   if (!["builtin", "playwright-mcp"].includes(browserBackend)) {
-    throw new Error(`ARCHITECT_BROWSER_BACKEND must be builtin or playwright-mcp, got "${browserBackend}"`);
+    throw new Error(`CONDUCTOR_BROWSER_BACKEND must be builtin or playwright-mcp, got "${browserBackend}"`);
   }
   const browserOpts = { headless: !values.headed, storageStatePath: values.state, allowedHosts: values["allow-host"] };
   const browserInstrument =
@@ -360,9 +361,9 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
   const sessionMode = (values.mode ?? "ask") as ModeKey;
   if (session && !(sessionMode in MODES)) throw new Error(`--mode must be one of ${Object.keys(MODES).join(", ")}`);
   const folder = path.resolve(values.workspace ?? ".");
-  if (session) await ignoreDataDir(path.resolve(values.data ?? ".architect"));
+  if (session) await ignoreDataDir(path.resolve(values.data ?? ".conductor"));
 
-  const architect = createArchitect({
+  const conductor = createConductor({
     dataDir: values.data,
     // A session works in the project folder itself, like Claude Code; run/serve keep their own workspace.
     workspace: session ? folder : values.workspace,
@@ -371,29 +372,29 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     browserInstrument,
     approvalHandler: command === "serve" ? undefined : cliApprovals(),
   });
-  if (command !== "serve" && !values.json) architect.on("event", printEvent);
-  const router = architect.brain instanceof RouterBrain ? architect.brain : undefined;
+  if (command !== "serve" && !values.json) conductor.on("event", printEvent);
+  const router = conductor.brain instanceof RouterBrain ? conductor.brain : undefined;
   if (router && command !== "serve" && !values.json) {
     router.onRoute = (d) => {
       const skipped = d.failures.length ? ` ${C.yellow}(after ${d.failures.map((f) => f.id).join(", ")} failed)${C.off}` : "";
       console.log(`${C.dim}  ⇢ ${d.task} → ${d.used} [${d.tier}]${C.off}${skipped}`);
     };
   }
-  const library = new ScoreLibrary(path.join(architect.store.root, "scores"), new AtRest());
-  const schedules = new ScheduleStore(architect.store.root, new AtRest());
+  const library = new ScoreLibrary(path.join(conductor.store.root, "scores"), new AtRest());
+  const schedules = new ScheduleStore(conductor.store.root, new AtRest());
 
   const finish = async (run: Run) => {
-    await architect.dispose();
+    await conductor.dispose();
     if (values.json) console.log(JSON.stringify(run, null, 2));
-    else console.log(`\n${C.dim}run ${run.id} · ${run.status}${run.error ? ` · ${run.error}` : ""} · ${path.join(architect.store.runDir(run.id))}${C.off}`);
+    else console.log(`\n${C.dim}run ${run.id} · ${run.status}${run.error ? ` · ${run.error}` : ""} · ${path.join(conductor.store.runDir(run.id))}${C.off}`);
     process.exitCode = run.status === "succeeded" || run.status === "rehearsed" ? 0 : 1;
   };
 
   if (session) {
     try {
-      await chat({ architect, folder, initial: positionals.join(" ").trim() || undefined, mode: sessionMode, budgetUsd });
+      await chat({ conductor, folder, initial: positionals.join(" ").trim() || undefined, mode: sessionMode, budgetUsd });
     } finally {
-      await architect.dispose();
+      await conductor.dispose();
     }
     return;
   }
@@ -401,25 +402,25 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
   switch (command) {
     case "run": {
       const goal = rest.join(" ").trim();
-      if (!goal) throw new Error('give a goal: architect run "…"');
-      return finish(await architect.run(goal, { autonomy, inputs, startUrl: values.url, permissions: permit, budgetUsd }));
+      if (!goal) throw new Error('give a goal: conductor run "…"');
+      return finish(await conductor.run(goal, { autonomy, inputs, startUrl: values.url, permissions: permit, budgetUsd }));
     }
     case "compose": {
       const goal = rest.join(" ").trim();
-      const score = await architect.compose(goal, { inputs, startUrl: values.url, permissions: permit });
+      const score = await conductor.compose(goal, { inputs, startUrl: values.url, permissions: permit });
       console.log(JSON.stringify(score, null, 2));
-      const est = architect.estimate(score);
+      const est = conductor.estimate(score);
       console.error(`${C.dim}estimate to perform: $${est.lowUsd.toFixed(2)}–$${est.highUsd.toFixed(2)}${C.off}`);
-      return architect.dispose();
+      return conductor.dispose();
     }
     case "recover":
-      return finish(await architect.recover(required(rest[0], "runId"), { budgetUsd }));
+      return finish(await conductor.recover(required(rest[0], "runId"), { budgetUsd }));
     case "encore":
       return finish(
-        await architect.encore(required(rest[0], "runId"), inputs, values.autonomy ? autonomy : undefined, budgetUsd, permit),
+        await conductor.encore(required(rest[0], "runId"), inputs, values.autonomy ? autonomy : undefined, budgetUsd, permit),
       );
     case "save": {
-      const run = await architect.store.load(required(rest[0], "runId"));
+      const run = await conductor.store.load(required(rest[0], "runId"));
       const saved = await library.save(required(rest[1], "name"), run.score);
       console.log(`Saved "${saved.name}"${saved.inputs.length ? ` (inputs: ${saved.inputs.join(", ")})` : ""}`);
       return;
@@ -432,8 +433,8 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
     }
     case "play": {
       const saved = await library.get(required(rest[0], "name"));
-      const run = await architect.prepare(saved.score, { inputs, autonomy, budgetUsd, permissions: permit, source: `score:${saved.name}` });
-      return finish(await architect.perform(run));
+      const run = await conductor.prepare(saved.score, { inputs, autonomy, budgetUsd, permissions: permit, source: `score:${saved.name}` });
+      return finish(await conductor.perform(run));
     }
     case "export": {
       const { savedAt: _s, inputs: _i, ...pkg } = await library.get(required(rest[0], "name"));
@@ -482,15 +483,15 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
         });
         await library.get(s.score);
         await schedules.upsert(s);
-        console.log(`Scheduled "${s.name}". It runs while \`architect serve\` is running.`);
+        console.log(`Scheduled "${s.name}". It runs while \`conductor serve\` is running.`);
         return;
       }
-      throw new Error("usage: architect schedule add|list|remove");
+      throw new Error("usage: conductor schedule add|list|remove");
     }
     case "models": {
       if (rest[0] === "detect") {
         const { detectProviders, reportToProviderEntries, writeDetectedCacheSync } = await import("./brains/detect.js");
-        const dataDir = path.resolve(values.data ?? process.env.ARCHITECT_DATA_DIR ?? ".architect");
+        const dataDir = path.resolve(values.data ?? process.env.CONDUCTOR_DATA_DIR ?? ".conductor");
         if (!values.json) console.log(`${C.dim}Scanning loopback ports 11434 · 1234 · 8080 · 8000 and the environment for LLM providers…${C.off}`);
         const report = await detectProviders();
         if (values.json) {
@@ -515,7 +516,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           const adoptable = entries.filter((e) => e.smart);
           writeDetectedCacheSync(dataDir, adoptable);
           console.log(
-            `${C.green}✓${C.off} Adopted ${adoptable.length} detected provider(s) into ${path.join(dataDir, "detected-models.json")} — they join the routing fallback chain behind your configured models. Re-run \`architect models\` to see them.`,
+            `${C.green}✓${C.off} Adopted ${adoptable.length} detected provider(s) into ${path.join(dataDir, "detected-models.json")} — they join the routing fallback chain behind your configured models. Re-run \`conductor models\` to see them.`,
           );
         } else if (!values.json && report.found.some((d) => !d.note)) {
           console.log(`${C.dim}Nothing was written. Re-run with --apply to adopt what answered.${C.off}`);
@@ -523,7 +524,7 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
         return;
       }
       if (!router) {
-        console.log(`single model: ${architect.brain.model} (set OMNIROUTE_URL or add architect.models.json to route automatically)`);
+        console.log(`single model: ${conductor.brain.model} (set OMNIROUTE_URL or add conductor.models.json to route automatically)`);
         return;
       }
       const p = router.policy;
@@ -538,22 +539,22 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
       return;
     }
     case "runs": {
-      for (const r of await architect.store.list()) {
+      for (const r of await conductor.store.list()) {
         console.log(`${r.id}  ${r.status.padEnd(17)} ${r.autonomy.padEnd(13)} ${r.createdAt}  ${r.score.goal.slice(0, 70)}`);
       }
       return;
     }
     case "show":
-      console.log(JSON.stringify(await architect.store.load(required(rest[0], "runId")), null, 2));
+      console.log(JSON.stringify(await conductor.store.load(required(rest[0], "runId")), null, 2));
       return;
     case "walkthrough": {
       const { walkthrough } = await import("./agentic.js");
-      console.log(walkthrough(await architect.store.load(required(rest[0], "runId"))));
-      return architect.dispose();
+      console.log(walkthrough(await conductor.store.load(required(rest[0], "runId"))));
+      return conductor.dispose();
     }
     case "receipts": {
       const { ReceiptLedger, receiptMarkdown } = await import("./receipts.js");
-      const ledger = new ReceiptLedger(architect.store.root, new AtRest());
+      const ledger = new ReceiptLedger(conductor.store.root, new AtRest());
       if (values["verify"]) {
         const result = await ledger.verify();
         if (result.ok) {
@@ -562,19 +563,19 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
           console.log(`${C.red}✗ chain broken at link ${result.brokenAt}${C.off}: ${result.reason}`);
           process.exitCode = 1;
         }
-        return architect.dispose();
+        return conductor.dispose();
       }
       const chain = await ledger.all();
       if (!chain.length) {
-        console.log("No receipts yet. Every run Architect verifies seals one here automatically.");
-        return architect.dispose();
+        console.log("No receipts yet. Every run Conductor verifies seals one here automatically.");
+        return conductor.dispose();
       }
       const single = rest[0];
       if (single) {
         const link = chain.find((l) => l.runId === single || String(l.n) === single);
         if (!link) throw new Error(`no receipt for "${single}"`);
         console.log(receiptMarkdown(link));
-        return architect.dispose();
+        return conductor.dispose();
       }
       console.log(`${C.bold}Proof Receipts™${C.off} ${C.dim}— tamper-evident chain of verified outcomes · check with --verify${C.off}\n`);
       let prevOk: string | undefined;
@@ -586,16 +587,16 @@ Next: start Architect on the project, e.g. ${C.bold}architect serve --workspace 
         console.log(`       ${C.dim}${l.runId} · ${l.at} · ${l.hash.slice(0, 16)}… (${linked})${C.off}`);
         prevOk = l.hash;
       }
-      return architect.dispose();
+      return conductor.dispose();
     }
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 7337);
-      const token = process.env.ARCHITECT_API_TOKEN;
-      const triggers = await TriggerRouter.fromFile(path.resolve("architect.triggers.json"));
-      createArchitectServer({ architect, token, triggers, library, schedules }).listen(port, () => {
-        new Scheduler(architect, library, schedules).start();
-        console.log(`:\\ARCHITECT\\ listening on http://localhost:${port}  (app at /)`);
-        if (!token) console.log(`${C.yellow}ARCHITECT_API_TOKEN is not set: the API is open to anyone using this computer. Set it to allow other machines.${C.off}`);
+      const token = process.env.CONDUCTOR_API_TOKEN;
+      const triggers = await TriggerRouter.fromFile(path.resolve("conductor.triggers.json"));
+      createConductorServer({ conductor, token, triggers, library, schedules }).listen(port, () => {
+        new Scheduler(conductor, library, schedules).start();
+        console.log(`/CNDCTR/ listening on http://localhost:${port}  (app at /)`);
+        if (!token) console.log(`${C.yellow}CONDUCTOR_API_TOKEN is not set: the API is open to anyone using this computer. Set it to allow other machines.${C.off}`);
       });
       return;
     }
@@ -610,6 +611,6 @@ function required(v: string | undefined, name: string): string {
 }
 
 main().catch((err) => {
-  console.error(`${C.red}architect:${C.off} ${err instanceof Error ? err.message : err}`);
+  console.error(`${C.red}conductor:${C.off} ${err instanceof Error ? err.message : err}`);
   process.exit(1);
 });

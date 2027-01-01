@@ -16,7 +16,7 @@
 
 ## Why the code lives under `src/` instead of a `third_party/` source directory
 
-The vendored TypeScript is *imported and shipped* by architect (it is compiled into `dist/` by
+The vendored TypeScript is *imported and shipped* by conductor (it is compiled into `dist/` by
 `tsc -p tsconfig.json`, whose `include` is `src`), so it sits under `src/crypto/inf512/`. The
 upstream documentation files live here in `third_party/`. The upstream crate itself has no
 runtime dependencies — its only import is `node:crypto` / the WebCrypto global — so no lockfile

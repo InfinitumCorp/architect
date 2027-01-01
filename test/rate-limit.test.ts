@@ -3,13 +3,13 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { FixedWindowRateLimiter, apiRateLimitFromEnv } from "../src/rate-limit.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 // These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
-process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+process.env.CONDUCTOR_REQUIRE_SIGNIN = "1";
 
 describe("FixedWindowRateLimiter", () => {
   it("allows the limit per window, then refuses with a retry time", () => {
@@ -66,9 +66,9 @@ describe("/v1 rate limit on the server", () => {
   let base: string;
 
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-rate-"));
-    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t", apiRateLimitPerMin: 3 });
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-rate-"));
+    const conductor = new Conductor({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t", apiRateLimitPerMin: 3 });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });
@@ -100,9 +100,9 @@ describe("/api/labyrinth rate limit on the server", () => {
   let base: string;
 
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-lbrnth-rate-"));
-    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t", apiRateLimitPerMin: 2 });
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-lbrnth-rate-"));
+    const conductor = new Conductor({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t", apiRateLimitPerMin: 2 });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

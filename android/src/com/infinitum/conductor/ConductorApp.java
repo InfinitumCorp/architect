@@ -1,4 +1,4 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 import android.app.Application;
 
@@ -16,7 +16,7 @@ import java.util.EnumSet;
  * IP address, city, DMA, latitude/longitude and advertising IDs off; remote config off; US region.
  * Only the public API key ships in the app ({@link AmplitudeConfig}).
  */
-public final class ArchitectApp extends Application {
+public final class ConductorApp extends Application {
     private static Amplitude amplitude;
 
     @Override

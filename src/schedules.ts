@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { Architect } from "./architect.js";
+import type { Conductor } from "./conductor.js";
 import { readSealedText, writeSealedText, type AtRest } from "./crypto/atrest.js";
 import type { ScoreLibrary } from "./library.js";
 import { withFileLock } from "./fs-safe.js";
@@ -214,18 +214,18 @@ export class ScheduleStore {
   }
 }
 
-/** Ticks inside `architect serve` (or the hosted Worker's alarm) and starts due schedules. Never overlaps runs of the same schedule. */
+/** Ticks inside `conductor serve` (or the hosted Worker's alarm) and starts due schedules. Never overlaps runs of the same schedule. */
 export class Scheduler {
   private timer?: NodeJS.Timeout;
   private ticking = false;
 
   constructor(
-    private architect: Architect,
+    private conductor: Conductor,
     private library: ScoreLibrary,
     private store: ScheduleStore,
-    private log: (msg: string) => void = (m) => console.log(`[architect schedule] ${m}`),
+    private log: (msg: string) => void = (m) => console.log(`[conductor schedule] ${m}`),
     /** How a due run is performed; it must not block the tick. */
-    private launch: (run: Run) => void = (run) => void architect.perform(run).catch((err) => this.log(`${run.id} failed: ${err}`)),
+    private launch: (run: Run) => void = (run) => void conductor.perform(run).catch((err) => this.log(`${run.id} failed: ${err}`)),
   ) {}
 
   start(intervalMs = 30_000) {
@@ -248,10 +248,10 @@ export class Scheduler {
       const all = await this.store.list();
       for (const s of all) {
         if (!isDue(s, at)) continue;
-        if (s.lastRunId && this.architect.isActive(s.lastRunId)) continue;
+        if (s.lastRunId && this.conductor.isActive(s.lastRunId)) continue;
         try {
           const saved = await this.library.get(s.score);
-          const run = await this.architect.prepare(saved.score, {
+          const run = await this.conductor.prepare(saved.score, {
             inputs: s.inputs,
             autonomy: s.autonomy,
             budgetUsd: s.budgetUsd,

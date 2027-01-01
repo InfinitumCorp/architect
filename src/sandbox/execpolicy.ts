@@ -4,7 +4,7 @@
  * The design follows the idea behind openai/codex `execpolicy` (Apache-2.0): rules are prefix
  * patterns over a command's argv, each with a decision, and when a shell line holds several
  * commands the strictest decision wins. No code was taken from that project; this is a small
- * TypeScript rewrite of the idea for Architect's gate.
+ * TypeScript rewrite of the idea for Conductor's gate.
  *
  *   allow    – runs inside the sandbox like any routine write
  *   approve  – treated as irreversible: pauses for a person (or needs standing.irreversible)
@@ -52,7 +52,7 @@ const r = (pattern: PatternToken[], decision: CommandDecision, justification: st
   justification,
 });
 
-/** The rules Architect ships with. A policy file adds to these; it cannot remove a deny. */
+/** The rules Conductor ships with. A policy file adds to these; it cannot remove a deny. */
 export const DEFAULT_RULES: CommandRule[] = [
   // Never: privilege, whole-disk and machine-state commands.
   r([["sudo", "su", "doas", "runas"]], "deny", "commands run as the workspace user only"),
@@ -122,9 +122,9 @@ export function loadPolicyFile(file: string): CommandPolicy {
   return policyFrom(JSON.parse(readFileSync(file, "utf8")));
 }
 
-/** The policy from ARCHITECT_EXECPOLICY (a JSON file), or the defaults. */
+/** The policy from CONDUCTOR_EXECPOLICY (a JSON file), or the defaults. */
 export function policyFromEnv(env: NodeJS.ProcessEnv = process.env): CommandPolicy {
-  return env.ARCHITECT_EXECPOLICY ? loadPolicyFile(env.ARCHITECT_EXECPOLICY) : DEFAULT_POLICY;
+  return env.CONDUCTOR_EXECPOLICY ? loadPolicyFile(env.CONDUCTOR_EXECPOLICY) : DEFAULT_POLICY;
 }
 
 // ───────────────────────────── Parsing ─────────────────────────────

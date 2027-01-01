@@ -1,6 +1,6 @@
 /**
  * Project slash commands, like Cursor's `.cursor/commands/*.md` (and Claude Code's custom commands):
- * a Markdown file in `.architect/commands/` or `.cursor/commands/` becomes `/name` in any task for that
+ * a Markdown file in `.conductor/commands/` or `.cursor/commands/` becomes `/name` in any task for that
  * project. `/release 1.4.0` expands to the file's text; `$ARGUMENTS` in the file is replaced by what
  * follows the command, otherwise it is appended. They live with the repository, so a team shares them.
  *
@@ -12,8 +12,8 @@ import path from "node:path";
 import { RESERVED_SLUGS, slugify } from "./agent-skills.js";
 import { staysInside } from "./fs-safe.js";
 
-/** Searched in this order: Architect's own folder first. */
-export const COMMAND_DIRS = [".architect/commands", ".cursor/commands"];
+/** Searched in this order: Conductor's own folder first. */
+export const COMMAND_DIRS = [".conductor/commands", ".architect/commands", ".cursor/commands"];
 const MAX_BODY = 16_000;
 const MAX_COMMANDS = 200;
 

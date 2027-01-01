@@ -20,7 +20,7 @@ beforeAll(async () => {
   git("commit", "-qam", "change second line");
   await writeFile(path.join(dir, "a.txt"), "one\nTWO\nthree\n");
   await writeFile(path.join(dir, "new.txt"), "x");
-  await writeFile(path.join(dir, ".architectignore"), "secret.txt\n");
+  await writeFile(path.join(dir, ".conductorignore"), "secret.txt\n");
   await writeFile(path.join(dir, "secret.txt"), "s");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

@@ -1,12 +1,12 @@
 /**
- * Cumulus://ID on the Architect API.
+ * Cumulus://ID on the Conductor API.
  *
  * People sign in with Cumulus://ID (OIDC issuer https://id.cumuluscloud.app/realms/cumulus) and
  * call /v1 with its access token as a Bearer. The server verifies the token offline against the
  * issuer's JWKS (ES256, `typ: at+jwt`, `iss`, `aud` = "architect", `exp`), then asks the issuer's
  * userinfo whether the session is still live (sign-out takes effect at once) and that it names the
  * same `sub`. The person is keyed by `sub` (the cid). It admits the people listed in
- * ARCHITECT_CID_OWNERS (cid, username, handle or email, comma separated). ARCHITECT_API_TOKEN
+ * CONDUCTOR_CID_OWNERS (cid, username, handle or email, comma separated). CONDUCTOR_API_TOKEN
  * stays for machines (scripts, MCP, the desktop app's own local server), never for people.
  *
  * CID_ISSUER points at another issuer, e.g. a mirror.
@@ -16,8 +16,8 @@ export const CID_CLIENT = "architect";
 
 /**
  * The forever admin for Infinitum products. william@cumuluscloud.app is always admitted to any
- * Architect server that accepts Cumulus://ID, and is always marked admin — independent of
- * ARCHITECT_CID_OWNERS, which no configuration can override. (An override list for tests only.)
+ * Conductor server that accepts Cumulus://ID, and is always marked admin — independent of
+ * CONDUCTOR_CID_OWNERS, which no configuration can override. (An override list for tests only.)
  */
 export const FOREVER_ADMIN = "william@cumuluscloud.app";
 
@@ -39,7 +39,7 @@ export type CidVerifier = (token: string) => Promise<CidProfile | null>;
 export const cidIssuer = (env: Record<string, unknown>): string =>
   (typeof env.CID_ISSUER === "string" && /^https:\/\//.test(env.CID_ISSUER) ? env.CID_ISSUER : DEFAULT_CID_ISSUER).replace(/\/+$/, "");
 
-/** ARCHITECT_CID_OWNERS: who may use this server, lower-cased. Empty means nobody signs in with Cumulus ID. */
+/** CONDUCTOR_CID_OWNERS: who may use this server, lower-cased. Empty means nobody signs in with Cumulus ID. */
 export const cidOwners = (value: unknown): string[] =>
   typeof value === "string" ? value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean) : [];
 
@@ -178,7 +178,7 @@ export type Access =
 
 /**
  * Who may call /v1: the machine token, or a Cumulus ID listed as an owner.
- * `open` lets a local server with neither configured stay open (as `architect serve` always has).
+ * `open` lets a local server with neither configured stay open (as `conductor serve` always has).
  */
 export async function checkAccess(
   given: string,
@@ -188,7 +188,7 @@ export async function checkAccess(
     verify: CidVerifier;
     tokenMatches: (given: string, token: string) => boolean | Promise<boolean>;
     open?: boolean;
-    /** Signing in is optional: a request with no bearer is let in as a guest (own data bucket, never admin). Default on; ARCHITECT_REQUIRE_SIGNIN=1 turns it off. */
+    /** Signing in is optional: a request with no bearer is let in as a guest (own data bucket, never admin). Default on; CONDUCTOR_REQUIRE_SIGNIN=1 turns it off. */
     guest?: { id?: string } | false;
     /** The forever admins, always admitted and flagged admin. Defaults to the Infinitum forever admin. */
     admins?: readonly string[];
@@ -197,7 +197,7 @@ export async function checkAccess(
   const { apiToken, owners, verify } = opts;
   const admins = opts.admins ?? [FOREVER_ADMIN];
   if (!apiToken && !owners.length) {
-    return opts.open ? { ok: true, by: "open" } : { ok: false, status: 503, error: "This server has no ARCHITECT_CID_OWNERS (or ARCHITECT_API_TOKEN) yet." };
+    return opts.open ? { ok: true, by: "open" } : { ok: false, status: 503, error: "This server has no CONDUCTOR_CID_OWNERS (or CONDUCTOR_API_TOKEN) yet." };
   }
   if (!given) {
     if (opts.guest === false) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
@@ -213,12 +213,12 @@ export async function checkAccess(
   }
   if (!profile) return { ok: false, status: 401, error: "Sign in with Cumulus ID." };
   const admin = isForeverAdmin(profile, admins);
-  // The forever admin is always admitted, even when ARCHITECT_CID_OWNERS does not list them.
-  if (!admin && !isCidOwner(profile, owners)) return { ok: false, status: 403, error: "This Cumulus ID doesn't have access to this Architect server." };
+  // The forever admin is always admitted, even when CONDUCTOR_CID_OWNERS does not list them.
+  if (!admin && !isCidOwner(profile, owners)) return { ok: false, status: 403, error: "This Cumulus ID doesn't have access to this Conductor server." };
   return { ok: true, by: "cid", profile, admin };
 }
 
-/** A guest's private data bucket: a random id the browser keeps (x-architect-guest), else one shared "guest:anon". */
+/** A guest's private data bucket: a random id the browser keeps (x-conductor-guest), else one shared "guest:anon". */
 export const guestKey = (id?: string): string => `guest:${id && /^[a-z0-9-]{16,64}$/i.test(id) ? id.toLowerCase() : "anon"}`;
 
 /** The bearer a request carries: Authorization header, else ?token= (EventSource and <img> can't set headers). */

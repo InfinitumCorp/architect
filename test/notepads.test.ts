@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import type { Brain } from "../src/brain.js";
 import { WorkspaceInstrument } from "../src/instruments/workspace.js";
 import { expandMentions, findFiles, MENTION_MARK } from "../src/mentions.js";
@@ -16,19 +16,19 @@ import {
   readNotepad,
   writeNotepad,
 } from "../src/notepads.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 
 let dir: string;
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "notepad-")); });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 describe("notepads", () => {
-  it("creates, lists, reads, replaces and deletes notepads in .architect/notepads", async () => {
+  it("creates, lists, reads, replaces and deletes notepads in .conductor/notepads", async () => {
     expect(await listNotepads(dir)).toEqual([]);
     await writeNotepad(dir, "api-style", "Use zod for every request body.");
     await writeNotepad(dir, "Release_Checklist", "1. bump version");
     expect((await listNotepads(dir)).map((n) => n.name)).toEqual(["api-style", "Release_Checklist"]);
-    expect(await readFile(path.join(dir, ".architect", "notepads", "api-style.md"), "utf8")).toBe("Use zod for every request body.");
+    expect(await readFile(path.join(dir, ".conductor", "notepads", "api-style.md"), "utf8")).toBe("Use zod for every request body.");
     await writeNotepad(dir, "api-style", "Use zod.");
     expect(await readNotepad(dir, "api-style")).toBe("Use zod.");
     expect(await deleteNotepad(dir, "Release_Checklist")).toBe(true);
@@ -64,8 +64,8 @@ describe("notepads over HTTP", () => {
   const brain: Brain = { model: "stub", async compose() { return { draft: {} as never }; }, async turn() { return { content: [], stop_reason: "end_turn" }; } };
 
   beforeAll(async () => {
-    const architect = new Architect({ brain, instruments: [new WorkspaceInstrument(dir)], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, token: "t", workspace: dir });
+    const conductor = new Conductor({ brain, instruments: [new WorkspaceInstrument(dir)], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, token: "t", workspace: dir });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

@@ -22,9 +22,9 @@ describe("HRVST usage endpoint", () => {
     }
   });
 
-  it("boots the official client as app architect against the same-origin relay", () => {
+  it("boots the official client as app conductor against the same-origin relay", () => {
     const js = hrvstBoot({ HRVST_USAGE_ENDPOINT: ENDPOINT });
-    expect(js).toContain('app: "architect"');
+    expect(js).toContain('app: "conductor"');
     expect(js).toContain('endpoint: "/hrvst-usage"');
     expect(js).not.toContain("hrvst.example"); // the browser never learns or calls the HRVST origin
     expect(() => new Function(js)).not.toThrow();
@@ -64,7 +64,7 @@ describe("HRVST usage relay", () => {
       seen.push({ url, init });
       return new Response(JSON.stringify({ accepted: 1 }), { status: 200 });
     }) as unknown as typeof fetch;
-    const res = await relayUsage(post("/hrvst-usage/events", JSON.stringify({ app: "architect", events: [{ name: "app.open" }] })), env, fetcher);
+    const res = await relayUsage(post("/hrvst-usage/events", JSON.stringify({ app: "conductor", events: [{ name: "app.open" }] })), env, fetcher);
     expect(res?.status).toBe(200);
     expect(await res?.json()).toEqual({ accepted: 1 });
     expect(seen[0].url).toBe(`${ENDPOINT}/events`);
@@ -87,13 +87,13 @@ describe("HRVST usage relay", () => {
       seen.push(url);
       return new Response(JSON.stringify({ variant: "control" }), { status: 200 });
     }) as unknown as typeof fetch;
-    const res = await relayUsage(post("/hrvst-usage/assign", JSON.stringify({ app: "architect", experiment: "e", variants: ["control", "b"] })), env, fetcher);
+    const res = await relayUsage(post("/hrvst-usage/assign", JSON.stringify({ app: "conductor", experiment: "e", variants: ["control", "b"] })), env, fetcher);
     expect(res?.status).toBe(200);
     expect(seen).toEqual([`${ENDPOINT}/assign`]);
   });
 
   it("answers 502 when HRVST is unreachable", async () => {
     const down = (async () => { throw new Error("offline"); }) as unknown as typeof fetch;
-    expect((await relayUsage(post("/hrvst-usage/consents", JSON.stringify({ app: "architect" })), env, down))?.status).toBe(502);
+    expect((await relayUsage(post("/hrvst-usage/consents", JSON.stringify({ app: "conductor" })), env, down))?.status).toBe(502);
   });
 });

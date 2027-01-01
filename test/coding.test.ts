@@ -11,7 +11,7 @@ const evidence: Array<{ label: string; content?: string }> = [];
 const ctx = { runId: "run_t", stepId: "s1", runDir: "", putFile: async () => {}, addEvidence: (e: { label: string; content?: string }) => (evidence.push(e), e) } as unknown as ToolContext;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-code-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-code-"));
   ws = new WorkspaceInstrument(dir, { sandbox: "off" });
   await mkdir(path.join(dir, "src", "lib"), { recursive: true });
   await mkdir(path.join(dir, "node_modules", "dep"), { recursive: true });

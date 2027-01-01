@@ -1,11 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readOdinEnvelope, type OdinClient } from "./odin.js";
-import { ArchitectMil } from "./service.js";
+import { ConductorMil } from "./service.js";
 import { MilError } from "./validate.js";
 
 export interface MilServerOptions {
-  mil: ArchitectMil;
+  mil: ConductorMil;
   /** Shared secret for this process. Never a default, never written to the ledger. */
   token: string;
   odin?: OdinClient;
@@ -65,11 +65,11 @@ function requireOdin(odin: OdinClient | undefined): OdinClient {
 }
 
 /**
- * Loopback HTTP API. Every mutating route goes through ArchitectMil, so a
+ * Loopback HTTP API. Every mutating route goes through ConductorMil, so a
  * caller cannot set a task phase except by a commander decision.
  */
 export function createMilServer(options: MilServerOptions): Server {
-  if (options.token.length < 16) throw new MilError("ARCHITECT_MIL_TOKEN must be at least 16 characters");
+  if (options.token.length < 16) throw new MilError("CONDUCTOR_MIL_TOKEN must be at least 16 characters");
   const { mil } = options;
 
   return createServer(async (req, res) => {
@@ -78,7 +78,7 @@ export function createMilServer(options: MilServerOptions): Server {
     const method = req.method ?? "GET";
     try {
       if (method === "GET" && path === "/v1/health") {
-        send(res, 200, { ok: true, edition: "architect-mil" });
+        send(res, 200, { ok: true, edition: "conductor-mil" });
         return;
       }
       if (!bearerOk(req.headers.authorization, options.token)) {

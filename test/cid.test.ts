@@ -3,13 +3,13 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { checkAccess, cidIssuer, cidOwners, createCidVerifier, FOREVER_ADMIN, isCidOwner, isForeverAdmin, presentedToken, type CidVerifier } from "../src/cid.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 // These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
-process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+process.env.CONDUCTOR_REQUIRE_SIGNIN = "1";
 
 const OWNER = "cid-token-of-the-owner-0123456789";
 const STRANGER = "cid-token-of-a-stranger-0123456789";
@@ -142,14 +142,14 @@ describe("Cumulus ID access", () => {
   });
 });
 
-describe("architect serve with Cumulus ID owners", () => {
+describe("conductor serve with Cumulus ID owners", () => {
   let dir: string;
   let server: Server;
   let base: string;
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "architect-cid-"));
-    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
-    server = createArchitectServer({ architect, cidOwners: ["william"], cidVerify: verify });
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-cid-"));
+    const conductor = new Conductor({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data") });
+    server = createConductorServer({ conductor, cidOwners: ["william"], cidVerify: verify });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });
@@ -181,13 +181,13 @@ describe("forever admin and per-person HRVST", () => {
     t === ADMIN ? { cid: "Cwil", email: FOREVER_ADMIN } : t === OWNER ? { cid: "C123", username: "william", email: "w@example.com" } : null;
   beforeAll(async () => {
     const { HrvstCollector } = await import("../src/hrvst/collector.js");
-    dir = await mkdtemp(path.join(tmpdir(), "architect-cid2-"));
+    dir = await mkdtemp(path.join(tmpdir(), "conductor-cid2-"));
     const hrvst = new HrvstCollector(path.join(dir, "data"));
-    await hrvst.observe({ owner: "C123", note: "owner run", placeLabel: "architect" });
-    await hrvst.observe({ owner: "Cother", note: "someone else run", placeLabel: "architect" });
-    const architect = new Architect({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data"), hrvst });
+    await hrvst.observe({ owner: "C123", note: "owner run", placeLabel: "conductor" });
+    await hrvst.observe({ owner: "Cother", note: "someone else run", placeLabel: "conductor" });
+    const conductor = new Conductor({ brain: new ScriptedBrain({} as never, []), instruments: [], dataDir: path.join(dir, "data"), hrvst });
     // Only "william" (the owner) is listed; the forever admin is admitted regardless.
-    server = createArchitectServer({ architect, cidOwners: ["william"], cidVerify: admable });
+    server = createConductorServer({ conductor, cidOwners: ["william"], cidVerify: admable });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });

@@ -1,4 +1,4 @@
-// Pure session logic for the ARCHITECT terminal view: slash-command dispatch and session save/resume.
+// Pure session logic for the CONDUCTOR terminal view: slash-command dispatch and session save/resume.
 import { PERMISSION_MODES, isPermissionMode } from "./term-render.js";
 
 export const SESSION_VERSION = 1;

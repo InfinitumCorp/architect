@@ -97,7 +97,7 @@ describe("byteRange", () => {
 
   it("shows browsers a download page and gives the app JSON", async () => {
     const bucket = fakeBucket();
-    for (const name of ["Architect-Desktop-0.4.0-win32-x64.zip", "Architect-Desktop-0.5.0-win32-x64.zip"]) {
+    for (const name of ["Conductor-Desktop-0.4.0-win32-x64.zip", "Conductor-Desktop-0.5.0-win32-x64.zip"]) {
       const start = await uploadDownload(at(`/v1/downloads/${name}/uploads`, { method: "POST" }), bucket);
       const { uploadId } = (await start!.json()) as { uploadId: string };
       const part = await (await uploadDownload(at(`/v1/downloads/${name}/uploads/${uploadId}/1`, { method: "PUT", body: "x" }), bucket))!.json();
@@ -113,16 +113,16 @@ describe("byteRange", () => {
     expect(html).not.toMatch(/<script/i);
     // The newest build is the main button; the older one is listed under earlier versions.
     expect(html.indexOf("Download for Windows (64-bit)")).toBeLessThan(html.indexOf("Earlier versions"));
-    expect(html).toMatch(/Version 0\.5\.0[\s\S]*Earlier versions[\s\S]*Architect-Desktop-0\.4\.0-win32-x64\.zip/);
+    expect(html).toMatch(/Version 0\.5\.0[\s\S]*Earlier versions[\s\S]*Conductor-Desktop-0\.4\.0-win32-x64\.zip/);
   });
 
   it("lists the Android app with its version", async () => {
     const f = (name: string) => ({ name, size: 9e6, uploaded: "2026-11-28T00:00:00Z", url: `/download/${name}` });
-    const html = await downloadPage([f("Architect-Android-0.6.0.apk"), f("Architect-Desktop-0.6.0-win32-x64.zip")]).text();
+    const html = await downloadPage([f("Conductor-Android-0.6.0.apk"), f("Conductor-Desktop-0.6.0-win32-x64.zip")]).text();
     expect(html).toContain("Download for Android");
     expect(html).toContain("Download for Windows (64-bit)");
     expect(html).toMatch(/Version 0\.6\.0 · 9 MB/);
-    expect(html).toContain("<title>Download Architect</title>");
+    expect(html).toContain("<title>Download Conductor</title>");
     expect(html).not.toContain("Earlier versions");
   });
 

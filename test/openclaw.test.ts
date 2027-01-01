@@ -1,16 +1,16 @@
-// @scalvs / @scalus on Architect's API: behind the bearer token, against a fake OpenClaw gateway.
+// @scalvs / @scalus on Conductor's API: behind the bearer token, against a fake OpenClaw gateway.
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Architect } from "../src/architect.js";
-import { createArchitectServer } from "../src/server.js";
+import { Conductor } from "../src/conductor.js";
+import { createConductorServer } from "../src/server.js";
 import { createOpenClaw, createOpenClawRoutes } from "../src/openclaw/openclaw.mjs";
 import { ScriptedBrain } from "./helpers.js";
 
 // These tests cover the sign-in gate, which is opt-in now (signing in is optional by default).
-process.env.ARCHITECT_REQUIRE_SIGNIN = "1";
+process.env.CONDUCTOR_REQUIRE_SIGNIN = "1";
 
 const sent: any[] = [];
 const gateway = (async (_url: string, init: RequestInit) => {
@@ -21,13 +21,13 @@ const gateway = (async (_url: string, init: RequestInit) => {
 const servers: Server[] = [];
 let dir = "";
 async function start(withGateway: boolean) {
-  const architect = new Architect({ brain: new ScriptedBrain([]), instruments: [], dataDir: path.join(dir, `data-${servers.length}`) });
+  const conductor = new Conductor({ brain: new ScriptedBrain([]), instruments: [], dataDir: path.join(dir, `data-${servers.length}`) });
   const openclaw = createOpenClawRoutes({
     openclaw: withGateway ? createOpenClaw({ url: "https://claw.test", token: "tok_secret", agent: "openclaw/ops", fetch: gateway }) : null,
     prefix: "/v1/openclaw",
-    product: "architect",
+    product: "conductor",
   });
-  const server = createArchitectServer({ architect, token: "secret", openclaw });
+  const server = createConductorServer({ conductor, token: "secret", openclaw });
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   return `http://127.0.0.1:${(server.address() as any).port}`;
@@ -35,7 +35,7 @@ async function start(withGateway: boolean) {
 
 let base = "";
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "architect-scalvs-"));
+  dir = await mkdtemp(path.join(tmpdir(), "conductor-scalvs-"));
   base = await start(true);
 });
 afterAll(async () => {
@@ -47,14 +47,14 @@ const H = { authorization: "Bearer secret", "content-type": "application/json" }
 const post = (b: string, text: string) => fetch(`${b}/v1/openclaw`, { method: "POST", headers: H, body: JSON.stringify({ text }) });
 
 describe("@scalvs / @scalus", () => {
-  it("needs Architect's token", async () => {
+  it("needs Conductor's token", async () => {
     expect((await fetch(`${base}/v1/openclaw`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
   });
 
   it("hands the task to the SCALVS agent and shows its answer", async () => {
     const r = await (await post(base, "@scalvs post the deploy notes to #releases")).json();
     expect(r).toEqual({ mention: true, text: "Deploy notes posted to #releases.", agent: "openclaw/ops" });
-    expect(sent.at(-1)).toMatchObject({ model: "openclaw/ops", user: "architect:operator" });
+    expect(sent.at(-1)).toMatchObject({ model: "openclaw/ops", user: "conductor:operator" });
     expect(sent.at(-1).messages.at(-1).content).toBe("post the deploy notes to #releases");
     expect((await (await post(base, "@scalus check the build")).json()).mention).toBe(true);
   });

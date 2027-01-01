@@ -1,4 +1,4 @@
-// Pure rendering helpers for the ARCHITECT terminal view: diffs, tool-call glyphs,
+// Pure rendering helpers for the CONDUCTOR terminal view: diffs, tool-call glyphs,
 // the status footer, permission modes, and small code highlighting. No DOM access.
 
 export const PERMISSION_MODES = ["default", "auto-edit", "plan", "yolo"];

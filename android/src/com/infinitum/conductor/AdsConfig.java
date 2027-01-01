@@ -1,10 +1,10 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 
 /**
- * AdMob identifiers for Architect Android (package com.infinitum.architect).
+ * AdMob identifiers for Conductor Android (package com.infinitum.conductor).
  *
  * The Google Mobile Ads SDK and the User Messaging Platform (UMP) are Gradle dependencies
  * (build.gradle.kts). {@link Ads} asks for UMP consent, then loads an adaptive banner into a
@@ -19,7 +19,7 @@ public final class AdsConfig {
 
     /**
      * Ads are on. Debuggable builds request Google's TEST units only; release builds request
-     * Architect's own banner unit. Nothing shows until UMP consent allows ad requests and a
+     * Conductor's own banner unit. Nothing shows until UMP consent allows ad requests and a
      * banner actually loads, so the screens are unchanged otherwise.
      */
     public static final boolean ADS_ENABLED = true;
@@ -27,10 +27,10 @@ public final class AdsConfig {
     public static final String APP_ID = "ca-app-pub-7308175971826620~4710486258";
     /** Google's official TEST banner unit. */
     public static final String TEST_BANNER = "ca-app-pub-3940256099942544/6300978111";
-    /** Architect's real banner unit. */
+    /** Conductor's real banner unit. */
     public static final String RELEASE_BANNER = "ca-app-pub-7308175971826620/3016316548";
     /**
-     * TEST ONLY: Google's official test interstitial unit. Architect has no interstitial unit of its
+     * TEST ONLY: Google's official test interstitial unit. Conductor has no interstitial unit of its
      * own yet, so release builds never show an interstitial ({@link #interstitialUnit} returns null).
      */
     public static final String TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";

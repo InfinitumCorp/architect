@@ -1,6 +1,6 @@
 /**
  * The free model: an open-weight model on Cloudflare Workers AI, served by rchtch.app as an
- * OpenAI-compatible endpoint that needs no API key. Architect Desktop and local servers use it
+ * OpenAI-compatible endpoint that needs no API key. Conductor Desktop and local servers use it
  * when no other model is configured, so a fresh install works at once (and from Russia without a VPN).
  *
  *   GET  /free/v1/models             the models offered
@@ -16,7 +16,7 @@ import { DEFAULT_WORKERS_AI_MODEL, workersAiFetch, type AiBinding } from "./brai
 import { requestText } from "./read-capped.js";
 
 export const FREE_PREFIX = "/free/v1";
-/** Where local builds reach the free model. Override with ARCHITECT_FREE_URL, or turn it off with ARCHITECT_FREE=off. */
+/** Where local builds reach the free model. Override with CONDUCTOR_FREE_URL, or turn it off with CONDUCTOR_FREE=off. */
 export const FREE_BASE_URL = "https://rchtch.app/free/v1";
 /** Upper bound on one reply, so a single call cannot spend much. */
 export const FREE_MAX_TOKENS = 8_000;
@@ -45,14 +45,14 @@ export function freeModels(model = DEFAULT_WORKERS_AI_MODEL): string[] {
 /** Handles /free/v1/*; returns undefined for any other path. */
 export async function freeModel(
   req: Request,
-  env: { AI?: AiBinding; AI_BUDGET?: Parameters<typeof budgetedAI>[1]; FREE_RATE?: RateLimiter; ARCHITECT_WORKERS_AI_MODEL?: string; ARCHITECT_FREE?: string },
+  env: { AI?: AiBinding; AI_BUDGET?: Parameters<typeof budgetedAI>[1]; FREE_RATE?: RateLimiter; CONDUCTOR_WORKERS_AI_MODEL?: string; CONDUCTOR_FREE?: string },
   ctx?: { waitUntil(p: Promise<unknown>): void },
 ): Promise<Response | undefined> {
   const url = new URL(req.url);
   if (url.pathname !== FREE_PREFIX && !url.pathname.startsWith(`${FREE_PREFIX}/`)) return undefined;
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (!env.AI || env.ARCHITECT_FREE === "off") return error(503, "The free model is not available on this server.");
-  const models = freeModels(env.ARCHITECT_WORKERS_AI_MODEL || undefined);
+  if (!env.AI || env.CONDUCTOR_FREE === "off") return error(503, "The free model is not available on this server.");
+  const models = freeModels(env.CONDUCTOR_WORKERS_AI_MODEL || undefined);
   const route = url.pathname.slice(FREE_PREFIX.length);
 
   if (route === "/models" && req.method === "GET") {
@@ -82,7 +82,7 @@ export async function freeModel(
   const requested = Number(body.max_tokens ?? body.max_completion_tokens);
   const maxTokens = Number.isFinite(requested) && requested > 0 ? Math.min(requested, FREE_MAX_TOKENS) : FREE_MAX_TOKENS;
   const { stream: _stream, max_completion_tokens: _mct, ...rest } = body;
-  const tracer = langfuseFromEnv(env as unknown as Record<string, string | undefined>, { product: "architect-free" });
+  const tracer = langfuseFromEnv(env as unknown as Record<string, string | undefined>, { product: "conductor-free" });
   const ai = tracedAI(budgetedAI(env.AI, env.AI_BUDGET), tracer, { waitUntil: ctx ? (p) => ctx.waitUntil(p) : undefined, name: "free.chat" });
   const res = await workersAiFetch(ai)(`${FREE_PREFIX}/chat/completions`, {
     method: "POST",

@@ -1,4 +1,4 @@
-// Pure input logic for the ARCHITECT terminal view (no DOM, no network).
+// Pure input logic for the CONDUCTOR terminal view (no DOM, no network).
 // Used by web/index.html and unit-tested in test/term-input.test.ts.
 
 /** Slash commands the terminal understands. `args` is a usage hint only. */
@@ -8,7 +8,7 @@ export const SLASH_COMMANDS = [
   { name: "model", args: "[id]", hint: "Show or pick the model" },
   { name: "compact", args: "", hint: "Summarize the conversation to free context" },
   { name: "resume", args: "[session]", hint: "Resume a saved session" },
-  { name: "init", args: "", hint: "Write an ARCHITECT.md project brief" },
+  { name: "init", args: "", hint: "Write an CONDUCTOR.md project brief" },
   { name: "memory", args: "[note]", hint: "Show or add a note kept for this project" },
   { name: "permissions", args: "[mode]", hint: "Show or set the permission mode" },
   { name: "exit", args: "", hint: "Leave the terminal view" },

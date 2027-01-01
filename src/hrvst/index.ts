@@ -5,7 +5,7 @@ export type { ObservationStatus, PlaceClass } from "./types.js";
 import type { Run } from "../types.js";
 
 /**
- * Classify an Architect run into an HRVST place class from its goal. Coding and browser tasks are
+ * Classify an Conductor run into an HRVST place class from its goal. Coding and browser tasks are
  * ordinary public work ("field"); a task that clearly concerns a restricted or military context is
  * classified so the restricted-place and no-military rules apply to its observation.
  */
@@ -22,6 +22,6 @@ export function placeOfRun(run: Run): import("./types.js").PlaceClass {
 /** A short, factual note about a finished run for the collector to privacy-filter and keep. */
 export function noteOfRun(run: Run): string {
   const verdict = run.verdict ? (run.verdict.passed ? "verified" : "not verified") : run.status;
-  return `Architect run ${run.id}: "${run.score.goal}" ended ${run.status}` +
+  return `Conductor run ${run.id}: "${run.score.goal}" ended ${run.status}` +
     `${run.verdict ? ` (${verdict}: ${run.verdict.summary})` : ""}.`;
 }

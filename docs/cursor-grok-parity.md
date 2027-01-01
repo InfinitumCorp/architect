@@ -1,6 +1,6 @@
-# ARCHITECT: Cursor and Grok feature parity map
+# CONDUCTOR: Cursor and Grok feature parity map
 
-Status of the Cursor and Grok product features inside ARCHITECT (the Code IDE, Agents, VEIL and SCALVS surfaces). "In repo" means the capability exists in code behind the current UI. "Gap" means it is not there yet. No UI has been added or changed for this list; gaps are either backend work or need a UI decision first.
+Status of the Cursor and Grok product features inside CONDUCTOR (the Code IDE, Agents, VEIL and SCALVS surfaces). "In repo" means the capability exists in code behind the current UI. "Gap" means it is not there yet. No UI has been added or changed for this list; gaps are either backend work or need a UI decision first.
 
 | Feature (source product) | Status | Where |
 |---|---|---|
@@ -24,6 +24,6 @@ Status of the Cursor and Grok product features inside ARCHITECT (the Code IDE, A
 | Image and video generation in the Code IDE (Grok Imagine) | In repo | `src/code-images.ts`, `src/code-videos.ts` |
 | Diagrams (Grok) | In repo | `src/code-diagram.ts` |
 | Voice input (Grok voice) | Gap | No speech input in `web/index.html`. Adding a microphone control changes the UI, so it waits for a UI decision |
-| Background cloud agents (Cursor) | Gap | ARCHITECT runs locally or on the hosted Worker. Needs a runner design |
+| Background cloud agents (Cursor) | Gap | CONDUCTOR runs locally or on the hosted Worker. Needs a runner design |
 
-The commercial parity map has no military feature. :\ARCHITECT\ MIL (ODIN° Decide layer) is a separate package in `mil/` and is not part of this commercial product.
+The commercial parity map has no military feature. /CNDCTR/ MIL (ODIN° Decide layer) is a separate package in `mil/` and is not part of this commercial product.

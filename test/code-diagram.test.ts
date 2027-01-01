@@ -15,7 +15,7 @@ beforeAll(async () => {
   await writeFile(path.join(dir, "src", "lib", "x.ts"), "export const x = 2;\n");
   await writeFile(path.join(dir, "src", "lib", "index.ts"), 'export * from "./x";\n');
   await writeFile(path.join(dir, "private", "secret.ts"), 'import { util } from "../src/lib/util";\n');
-  await writeFile(path.join(dir, ".architectignore"), "private\n");
+  await writeFile(path.join(dir, ".conductorignore"), "private\n");
 });
 afterAll(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 

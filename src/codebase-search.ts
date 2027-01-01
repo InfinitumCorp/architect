@@ -4,7 +4,7 @@
  *
  * Files are cut into overlapping windows of lines and ranked with BM25 over identifier-aware tokens
  * (`parseUserToken` and `parse_user_token` both yield "parse", "user", "token"), with a bonus when
- * a query word names the file. `.architectignore` / `.cursorignore` paths never enter the index, and
+ * a query word names the file. `.conductorignore` / `.cursorignore` paths never enter the index, and
  * dependency and build folders, binary files and very large files are skipped.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -29,7 +29,7 @@ export interface CodebaseSearchOptions {
   maxFiles?: number;
 }
 
-const SKIP = new Set([".git", "node_modules", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".gradle", "vendor"]);
+const SKIP = new Set([".git", "node_modules", ".conductor", ".architect", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".gradle", "vendor"]);
 const MAX_BYTES = 400_000;
 /** Extensions worth indexing; anything else is skipped as data, media or binary. */
 const TEXT_EXT = new Set([

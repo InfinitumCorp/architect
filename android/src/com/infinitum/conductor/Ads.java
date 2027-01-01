@@ -1,4 +1,4 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 import android.app.Activity;
 import android.graphics.Color;
@@ -23,7 +23,7 @@ import com.google.android.ump.UserMessagingPlatform;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * AdMob for Architect: UMP consent first, then one adaptive banner in a collapsing slot under the
+ * AdMob for Conductor: UMP consent first, then one adaptive banner in a collapsing slot under the
  * existing screens. The slot starts GONE and only becomes visible once a banner has actually loaded,
  * so with ads off, consent refused, or no fill, the app looks exactly as it did without ads.
  */
@@ -101,7 +101,7 @@ final class Ads {
 
     /**
      * Preload an interstitial. Only debuggable builds have a unit (Google's TEST interstitial);
-     * release builds have none until Architect gets its own, so nothing loads there.
+     * release builds have none until Conductor gets its own, so nothing loads there.
      */
     private void loadInterstitial() {
         String unit = AdsConfig.interstitialUnit(activity);

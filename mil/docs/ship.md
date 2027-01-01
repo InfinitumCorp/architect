@@ -1,6 +1,6 @@
 # Ship checklist
 
-Edition: `architect-mil` 0.1.0, ODIN Decide layer, Apache-2.0.
+Edition: `conductor-mil` 0.1.0, ODIN Decide layer, Apache-2.0.
 
 ## In this repository
 
@@ -19,7 +19,7 @@ Edition: `architect-mil` 0.1.0, ODIN Decide layer, Apache-2.0.
 
 - [ ] Install the tarball on the accredited host and point `--data` at its local disk.
 - [ ] Install a real commander roster and bind those ids to the accredited identity provider. This package checks the roster; it does not speak to a PKI.
-- [ ] Set `ARCHITECT_MIL_TOKEN`, `ODIN_BASE_URL` and `ODIN_TOKEN` in the host environment.
-- [ ] Confirm ODIN implements `GET /architect-mil/v1/plans`, `POST /architect-mil/v1/orders` and `POST /architect-mil/v1/status`, and treats `taskId` as idempotent.
+- [ ] Set `CONDUCTOR_MIL_TOKEN`, `ODIN_BASE_URL` and `ODIN_TOKEN` in the host environment.
+- [ ] Confirm ODIN implements `GET /conductor-mil/v1/plans`, `POST /conductor-mil/v1/orders` and `POST /conductor-mil/v1/status`, and treats `taskId` as idempotent.
 - [ ] Put TLS and network policy in front of any non-loopback bind.
-- [ ] Do not merge this package into the commercial Architect build.
+- [ ] Do not merge this package into the commercial Conductor build.

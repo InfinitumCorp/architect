@@ -8,7 +8,7 @@ let token = new URLSearchParams(location.search).get('token') || store.get('cond
 if (token) store.set('conductor.token', token);
 if (location.search.includes('token=')) { const u = new URL(location.href); u.searchParams.delete('token'); history.replaceState(null, '', u); }
 // Migrate the previous UI's persistent bearer into session-only storage.
-try { if (!token && localStorage.getItem('architect.token')) { token = localStorage.getItem('architect.token'); store.set('conductor.token', token); } localStorage.removeItem('architect.token'); } catch {}
+try { if (!token && localStorage.getItem('conductor.token')) { token = localStorage.getItem('conductor.token'); store.set('conductor.token', token); } localStorage.removeItem('conductor.token'); } catch {}
 const sharedIntent = new URLSearchParams(location.search).get('intent');
 if (sharedIntent) { const u = new URL(location.href); u.searchParams.delete('intent'); history.replaceState(null,'',u); }
 let runs = [], approvals = [], scores = [], schedules = [], current = null, view = '', search = '', detailSignature = '', refreshing = null, queuedRefresh = null;
@@ -49,7 +49,7 @@ function dialog(title, html, submit) {
 }
 function formWrap(content, label) { return `<form class="stack">${content}<p class="error-text" role="alert"></p><button type="submit" class="primary">${esc(label)}</button></form>`; }
 function settings() {
-  dialog('Connect to your engine', formWrap(`<p class="help">This app connects to the execution engine at <strong>${esc(location.origin)}</strong>. Enter the server’s API token. It stays in this browser tab’s session.</p><label>API token<input type="password" name="token" autocomplete="off" value="${esc(token)}" placeholder="ARCHITECT_API_TOKEN"></label><p class="help">Model credentials belong on the server. You can leave this blank only when your server does not require a token.</p>`, 'Connect'), async form => {
+  dialog('Connect to your engine', formWrap(`<p class="help">This app connects to the execution engine at <strong>${esc(location.origin)}</strong>. Enter the server’s API token. It stays in this browser tab’s session.</p><label>API token<input type="password" name="token" autocomplete="off" value="${esc(token)}" placeholder="CONDUCTOR_API_TOKEN"></label><p class="help">Model credentials belong on the server. You can leave this blank only when your server does not require a token.</p>`, 'Connect'), async form => {
     const candidate = new FormData(form).get('token').trim();
     const r = await fetch('/v1/runs?limit=1', {headers:candidate ? {authorization:'Bearer ' + candidate} : {}, cache:'no-store'});
     if (!r.ok) throw new Error(r.status === 401 ? 'The server rejected this token.' : 'Could not connect to the server.');

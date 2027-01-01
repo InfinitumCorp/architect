@@ -1,7 +1,7 @@
 # Safety scanning (optional tools)
 
-Architect can check the projects it builds with four open-source scanners. None is installed or
-shipped with Architect. Each check runs only if its tool is found; otherwise it is reported as
+Conductor can check the projects it builds with four open-source scanners. None is installed or
+shipped with Conductor. Each check runs only if its tool is found; otherwise it is reported as
 skipped, with the install command.
 
 | Check id | Tool | Looks for | Network allowed |
@@ -9,7 +9,7 @@ skipped, with the install command.
 | `osv-scanner` | google/osv-scanner | Dependencies with known vulnerabilities | api.osv.dev, osv-vulnerabilities.storage.googleapis.com, api.deps.dev |
 | `git-secrets` | awslabs/git-secrets | Files matching prohibited secret patterns | none |
 | `skillspector` | NVIDIA/SkillSpector | Risky patterns in agent skills, plugins and MCP configs (static analysis, `--no-llm`) | api.osv.dev |
-| `garak` | NVIDIA/garak | Prompt injection and other LLM weaknesses in a model endpoint you name | `ARCHITECT_GARAK_HOSTS` only |
+| `garak` | NVIDIA/garak | Prompt injection and other LLM weaknesses in a model endpoint you name | `CONDUCTOR_GARAK_HOSTS` only |
 
 Scans run through the workspace sandbox (see [sandbox.md](sandbox.md)), so a scanner can only
 write inside the project and reach the hosts listed above.
@@ -17,11 +17,11 @@ write inside the project and reach the hosts listed above.
 ## Running
 
 ```bash
-architect scan
+conductor scan
 ```
 
 ```bash
-architect scan path/to/project --only osv-scanner,git-secrets
+conductor scan path/to/project --only osv-scanner,git-secrets
 ```
 
 The exit code is 1 when any check reports findings or fails. During a run the model can call the
@@ -47,7 +47,7 @@ To add its pre-commit hook to a repository (a person runs this; the sandbox keep
 read-only for commands):
 
 ```bash
-architect scan --install-hooks
+conductor scan --install-hooks
 ```
 
 **SkillSpector** (Python 3.12+):
@@ -69,8 +69,8 @@ garak probes a live model, so it runs only when you say which one:
 
 | Variable | Meaning |
 |---|---|
-| `ARCHITECT_GARAK_ARGS` | Arguments for `python -m garak`, e.g. `--target_type openai --target_name <model> --probes promptinject` |
-| `ARCHITECT_GARAK_HOSTS` | Comma-separated hosts garak may reach (the model endpoint) |
-| `ARCHITECT_GARAK_PASS_ENV` | Comma-separated names of key variables garak needs. Commands normally don't see secret-looking variables. |
+| `CONDUCTOR_GARAK_ARGS` | Arguments for `python -m garak`, e.g. `--target_type openai --target_name <model> --probes promptinject` |
+| `CONDUCTOR_GARAK_HOSTS` | Comma-separated hosts garak may reach (the model endpoint) |
+| `CONDUCTOR_GARAK_PASS_ENV` | Comma-separated names of key variables garak needs. Commands normally don't see secret-looking variables. |
 
 Keys stay in your environment or `.env`; never paste them into a chat or a plan.

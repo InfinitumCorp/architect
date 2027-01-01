@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ArchitectMil } from "../src/service.js";
+import { ConductorMil } from "../src/service.js";
 import { Ledger } from "../src/store.js";
 import { MilError } from "../src/validate.js";
 import type { OdinClient } from "../src/odin.js";
@@ -146,7 +146,7 @@ describe("commander approval at every step", () => {
   it("refuses a plan whose approver is not on the roster", async () => {
     await expect(mil({ roster: { commanders: [] } }).acceptPlan(planBody())).rejects.toThrow(/not on the roster/);
     const body = planBody();
-    (body.approval as { commanderId: string }).commanderId = "architect-mil";
+    (body.approval as { commanderId: string }).commanderId = "conductor-mil";
     await expect(mil().acceptPlan(body)).rejects.toThrow(/cannot act as a commander/);
   });
 
@@ -160,12 +160,12 @@ describe("commander approval at every step", () => {
 
 describe("ledger", () => {
   it("reloads a file ledger and notices tampering", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-mil-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-mil-"));
     dirs.push(dir);
     let n = 0;
-    const engine = await ArchitectMil.open(dir, roster(), { now: () => "2026-12-13T06:30:00.000Z", ids: () => `id.${n++}` });
+    const engine = await ConductorMil.open(dir, roster(), { now: () => "2026-12-13T06:30:00.000Z", ids: () => `id.${n++}` });
     await engine.acceptPlan(planBody());
-    const again = await ArchitectMil.open(dir, roster());
+    const again = await ConductorMil.open(dir, roster());
     expect((await again.listPlans())[0]?.id).toBe("plan.example.1");
     expect((await again.verify()).length).toBeGreaterThan(0);
     const file = path.join(dir, "ledger.json");
@@ -175,9 +175,9 @@ describe("ledger", () => {
   });
 
   it("refuses a ledger whose phase was edited without a decision", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "architect-mil-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "conductor-mil-"));
     dirs.push(dir);
-    const engine = await ArchitectMil.open(dir, roster(), { now: () => "2026-12-13T06:30:00.000Z", ids: () => "id.0" });
+    const engine = await ConductorMil.open(dir, roster(), { now: () => "2026-12-13T06:30:00.000Z", ids: () => "id.0" });
     await engine.acceptPlan(planBody());
     await engine.decompose("plan.example.1", {
       commanderId: "cdr.example",

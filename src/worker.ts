@@ -1,22 +1,23 @@
 /**
- * :\ARCHITECT\ on Cloudflare Workers.
+ * /CNDCTR/ on Cloudflare Workers.
  *
  *   /               the web app (static assets, see wrangler.jsonc)
  *   /healthz        liveness
  *   /free/v1/...    the free open-weight model (no key; see src/free.ts)
  *   /api/labyrinth  relay to the central Labyrinth service (see LABYRINTH.md)
  *   /v1/...         the API, handled by one Durable Object ("Conductor") that owns the
- *                   Architect instance, so approvals and live runs behave as in `architect serve`
+ *                   Conductor instance, so approvals and live runs behave as in `conductor serve`
  *
  * Browser: Cloudflare Browser Rendering (BROWSER binding). Storage: the shared Supabase
  * project, schema `architect` (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY secret).
- * Model: the same env settings as the CLI (ANTHROPIC_API_KEY, OMNIROUTE_URL, ARCHITECT_OPENAI_*).
+ * Model: the same env settings as the CLI (ANTHROPIC_API_KEY, OMNIROUTE_URL, CONDUCTOR_OPENAI_*).
  */
+import { withLegacyEnv } from "./legacy-env.js";
 import { DurableObject } from "cloudflare:workers";
 import { launch, type BrowserWorker } from "@cloudflare/playwright";
 import type { Browser } from "playwright";
 import { accountDeletionNotice, DELETE_CONFIRMATION } from "./account.js";
-import { Architect, type PerformOptions } from "./architect.js";
+import { Conductor as ConductorEngine, type PerformOptions } from "./conductor.js";
 import { brainFromEnv, hasExplicitModelConfig } from "./brains/config.js";
 import { OpenAICompatBrain } from "./brains/openai.js";
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_BASE_URL, workersAiFetch, type AiBinding } from "./brains/workersai.js";
@@ -55,34 +56,34 @@ export interface Env {
   ASSETS: Fetcher;
   CONDUCTOR: DurableObjectNamespace<Conductor>;
   BROWSER: BrowserWorker;
-  /** Workers AI: the model when no ANTHROPIC_API_KEY / OMNIROUTE_URL / ARCHITECT_OPENAI_* is set. */
+  /** Workers AI: the model when no ANTHROPIC_API_KEY / OMNIROUTE_URL / CONDUCTOR_OPENAI_* is set. */
   AI?: AiBinding;
   /** The account-wide Workers AI ledger (conjure-llm's Budget): keeps Workers AI inside its free daily allowance. */
   AI_BUDGET?: DurableObjectNamespace;
   /** Workers AI model id (default DEFAULT_WORKERS_AI_MODEL). */
-  ARCHITECT_WORKERS_AI_MODEL?: string;
+  CONDUCTOR_WORKERS_AI_MODEL?: string;
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   /** Hyperdrive to the Supabase pooler as the architect_worker login (see supabase/migrations). */
   HYPERDRIVE?: Hyperdrive;
   /** Machine token for scripts and MCP. People sign in with Cumulus ID instead (src/cid.ts). */
-  ARCHITECT_API_TOKEN?: string;
+  CONDUCTOR_API_TOKEN?: string;
   /** Requests per minute per caller on /v1 (default 600; "off" or 0 disables). Per isolate. */
-  ARCHITECT_RATE_LIMIT_PER_MIN?: string;
+  CONDUCTOR_RATE_LIMIT_PER_MIN?: string;
   /** Paid work (runs, searches) a guest address may start per hour (default 60, `off` disables). */
-  ARCHITECT_GUEST_TASKS_PER_HOUR?: string;
+  CONDUCTOR_GUEST_TASKS_PER_HOUR?: string;
   /** Who may use the hosted server: Cumulus IDs, usernames, handles or emails, comma separated. */
-  ARCHITECT_CID_OWNERS?: string;
+  CONDUCTOR_CID_OWNERS?: string;
   /** Cumulus://ID issuer (default https://id.cumuluscloud.app/realms/cumulus); a mirror can go here. */
   CID_ISSUER?: string;
   /** Cloud coding: a fine-grained GitHub token (contents + pull requests) and the owner/name repos it may change. */
   GITHUB_TOKEN?: string;
-  ARCHITECT_GITHUB_REPOS?: string;
+  CONDUCTOR_GITHUB_REPOS?: string;
   /** Signs GitHub's pull_request webhook (Bugbot-style review). Unset: /github/webhook answers 404. */
   GITHUB_WEBHOOK_SECRET?: string;
-  /** Rules for /v1/signals as a JSON array (as in architect.triggers.json). Unset: the built-in ones. */
-  ARCHITECT_TRIGGERS?: string;
-  /** R2 bucket architect-downloads: Architect Desktop builds served at /download. */
+  /** Rules for /v1/signals as a JSON array (as in conductor.triggers.json). Unset: the built-in ones. */
+  CONDUCTOR_TRIGGERS?: string;
+  /** R2 bucket architect-downloads: Conductor Desktop builds served at /download. */
   DOWNLOADS?: DownloadBucket;
   /** Per-address limit on the free model at /free/v1 (src/free.ts). */
   FREE_RATE?: RateLimiter;
@@ -95,7 +96,7 @@ export interface Env {
   /** Central billing Worker (infinitum-revenue) the plan card talks to; default https://infinitum-revenue.infinitumcorp.workers.dev. */
   REVENUE_URL?: string;
   /** "off" turns the free model at /free/v1 off. */
-  ARCHITECT_FREE?: string;
+  CONDUCTOR_FREE?: string;
   [key: string]: unknown;
 }
 
@@ -120,11 +121,11 @@ function guestLimiterFor(value: string | undefined): FixedWindowRateLimiter | un
 }
 
 /** Set by the Worker (never taken from the client) to tell the Conductor a request is a guest's. */
-const GUEST_HEADER = "x-architect-caller-guest";
-/** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `architect serve`). */
-const CID_HEADER = "x-architect-caller-cid";
+const GUEST_HEADER = "x-conductor-caller-guest";
+/** Likewise, the Cumulus ID of a signed-in person, so the runs they start are theirs (as on `conductor serve`). */
+const CID_HEADER = "x-conductor-caller-cid";
 
-// Request body caps, the same as `architect serve`.
+// Request body caps, the same as `conductor serve`.
 const MAX_BODY = 1_000_000;
 const MAX_RUN_BODY = 25_000_000;
 
@@ -166,6 +167,7 @@ const cidVerifier = (env: Env): CidVerifier => {
 
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    env = withLegacyEnv(env);
     const url = new URL(req.url);
     if (url.pathname === "/healthz") return json(200, { ok: true, at: new Date().toISOString() });
     // Mixpanel boot from MIXPANEL_PROJECT_TOKEN / MIXPANEL_REGION / MIXPANEL (off until a token is set).
@@ -191,31 +193,31 @@ export default {
     }
     const download = await publicDownload(req, env.DOWNLOADS);
     if (download) return download;
-    // The free open-weight model that Architect Desktop and local servers use out of the box.
+    // The free open-weight model that Conductor Desktop and local servers use out of the box.
     const free = await freeModel(req, env, ctx);
     if (free) return free;
     // Labyrinth: explicit, user-chosen saves to the person's private repository, authenticated
-    // by their own Cumulus ID bearer (never the product API token). Same relay as `architect serve`.
+    // by their own Cumulus ID bearer (never the product API token). Same relay as `conductor serve`.
     if (url.pathname === "/api/labyrinth") {
       useLabyrinthServiceBinding("lbrnth-us.cumuluscloud.app", env.LBRNTH_US);
       return proxyLabyrinthRequest(req, env.LBRNTH_ENDPOINT, "architect");
     }
     if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
-      // People: a Cumulus ID listed in ARCHITECT_CID_OWNERS. Machines: ARCHITECT_API_TOKEN.
+      // People: a Cumulus ID listed in CONDUCTOR_CID_OWNERS. Machines: CONDUCTOR_API_TOKEN.
       // The hosted edition never runs open: neither configured means no API.
-      const sentId = req.headers.get("x-architect-guest") ?? "";
+      const sentId = req.headers.get("x-conductor-guest") ?? "";
       // The cookie only counts for reads: EventSource and <img> cannot send the header.
       const guestId = sentId || (req.method === "GET" ? guestFromCookie(req.headers.get("cookie")) : "");
       const access = await checkAccess(presentedToken(req.headers.get("authorization"), url), {
-        apiToken: env.ARCHITECT_API_TOKEN,
-        owners: cidOwners(env.ARCHITECT_CID_OWNERS),
+        apiToken: env.CONDUCTOR_API_TOKEN,
+        owners: cidOwners(env.CONDUCTOR_CID_OWNERS),
         verify: cidVerifier(env),
         tokenMatches: sameToken,
-        // Signing in is optional; ARCHITECT_REQUIRE_SIGNIN=1 brings the gate back. Guests share the per-address rate limit below.
-        guest: (env as unknown as Record<string, string | undefined>).ARCHITECT_REQUIRE_SIGNIN === "1" ? false : { id: guestId },
+        // Signing in is optional; CONDUCTOR_REQUIRE_SIGNIN=1 brings the gate back. Guests share the per-address rate limit below.
+        guest: (env as unknown as Record<string, string | undefined>).CONDUCTOR_REQUIRE_SIGNIN === "1" ? false : { id: guestId },
       });
       if (!access.ok) return json(access.status, { error: access.error });
-      const limiter = apiLimiterFor(env.ARCHITECT_RATE_LIMIT_PER_MIN);
+      const limiter = apiLimiterFor(env.CONDUCTOR_RATE_LIMIT_PER_MIN);
       if (limiter) {
         const key = access.by === "cid" && access.profile?.cid ? `cid:${access.profile.cid}` : `addr:${req.headers.get("cf-connecting-ip") ?? "unknown"}`;
         const decision = limiter.hit(key);
@@ -229,7 +231,7 @@ export default {
       const guest = access.by === "guest" ? access.guestId : undefined;
       // Publishing a public download and tasking the owner's OpenClaw agent are never for guests.
       if (guest && /^\/v1\/(downloads|openclaw)(\/|$)/.test(url.pathname)) return json(401, { error: "Sign in with Cumulus ID." });
-      const tasks = guest && startsPaidWork(req.method, url.pathname.split("/").filter(Boolean)) ? guestLimiterFor(env.ARCHITECT_GUEST_TASKS_PER_HOUR) : undefined;
+      const tasks = guest && startsPaidWork(req.method, url.pathname.split("/").filter(Boolean)) ? guestLimiterFor(env.CONDUCTOR_GUEST_TASKS_PER_HOUR) : undefined;
       // Keyed by address: a guest picks their own id, so a per-id limit would not hold.
       const task = tasks?.hit(req.headers.get("cf-connecting-ip") ?? "unknown");
       if (task && !task.allowed) {
@@ -248,11 +250,11 @@ export default {
         addOn = new Request(req.url, { method: "POST", headers: req.headers, body: text });
       }
       // @conjure: POST /v1/conjure { text } starts a live Conjure forecast; GET /v1/conjure/<ticket> follows it.
-      conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "architect" });
+      conjureRoute ??= conjureRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/conjure", source: "conductor" });
       const forecast = await conjureRoute(addOn, { user: "operator" });
       if (forecast) return forecast;
       // @scalvs / @scalus: POST /v1/openclaw { text } hands the task to the SCALVS agent on OpenClaw (off until configured).
-      clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "architect" });
+      clawRoute ??= openClawRoutesFromEnv(env as unknown as Record<string, string | undefined>, { prefix: "/v1/openclaw", product: "conductor" });
       const claw = await clawRoute(addOn, { user: "operator" });
       if (claw) return claw;
       // DeepSearch: POST /v1/search/deep { query } plans several searches and answers from all of them.
@@ -280,9 +282,14 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/** Owns the one Architect instance: runs, approvals and the browser all live here. */
+/** Owns the one Conductor instance: runs, approvals and the browser all live here. */
 export class Conductor extends DurableObject<Env> {
-  private architect?: Architect;
+  constructor(ctx: DurableObjectState, env: Env) {
+    // Legacy ARCHITECT_* settings (secrets, vars) keep working after the rename to CONDUCTOR_*.
+    super(ctx, withLegacyEnv(env));
+  }
+
+  private conductor?: ConductorEngine;
   private running = new Set<Promise<unknown>>();
   private library?: DurableScoreLibrary;
   private scheduleStore?: DurableScheduleStore;
@@ -296,8 +303,8 @@ export class Conductor extends DurableObject<Env> {
     return (this.scheduleStore ??= new DurableScheduleStore(this.ctx.storage));
   }
 
-  private get arch(): Architect {
-    if (this.architect) return this.architect;
+  private get arch(): ConductorEngine {
+    if (this.conductor) return this.conductor;
     const env = this.env as unknown as Record<string, string | undefined>;
     // Model: an explicit source wins. An empty env is not explicit — modelsFromEnv still
     // names the local OmniRoute default — so the hosted edition keeps the Workers AI binding.
@@ -307,9 +314,9 @@ export class Conductor extends DurableObject<Env> {
         ? brainFromEnv(env, "/")
         : new OpenAICompatBrain({
             baseUrl: WORKERS_AI_BASE_URL,
-            model: this.env.ARCHITECT_WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL,
+            model: this.env.CONDUCTOR_WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL,
             // Langfuse: one span per Workers AI call (metadata only by default); off until LANGFUSE_* keys are set.
-            fetch: workersAiFetch(tracedAI(budgetedAI(this.env.AI, this.env.AI_BUDGET), langfuseFromEnv(env, { product: "architect" }), { waitUntil: (p) => this.ctx.waitUntil(p) })),
+            fetch: workersAiFetch(tracedAI(budgetedAI(this.env.AI, this.env.AI_BUDGET), langfuseFromEnv(env, { product: "conductor" }), { waitUntil: (p) => this.ctx.waitUntil(p) })),
             maxTokens: 8_000,
           });
     // Storage: Supabase over Hyperdrive as the limited architect_worker login; else with the
@@ -323,7 +330,7 @@ export class Conductor extends DurableObject<Env> {
       : this.env.SUPABASE_SERVICE_ROLE_KEY
         ? new SupabaseRunStore({ url: this.env.SUPABASE_URL, serviceKey: this.env.SUPABASE_SERVICE_ROLE_KEY })
         : new DurableRunStore(this.ctx.storage);
-    this.architect = new Architect({
+    this.conductor = new ConductorEngine({
       brain,
       store,
       instruments: [
@@ -331,16 +338,16 @@ export class Conductor extends DurableObject<Env> {
         new HttpInstrument(),
         new EcosystemInstrument(),
         ...(this.env.GITHUB_TOKEN
-          ? [new GitHubInstrument({ token: this.env.GITHUB_TOKEN, repos: (this.env.ARCHITECT_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean) })]
+          ? [new GitHubInstrument({ token: this.env.GITHUB_TOKEN, repos: (this.env.CONDUCTOR_GITHUB_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean) })]
           : []),
       ],
     });
-    return this.architect;
+    return this.conductor;
   }
 
   /** Runs outlive the request that started them; an alarm keeps the object awake until they finish. */
   private background(p: Promise<unknown>) {
-    const tracked = p.catch((err) => console.error("[architect]", err)).finally(() => this.running.delete(tracked));
+    const tracked = p.catch((err) => console.error("[conductor]", err)).finally(() => this.running.delete(tracked));
     this.running.add(tracked);
     void this.ctx.storage.setAlarm(Date.now() + 20_000);
   }
@@ -359,7 +366,7 @@ export class Conductor extends DurableObject<Env> {
       }
       scheduled = await enabled();
     } catch (err) {
-      console.error("[architect schedule]", err);
+      console.error("[conductor schedule]", err);
     }
     const next = this.running.size ? 20_000 : scheduled ? 60_000 : undefined;
     if (next) await this.ctx.storage.setAlarm(Date.now() + next);
@@ -557,7 +564,7 @@ export class Conductor extends DurableObject<Env> {
         // A signal starts a run with the permissions of its rule; never for guests.
         if (guest) throw new HttpError(401, "Sign in with Cumulus ID.");
         const signal = signalFrom(id, await body());
-        const match = TriggerRouter.fromJson(this.env.ARCHITECT_TRIGGERS).match(signal);
+        const match = TriggerRouter.fromJson(this.env.CONDUCTOR_TRIGGERS).match(signal);
         if (!match) return json(202, { accepted: true, started: false, reason: "no trigger rule matches" });
         const run = await a.start(match.goal, {
           autonomy: match.autonomy ?? "accompaniment",
@@ -594,7 +601,7 @@ export class Conductor extends DurableObject<Env> {
         : err instanceof SyntaxError || err instanceof InputError || (err as Error)?.name === "ZodError" ? 400
         : err instanceof NotFoundError || /not found/i.test((err as Error)?.message ?? "") ? 404
         : 500;
-      if (status === 500) console.error("[architect]", err);
+      if (status === 500) console.error("[conductor]", err);
       let message = err instanceof Error ? err.message : String(err);
       if (/authentication method|api[_ ]?key|401/i.test(message) && status === 500) {
         message = "No AI model is configured on the server. Set ANTHROPIC_API_KEY (or OMNIROUTE_URL) as a Worker secret.";
@@ -604,7 +611,7 @@ export class Conductor extends DurableObject<Env> {
   }
 
   /** Server-sent events: the stored log, then live events until the client goes away. */
-  private async events(a: Architect, runId: string): Promise<Response> {
+  private async events(a: ConductorEngine, runId: string): Promise<Response> {
     await a.store.load(runId);
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();

@@ -1,6 +1,6 @@
 # The SCALVS gateway (what `@scalvs` talks to)
 
-`@scalvs` in the Architect app goes to `POST /v1/openclaw` on the Worker, which calls an
+`@scalvs` in the Conductor app goes to `POST /v1/openclaw` on the Worker, which calls an
 OpenClaw gateway with the `OPENCLAW_GATEWAY_URL` and `OPENCLAW_GATEWAY_TOKEN` Worker secrets.
 This page records how that gateway is run. It holds no secrets.
 
@@ -14,7 +14,7 @@ This page records how that gateway is run. It holds no secrets.
 | OpenClaw | `openclaw@2026.11.3`, installed in `/opt/openclaw/npm` |
 | Service | `openclaw-gateway.service`, loopback only on `127.0.0.1:18789`, `MemoryMax=2200M` |
 | Public address | `https://claw.rchtch.app`, via Cloudflare Tunnel `scalvs-gateway` (`cloudflared-scalvs.service`) |
-| Model | Architect's free model, `https://rchtch.app/free/v1` (`@cf/zai-org/glm-4.7-flash`) |
+| Model | Conductor's free model, `https://rchtch.app/free/v1` (`@cf/zai-org/glm-4.7-flash`) |
 
 No port is opened on the server: `cloudflared` connects out to Cloudflare. The tunnel passes
 only `^/v1/chat/completions$`. Every other path, including the control UI and WebSocket,
@@ -23,7 +23,7 @@ trusts forwarded client headers only from `127.0.0.1` and `::1`.
 
 ## Locked down on purpose
 
-Anyone signed in to Architect with Cumulus ID can message `@scalvs`, so the agent gets no way
+Anyone signed in to Conductor with Cumulus ID can message `@scalvs`, so the agent gets no way
 into the server:
 
 - `tools.profile = minimal`, `tools.exec.mode = deny`, `tools.elevated.enabled = false`

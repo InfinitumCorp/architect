@@ -4,9 +4,9 @@ import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { Architect } from "../src/architect.js";
+import { Conductor } from "../src/conductor.js";
 import { openRequestProblem } from "../src/open-guard.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import { ScriptedBrain } from "./helpers.js";
 
 const req = (headers: Record<string, string>, remoteAddress = "127.0.0.1") => ({ headers, socket: { remoteAddress } });
@@ -38,8 +38,8 @@ describe("a server with no token only trusts this computer", () => {
 
   it("refuses other machines unless the network is explicitly opened", () => {
     expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9")).toMatch(/this computer/);
-    expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toBeUndefined();
-    expect(check({ host: "box:7337", origin: "https://evil.example" }, "192.168.1.9", { ARCHITECT_OPEN_NETWORK: "1" })).toMatch(/cross-origin/);
+    expect(check({ host: "192.168.1.5:7337" }, "192.168.1.9", { CONDUCTOR_OPEN_NETWORK: "1" })).toBeUndefined();
+    expect(check({ host: "box:7337", origin: "https://evil.example" }, "192.168.1.9", { CONDUCTOR_OPEN_NETWORK: "1" })).toMatch(/cross-origin/);
   });
 });
 
@@ -49,9 +49,9 @@ describe("open server over HTTP", () => {
 
   beforeAll(async () => {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "arch-guard-"));
-    const architect = new Architect({ dataDir, brain: new ScriptedBrain([]), instruments: [] });
-    server = createArchitectServer({ architect });
-    tokenServer = createArchitectServer({ architect, token: "secret" });
+    const conductor = new Conductor({ dataDir, brain: new ScriptedBrain([]), instruments: [] });
+    server = createConductorServer({ conductor });
+    tokenServer = createConductorServer({ conductor, token: "secret" });
     await Promise.all([server, tokenServer].map((s) => new Promise<void>((r) => s.listen(0, "127.0.0.1", r))));
   });
   afterAll(() => {

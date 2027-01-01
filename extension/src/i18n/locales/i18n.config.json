@@ -1,8 +1,8 @@
 {
- "context": ":\\ARCHITECT\\ (Conductor): Infinitum autonomous AI execution engine. Give it a goal, follow the run, approve risky steps.",
+ "context": "/CNDCTR/ (Conductor): Infinitum autonomous AI execution engine. Give it a goal, follow the run, approve risky steps.",
  "keep": [
-  ":\\ARCHITECT\\",
-  "ARCHITECT",
+  "/CNDCTR/",
+  "CONDUCTOR",
   "Conjure",
   "FIRM",
   "Firmament",

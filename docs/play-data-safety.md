@@ -1,11 +1,11 @@
-# Google Play data safety: :\ARCHITECT\ for Android (com.infinitum.architect)
+# Google Play data safety: /CNDCTR/ for Android (com.infinitum.conductor)
 
 This page matches the code in `android/` and the web app it loads. Update it in the same change as any code that collects or shares more.
 Last checked against the code: 3 December 2026.
 
 ## Summary
 
-- Data is encrypted in transit (HTTPS to rchtch.app, id.cumuluscloud.app, Amplitude and Google ads). The app also allows cleartext (`usesCleartextTraffic`) so it can reach an :\ARCHITECT\ server on the same phone or network; the hosted service is only used over HTTPS.
+- Data is encrypted in transit (HTTPS to rchtch.app, id.cumuluscloud.app, Amplitude and Google ads). The app also allows cleartext (`usesCleartextTraffic`) so it can reach an /CNDCTR/ server on the same phone or network; the hosted service is only used over HTTPS.
 - Account deletion: in the app (Your data, then Delete account), and on the web at https://rchtch.app/account/delete. See "Deletion" below.
 - Privacy policy: https://rchtch.app/privacy.html, linked on the sign-in screen and in the web app footer.
 
@@ -13,8 +13,8 @@ Last checked against the code: 3 December 2026.
 
 | Data type | Collected | Shared | Purpose | Optional | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Email address, name, user ID (Cumulus ID) | Yes | No | Account management, app functionality | No | Sign-in is Cumulus ID (id.cumuluscloud.app); Google and Apple sign-in live inside Cumulus ID. The app holds the token on the device and sends it to the :\ARCHITECT\ server. |
-| User content: tasks, files and images you attach, comments | Yes | No | App functionality | No | Sent to the :\ARCHITECT\ server and its AI model provider to run your task. |
+| Email address, name, user ID (Cumulus ID) | Yes | No | Account management, app functionality | No | Sign-in is Cumulus ID (id.cumuluscloud.app); Google and Apple sign-in live inside Cumulus ID. The app holds the token on the device and sends it to the /CNDCTR/ server. |
+| User content: tasks, files and images you attach, comments | Yes | No | App functionality | No | Sent to the /CNDCTR/ server and its AI model provider to run your task. |
 | App interactions: screen views and sessions | Yes | No (Amplitude acts as a processor) | Analytics | No | Amplitude Android SDK 1.37.1: screens and sessions only. No form or text capture, no session replay, IP address, city, DMA, location and advertising-ID tracking off. |
 | App activity: privacy-filtered usage events | Yes | No | Analytics, app functionality | No | The [HRVST] usage client (event name plus at most 8 small properties; identity and location keys dropped). Idle until a collection origin is configured. See "Consent gate" below. |
 | Device or other IDs, app interactions (advertising) | Yes | Yes (Google AdMob) | Advertising | See below | The Google Mobile Ads SDK collects the advertising ID and device data to serve ads. Consent is requested with Google's User Messaging Platform before any ad request. |
@@ -34,7 +34,7 @@ Last checked against the code: 3 December 2026.
 
 ## Ads
 
-- AdMob app ID `ca-app-pub-7308175971826620~4710486258`; release banner unit is Architect's own; debug builds use Google TEST units only.
+- AdMob app ID `ca-app-pub-7308175971826620~4710486258`; release banner unit is Conductor's own; debug builds use Google TEST units only.
 - UMP consent runs before ads load (required in the EEA and UK). Without consent the banner slot stays collapsed.
 
 ## Deletion

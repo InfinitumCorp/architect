@@ -1,6 +1,6 @@
 /**
  * An activity / audit trail — another OpenBot-style capability: a plain record of what happened, so a
- * person can see what their agents and they themselves did. Architect writes an entry when a run is
+ * person can see what their agents and they themselves did. Conductor writes an entry when a run is
  * started (and with which agent, team or skill), and when memory or a skill changes. Entries are keyed
  * to the Cumulus://ID owner; the forever admin can read across every owner.
  *
@@ -83,7 +83,7 @@ export class ActivityLog {
       this.entries.push(entry);
       await this.persist();
     } catch (err) {
-      console.warn(`[architect] activity not recorded: ${err instanceof Error ? err.message : err}`);
+      console.warn(`[conductor] activity not recorded: ${err instanceof Error ? err.message : err}`);
     }
     return entry;
   }

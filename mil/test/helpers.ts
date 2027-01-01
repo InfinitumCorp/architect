@@ -1,5 +1,5 @@
 import { Ledger } from "../src/store.js";
-import { ArchitectMil } from "../src/service.js";
+import { ConductorMil } from "../src/service.js";
 import type { Roster } from "../src/roster.js";
 
 export const NOW = "2026-12-13T06:30:00.000Z";
@@ -59,9 +59,9 @@ export function planBody(overrides: Record<string, unknown> = {}): Record<string
   };
 }
 
-export function mil(options: { roster?: Roster; now?: () => string } = {}): ArchitectMil {
+export function mil(options: { roster?: Roster; now?: () => string } = {}): ConductorMil {
   let n = 0;
-  return new ArchitectMil(Ledger.memory(), options.roster ?? roster(), {
+  return new ConductorMil(Ledger.memory(), options.roster ?? roster(), {
     now: options.now ?? (() => NOW),
     ids: () => `id.${n++}`,
   });

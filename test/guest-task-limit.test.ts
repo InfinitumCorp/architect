@@ -4,10 +4,10 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Architect } from "../src/architect.js";
+import { Conductor as ConductorEngine } from "../src/conductor.js";
 import type { ScoreDraft } from "../src/brain.js";
 import { guestTaskLimitFromEnv, startsPaidWork } from "../src/guest-access.js";
-import { createArchitectServer } from "../src/server.js";
+import { createConductorServer } from "../src/server.js";
 import worker, { Conductor, type Env } from "../src/worker.js";
 import { ScriptedBrain } from "./helpers.js";
 
@@ -31,11 +31,11 @@ const draft: ScoreDraft = {
 const guest = (n: number) => `guest-number-${n}-0123456789`;
 
 let dir: string;
-let architect: Architect;
+let engine: ConductorEngine;
 beforeAll(async () => {
-  delete process.env.ARCHITECT_REQUIRE_SIGNIN;
+  delete process.env.CONDUCTOR_REQUIRE_SIGNIN;
   dir = await mkdtemp(path.join(tmpdir(), "guest-limit-"));
-  architect = new Architect({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
+  engine = new ConductorEngine({ brain: new ScriptedBrain(draft, []), instruments: [], dataDir: path.join(dir, "data") });
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -61,14 +61,14 @@ describe("guest task limit", () => {
     expect(guestTaskLimitFromEnv("0")).toBeUndefined();
   });
 
-  it("on architect serve, holds across new guest ids and leaves reads and the operator alone", async () => {
-    const server: Server = createArchitectServer({ architect, cidOwners: ["owner"], cidVerify: async (t) => (t === "owner-bearer" ? { cid: "owner" } : null), guestTasksPerHour: 2 });
+  it("on conductor serve, holds across new guest ids and leaves reads and the operator alone", async () => {
+    const server: Server = createConductorServer({ conductor: engine, cidOwners: ["owner"], cidVerify: async (t) => (t === "owner-bearer" ? { cid: "owner" } : null), guestTasksPerHour: 2 });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const port = (server.address() as { port: number }).port;
     const call = (id: string, body?: unknown, auth?: string) =>
       fetch(`http://127.0.0.1:${port}/v1/runs`, {
         method: body === undefined ? "GET" : "POST",
-        headers: { "content-type": "application/json", ...(id ? { "x-architect-guest": id } : {}), ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
+        headers: { "content-type": "application/json", ...(id ? { "x-conductor-guest": id } : {}), ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     try {
@@ -88,9 +88,9 @@ describe("guest task limit", () => {
   });
 
   it("on the hosted Worker, holds per address across new guest ids", async () => {
-    const env = { ARCHITECT_API_TOKEN: "machine-token", ARCHITECT_RATE_LIMIT_PER_MIN: "off", ARCHITECT_GUEST_TASKS_PER_HOUR: "2" } as unknown as Env;
+    const env = { CONDUCTOR_API_TOKEN: "machine-token", CONDUCTOR_RATE_LIMIT_PER_MIN: "off", CONDUCTOR_GUEST_TASKS_PER_HOUR: "2" } as unknown as Env;
     const conductor = new Conductor({} as never, env);
-    (conductor as unknown as { architect: Architect }).architect = architect;
+    (conductor as unknown as { conductor: ConductorEngine }).conductor = engine;
     env.CONDUCTOR = { idFromName: () => "main", get: () => conductor } as unknown as Env["CONDUCTOR"];
     Object.assign(crypto.subtle, {
       timingSafeEqual: (a: ArrayBuffer, b: ArrayBuffer) => Buffer.from(a).equals(Buffer.from(b)),
@@ -104,7 +104,7 @@ describe("guest task limit", () => {
         }),
         env,
       );
-    const as = (n: number) => ({ "x-architect-guest": guest(n) });
+    const as = (n: number) => ({ "x-conductor-guest": guest(n) });
     try {
       expect((await post(as(1), "203.0.113.1")).status).toBe(202);
       expect((await post(as(2), "203.0.113.1")).status).toBe(202);

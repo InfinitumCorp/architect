@@ -1,4 +1,4 @@
-package com.infinitum.architect;
+package com.infinitum.conductor;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -101,7 +101,7 @@ public class CidIdTokenTest {
     }
 
     private CidIdToken verifier() {
-        return new CidIdToken(CidIdToken.ISSUER, "architect", url -> {
+        return new CidIdToken(CidIdToken.ISSUER, "conductor", url -> {
             fetched.add(url);
             return jwks;
         }, () -> NOW);
@@ -211,7 +211,7 @@ public class CidIdTokenTest {
 
     @Test
     public void unreachableJwksFailsClosed() throws Exception {
-        CidIdToken v = new CidIdToken(CidIdToken.ISSUER, "architect", url -> {
+        CidIdToken v = new CidIdToken(CidIdToken.ISSUER, "conductor", url -> {
             throw new IOException("offline");
         }, () -> NOW);
         rejects(v, sign(key, header("k1"), claims()), "n-123");

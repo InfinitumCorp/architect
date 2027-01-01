@@ -18,16 +18,16 @@ describe("Mixpanel boot", () => {
     expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: "nope" }))).toEqual([]);
   });
 
-  it("starts with the token, US by default, EU when set, tagged product=architect", () => {
-    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }))).toEqual([[TOKEN, { region: "US", product: "architect" }]]);
-    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN, MIXPANEL_REGION: "eu" }))).toEqual([[TOKEN, { region: "EU", product: "architect" }]]);
-    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN, MIXPANEL_REGION: "</script>" }))[0]![1]).toEqual({ region: "US", product: "architect" });
+  it("starts with the token, US by default, EU when set, tagged product=conductor", () => {
+    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }))).toEqual([[TOKEN, { region: "US", product: "conductor" }]]);
+    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN, MIXPANEL_REGION: "eu" }))).toEqual([[TOKEN, { region: "EU", product: "conductor" }]]);
+    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN, MIXPANEL_REGION: "</script>" }))[0]![1]).toEqual({ region: "US", product: "conductor" });
   });
 
   it("MIXPANEL=off wins, and the Android app (native Amplitude) is skipped", () => {
     expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN, MIXPANEL: "off" }))).toEqual([]);
-    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }), "Mozilla/5.0 (Linux; Android 15; wv) ArchitectShell/android")).toEqual([]);
-    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }), "Mozilla/5.0 Electron/38.0 ArchitectShell/desktop")).toHaveLength(1);
+    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }), "Mozilla/5.0 (Linux; Android 15; wv) ConductorShell/android")).toEqual([]);
+    expect(run(mixpanelBoot({ MIXPANEL_PROJECT_TOKEN: TOKEN }), "Mozilla/5.0 Electron/38.0 ConductorShell/desktop")).toHaveLength(1);
   });
 
   it("serves JavaScript", async () => {
